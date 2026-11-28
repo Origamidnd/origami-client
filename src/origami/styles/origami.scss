@@ -799,6 +799,19 @@ $mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
     }
   }
 
+  // A row that did not open offers another server for its own service.
+  &__other {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--o-accent-text);
+    font: inherit;
+    font-size: 12px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+
   &__name {
     flex: 1;
   }

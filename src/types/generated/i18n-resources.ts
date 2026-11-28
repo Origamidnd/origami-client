@@ -278,6 +278,7 @@ export interface TranslationResources {
         }
         noInternet: string
         noInternetHint: string
+        otherServer: string
         run: string
         running: string
         someFailed: string
@@ -392,6 +393,7 @@ export interface TranslationResources {
       nav: {
         cabinet: string
         expert: string
+        expertModeReset: string
         external: string
         groups: string
         programs: string

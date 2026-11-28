@@ -1,6 +1,7 @@
 import { ChevronRightRounded } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 
+import { useLinkState } from '../link-state'
 import { PingBadge } from '../ping-badge'
 import { withoutEmoji } from '../servers/service-names'
 
@@ -10,6 +11,8 @@ export const ServerPlate = () => {
   const { t } = useTranslation()
   const current = useCurrentServer()
   const open = useOpenServers()
+  // While the link is down the last ping is stale: a green number next to "VPN не отвечает" misleads.
+  const linkOk = useLinkState() === 'ok'
 
   return (
     <button type="button" className="o-plate o-server" onClick={open}>
@@ -25,7 +28,7 @@ export const ServerPlate = () => {
         )}
         <div className="o-hint">{t('origami.home.server.hint')}</div>
       </div>
-      {current?.delay !== undefined && (
+      {linkOk && current?.delay !== undefined && (
         <PingBadge
           delay={
             current.delay > 0 && current.delay < 10000 ? current.delay : null

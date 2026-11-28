@@ -36,6 +36,7 @@ import { GroupsEditorViewer } from '@/components/profile/groups-editor-viewer'
 import { RulesEditorViewer } from '@/components/profile/rules-editor-viewer'
 import { useEditorDocument } from '@/hooks/use-editor-document'
 import { useExpertMode } from '@/origami/expert-mode'
+import { formatBytes } from '@/origami/format-bytes'
 import {
   getNextUpdateTime,
   readProfileFile,
@@ -53,7 +54,6 @@ import type { TranslationKey } from '@/types/generated/i18n-keys'
 import { debugLog } from '@/utils/debug'
 import { isValidUrl } from '@/utils/network'
 import { openExternalUrl } from '@/utils/open-external-url'
-import parseTraffic from '@/utils/parse-traffic'
 
 import { EnhanceHint } from './enhance-hint'
 import { ProfileBox } from './profile-box'
@@ -752,8 +752,9 @@ const ProfileItemBase = (props: ProfileItemProps) => {
         <div className="o-prow__meta">
           {hasExtra && (
             <span title={t('shared.labels.usedTotal')}>
-              {parseTraffic(upload + download).join(' ')}
-              {total > 0 && ` / ${parseTraffic(total).join(' ')}`}
+              {/* OrigamiVPN: the units of the rest of the app ("ГБ", decimal comma in Russian). */}
+              {formatBytes(upload + download)}
+              {total > 0 && ` / ${formatBytes(total)}`}
             </span>
           )}
           {extra?.expire ? (

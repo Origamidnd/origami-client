@@ -131,6 +131,13 @@ const ConnectPlate = () => {
             ? t('origami.home.state.disconnect')
             : t('origami.home.state.connect')
         }
+        // In trouble the button shows "!" or a crossed Wi-Fi, which reads as "fix it"; it still
+        // turns the VPN off, so the pointer says so.
+        title={
+          connected
+            ? t('origami.home.state.disconnect')
+            : t('origami.home.state.connect')
+        }
         onClick={toggle}
       >
         <PowerIcon className="o-power__icon" />

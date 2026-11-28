@@ -6,7 +6,8 @@
     "update": "Update {{version}}",
     "external": "Opens in the browser or Telegram",
     "groups": "Groups",
-    "programs": "Programs"
+    "programs": "Programs",
+    "expertModeReset": "Switched back to the usual \"Rule\" mode: without it the VPN does not work the way the screens show"
   },
   "home": {
     "state": {
@@ -19,7 +20,7 @@
       "connect": "Connect",
       "disconnect": "Disconnect",
       "noInternet": "No internet",
-      "noInternetHint": "The VPN is on and will work by itself once the network is back",
+      "noInternetHint": "Check Wi-Fi or the cable. The VPN is on and will work by itself when the network is back",
       "down": "VPN not responding",
       "downHint": "The internet works but the server is silent. Try another server",
       "conflict": "VPN lain mengganggu",
@@ -129,7 +130,8 @@
     "run": "Check",
     "again": "Again",
     "unreachable": "does not open",
-    "tryOther": "Try another server. If that does not help, send the diagnostics to support.",
+    "otherServer": "pick another server",
+    "tryOther": "Click \"pick another server\" next to what does not open. If that does not help, send diagnostics to support.",
     "diagnostics": "Send diagnostics",
     "noInternet": "No internet",
     "noInternetHint": "Check your Wi-Fi or cable. When the network is back, I will check again by myself.",

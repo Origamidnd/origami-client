@@ -11,6 +11,12 @@ import { DialogRef } from '@/components/base'
 import { UpdateViewer } from '@/components/setting/mods/update-viewer'
 import { useProfiles } from '@/hooks/use-profiles'
 import { useUpdate } from '@/hooks/use-update'
+import {
+  useAppRefreshers,
+  useClashConfigData,
+} from '@/providers/app-data-context'
+import { patchClashMode } from '@/services/cmds'
+import { showNotice } from '@/services/notice-service'
 import { openExternalUrl } from '@/utils/open-external-url'
 
 import { useProgramTrafficWatch } from './apps/use-program-traffic'
@@ -51,6 +57,24 @@ const UpdateItem = () => {
 export const OrigamiSidebarFooter = () => {
   const { t } = useTranslation()
   const expert = useExpertMode()
+  const { clashConfig } = useClashConfigData()
+  const { refreshClashConfig } = useAppRefreshers()
+
+  // The simple screens assume rule mode. Leaving expert mode with Global or Direct picked would hide
+  // the only switch back while the home screen still says "Protected".
+  const toggleExpert = async () => {
+    const next = !expert
+    setExpertMode(next)
+    const mode = clashConfig?.mode?.toLowerCase()
+    if (next || !mode || mode === 'rule') return
+    try {
+      await patchClashMode('rule')
+      await refreshClashConfig()
+      showNotice.info('origami.nav.expertModeReset')
+    } catch (error) {
+      showNotice.error(error)
+    }
+  }
   // The sidebar is always mounted while the window is open, so it hosts background reminders.
   useExpiryReminder()
   useAutoVariantWatch()
@@ -86,7 +110,7 @@ export const OrigamiSidebarFooter = () => {
         role="switch"
         aria-checked={expert}
         className={`origami-nav-footer__item${expert ? ' is-on' : ''}`}
-        onClick={() => setExpertMode(!expert)}
+        onClick={() => void toggleExpert()}
       >
         <BuildOutlined fontSize="small" />
         <span>{t('origami.nav.expert')}</span>

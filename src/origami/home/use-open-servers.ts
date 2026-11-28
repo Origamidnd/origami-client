@@ -19,3 +19,20 @@ export const useOpenServers = () => {
     navigate('/proxies', { state })
   }
 }
+
+/**
+ * Opens the Servers tab with the picker of the group that carries a service; a subscription without
+ * that group falls back to the one the home plate shows.
+ */
+export const useOpenService = () => {
+  const navigate = useNavigate()
+  const { proxyView } = useProxiesData()
+  const current = useCurrentServer()
+  return (groupName: string) => {
+    const known = proxyView?.groups.some((group) => group.name === groupName)
+    const state: FocusGroupState = {
+      origamiFocusGroup: known ? groupName : current?.group.name,
+    }
+    navigate('/proxies', { state })
+  }
+}

@@ -22,6 +22,7 @@ import { PingBadge } from '../ping-badge'
 import { ReportDialog } from '../report/report-dialog'
 
 import { useConnection } from './use-connection'
+import { useOpenService } from './use-open-servers'
 
 interface ExitInfo {
   country: string
@@ -39,6 +40,7 @@ const sleep = (ms: number) =>
 export const CheckPlate = () => {
   const { t, i18n } = useTranslation()
   const { connected } = useConnection()
+  const openService = useOpenService()
   const [running, setRunning] = useState(false)
   const [delays, setDelays] = useState<Record<string, number | undefined>>({})
   const [exit, setExit] = useState<ExitInfo | null>(null)
@@ -200,9 +202,20 @@ export const CheckPlate = () => {
                 {delay === undefined ? null : ok ? (
                   <PingBadge delay={delay} tone="plain" />
                 ) : (
-                  <span className="o-ping is-dead">
-                    {t('origami.check.unreachable')}
-                  </span>
+                  <>
+                    <span className="o-ping is-dead">
+                      {t('origami.check.unreachable')}
+                    </span>
+                    {!noInternet && (
+                      <button
+                        type="button"
+                        className="o-check__other"
+                        onClick={() => openService(target.group)}
+                      >
+                        {t('origami.check.otherServer')}
+                      </button>
+                    )}
+                  </>
                 )}
               </li>
             )

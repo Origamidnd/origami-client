@@ -14,10 +14,12 @@ const RU_UNITS: Record<string, string> = {
 
 const russian = () => (i18n.language ?? '').startsWith('ru')
 
-/** "13.3 ГБ" in Russian, "13.3 GB" elsewhere. */
+/** "13,3 ГБ" in Russian, "13.3 GB" elsewhere. */
 export const formatBytes = (value: number) => {
   const [amount, unit] = parseTraffic(value)
-  return `${amount} ${russian() ? (RU_UNITS[unit] ?? unit) : unit}`
+  return russian()
+    ? `${String(amount).replace('.', ',')} ${RU_UNITS[unit] ?? unit}`
+    : `${amount} ${unit}`
 }
 
 /** "1.20 МБ/с" in Russian, "1.20 MB/s" elsewhere. */
