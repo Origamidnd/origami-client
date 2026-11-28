@@ -544,8 +544,7 @@ export interface TranslationResources {
       servers: {
         auto: string
         autoHint: string
-        autoNow: string
-        autoShort: string
+        autoNowShort: string
         autoTitle: string
         autoVariant: string
         autoVariantSwitched: string
@@ -553,11 +552,14 @@ export interface TranslationResources {
           extra: string
           extraHint: string
           games: string
+          gamesHint: string
           main: string
           mainHint: string
           other: string
           otherHint: string
         }
+        boardCount: string
+        boardLead: string
         check: string
         checkedAll: string
         checkedAt: string
@@ -568,27 +570,29 @@ export interface TranslationResources {
         checkedNoneAnswer: string
         checkedSome: string
         checking: string
+        chooseFailed: string
         chosen: string
+        close: string
         direct: string
-        directHint: string
-        fast: string
+        directShort: string
         foot: string
-        lead: string
-        leadExample: string
-        legend: string
-        mid: string
+        keyDirect: string
+        keyVpn: string
+        legendShort: string
         noAddress: string
         noAddressHint: string
         noAnswer: string
         or: string
+        ownCountry: string
         refreshingSub: string
         refreshSub: string
         report: string
         services: string
-        slow: string
         support: string
+        tagAuto: string
+        tagPicked: string
         tipAuto: string
-        tipVariant: string
+        tipDirect: string
         title: string
         variant: string
         variantHelp: string

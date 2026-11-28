@@ -476,6 +476,13 @@ const handlers: Record<string, (args: any) => unknown> = {
     groupNow[groupName] = node
     return null
   },
+  // The one path every server switch takes; `?switch=fail` makes it fail, to see the error notice.
+  switch_proxy_node: ({ groupName, proxyName }) => {
+    if (params.get('switch') === 'fail') throw new Error('mock switch failed')
+    if (groupName === 'OrigamiVPN') selected = proxyName
+    groupNow[groupName] = proxyName
+    return null
+  },
   'plugin:mihomo|get_base_config': () => ({
     mode: 'rule',
     'mixed-port': 7897,

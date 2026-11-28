@@ -31,12 +31,15 @@ export const useProxySelection = (options: ProxySelectionOptions = {}) => {
           { id: `select-proxy-node:${groupName}`, errorNotice: false },
         )
         if (result.ok) onSuccess?.()
+        // OrigamiVPN: the caller learns whether the switch went through, to word its notice.
+        return result.ok
       } catch (error) {
         console.error(
           `[ProxySelection] Failed to switch ${groupName} -> ${proxyName}`,
           error,
         )
         onError?.(error)
+        return false
       }
     },
     [onError, onSuccess],

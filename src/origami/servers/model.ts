@@ -157,10 +157,22 @@ export const pingLevel = (delay: number | null | undefined): PingLevel => {
 
 // Friendlier names for template groups and a line on what each one covers.
 // Kept in step with the Default Mihomo template rules (origami-infra panel/templates).
-const SERVICE_TITLES: Record<string, { title?: string; hint: string }> = {
+interface KnownService {
+  title?: string
+  hint: string
+  /** Works better without the VPN: the picker advises Direct instead of Auto. */
+  prefersDirect?: boolean
+  /** Shown while the service goes Direct: what breaks then. */
+  warnDirect?: string
+  /** Shown while the service goes through a foreign server. */
+  warnAbroad?: string
+}
+
+const SERVICE_TITLES: Record<string, KnownService> = {
   '🚫 Заблокированные сервисы': {
     title: 'Заблокированные сайты',
     hint: 'Instagram, Facebook, X, TikTok, GitHub и другие сайты, которые в России не открываются без VPN',
+    warnDirect: 'Без VPN эти сайты не откроются.',
   },
   '🌐 Остальные незаблокированные сервисы': {
     title: 'Остальные сайты',
@@ -171,6 +183,7 @@ const SERVICE_TITLES: Record<string, { title?: string; hint: string }> = {
   '➤ Telegram': { hint: 'Telegram и AyuGram: сообщения, звонки, файлы' },
   '🎮 Игры': {
     hint: 'Игры, которые настроены отдельно, и античиты (EAC, BattlEye, Vanguard, FACEIT). Обычно лучше без VPN - так ниже пинг',
+    prefersDirect: true,
   },
   '🎵 Музыка': { hint: 'Spotify, SoundCloud, Deezer, Tidal и Apple Music' },
   '📺 Twitch': { hint: 'Twitch: стримы, чат и записи' },
@@ -183,11 +196,13 @@ const SERVICE_TITLES: Record<string, { title?: string; hint: string }> = {
     hint: 'Поиск (с его ИИ-ответами), Gmail, Диск, Документы, Таблицы, Meet, Карты и другие сервисы Google. YouTube и Gemini - в своих пунктах',
   },
   '⭐ Свои правила': {
-    hint: 'Программы, игры и сайты, которые вы сами направили напрямую или через VPN. Эти правила важнее наших',
+    hint: 'Программы, игры и сайты, которые вы сами направили напрямую или через VPN. Эти правила важнее остальных',
   },
   '🇷🇺 Ру-сайты': {
     title: 'Российские сайты, банки, Госуслуги',
     hint: 'Российские сайты и приложения. Лучше без VPN: так быстрее, и они не ругаются на зарубежный IP',
+    prefersDirect: true,
+    warnAbroad: 'Банки и Госуслуги могут не пустить с зарубежного адреса.',
   },
 }
 
@@ -195,6 +210,9 @@ export interface ServiceTitle {
   icon: string
   title: string
   hint?: string
+  prefersDirect?: boolean
+  warnDirect?: string
+  warnAbroad?: string
 }
 
 /** Splits "▶️ YouTube" into an icon and a title, renaming a few template groups. */
@@ -203,5 +221,12 @@ export const serviceTitle = (groupName: string): ServiceTitle => {
   const icon = space > 0 ? groupName.slice(0, space) : ''
   const known = SERVICE_TITLES[groupName]
   const title = space > 0 ? groupName.slice(space + 1).trim() : groupName
-  return { icon, title: known?.title ?? title, hint: known?.hint }
+  return {
+    icon,
+    title: known?.title ?? title,
+    hint: known?.hint,
+    prefersDirect: known?.prefersDirect,
+    warnDirect: known?.warnDirect,
+    warnAbroad: known?.warnAbroad,
+  }
 }

@@ -1,21 +1,10 @@
-import {
-  CloudSyncRounded,
-  HelpOutlineRounded,
-  RefreshRounded,
-} from '@mui/icons-material'
-import { Button, IconButton, Tooltip, useMediaQuery } from '@mui/material'
+import { CloudSyncRounded, RefreshRounded } from '@mui/icons-material'
+import { Button, IconButton, useMediaQuery } from '@mui/material'
 import { useLockFn } from 'ahooks'
 import dayjs from 'dayjs'
-import {
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 
 import { BasePage } from '@/components/base'
 import { useProfiles } from '@/hooks/use-profiles'
@@ -32,7 +21,6 @@ import { ORIGAMI_LINKS } from '../links'
 import { diagnoseLink } from '../network-recovery'
 import { PingBadge } from '../ping-badge'
 import { ReportDialog } from '../report/report-dialog'
-import { OwnRoutes } from '../routes/own-routes'
 import { OWN_GROUP } from '../routes/routes'
 import { openSupportChat } from '../support-chat'
 import type { FocusGroupState } from '../use-focus-group'
@@ -40,21 +28,17 @@ import { useRefreshSubscription } from '../use-refresh-subscription'
 
 import {
   pendingSwitches,
-  setVariantPinned,
   useApplySwitches,
   usePinnedVariants,
 } from './auto-variant'
 import {
-  countryAnswers,
   fastestVariant,
   groupCountries,
   parseServerName,
-  PLAIN_VARIANT,
   serviceTitle,
-  type CountryOption,
-  type ServerCategory,
 } from './model'
-import { GlyphTile, ServiceIcon } from './service-icon'
+import { ServiceIcon } from './service-icon'
+import { ServicePicker } from './service-picker'
 import {
   buildServices,
   CHECK_KEY,
@@ -123,10 +107,19 @@ const Ping = ({
   />
 )
 
-const BLOCK_ORDER: ServerCategory[] = ['main', 'extra', 'other']
-const GAMES_ORDER: ServerCategory[] = ['other', 'main', 'extra']
+type CardRoute =
+  | { kind: 'rules' | 'none' | 'direct' }
+  | {
+      kind: 'auto' | 'picked'
+      label: string
+      delay: number | null | undefined
+      name?: string
+    }
 
-/** Servers tab: every service keeps its own server; the stock groups page is the expert Groups tab. */
+/**
+ * Servers tab: a board with a card per service, each opens its own picker; every service keeps its
+ * own server. The stock groups page is the expert Groups tab.
+ */
 export const OrigamiServers = () => {
   const { t } = useTranslation()
   const { proxyView } = useProxiesData()
@@ -134,22 +127,19 @@ export const OrigamiServers = () => {
   const { verge } = useVerge()
   const { current } = useProfiles()
   const location = useLocation()
+  const navigate = useNavigate()
   const [, rerender] = useReducer((tick: number) => tick + 1, 0)
   const [checking, setChecking] = useState(false)
   const [checkedAt, setCheckedAt] = useState(readCheckedAt)
   const [reportOpen, setReportOpen] = useState(false)
   const focus = (location.state as FocusGroupState | null)?.origamiFocusGroup
-  const [selected, setSelected] = useState<string | undefined>(focus)
-  // In one column the countries sit under the services: after a pick, bring them into view.
-  const oneColumn = useMediaQuery('(max-width: 820px)')
+  // The service whose picker is open, with the card it opens next to.
+  const [open, setOpen] = useState<{
+    name: string
+    anchor: HTMLElement
+  } | null>(null)
+  const cardsRef = useRef(new Map<string, HTMLButtonElement>())
   const narrow = useMediaQuery('(max-width: 760px)')
-  const pickRef = useRef<HTMLElement>(null)
-  const scrollToPickRef = useRef(false)
-  useEffect(() => {
-    if (!scrollToPickRef.current) return
-    scrollToPickRef.current = false
-    pickRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [selected])
 
   useEffect(() => delayManager.addGroupListener(CHECK_KEY, rerender), [])
 
@@ -157,10 +147,26 @@ export const OrigamiServers = () => {
     () => (proxyView ? buildServices(proxyView) : []),
     [proxyView],
   )
-  const service =
-    services.find((item) => item.group.name === selected) ?? services[0]
+  const service = open
+    ? services.find((item) => item.group.name === open.name)
+    : undefined
 
-  const { handleProxyGroupChange } = useProxySelection({
+  // Coming from the home screen with a service in mind opens its picker right away.
+  useEffect(() => {
+    if (!focus || services.length === 0) return
+    const frame = requestAnimationFrame(() => {
+      const anchor = cardsRef.current.get(focus)
+      if (anchor) {
+        anchor.scrollIntoView({ block: 'nearest' })
+        setOpen({ name: focus, anchor })
+      }
+      // Clear the state so returning to the page does not open it again.
+      navigate(location.pathname, { replace: true, state: null })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focus, services.length, navigate, location.pathname])
+
+  const { changeProxy } = useProxySelection({
     onSuccess: () => void refreshProxy(),
     onError: () => void refreshProxy(),
   })
@@ -254,7 +260,7 @@ export const OrigamiServers = () => {
     if (!last || Date.now() - last > RECHECK_AFTER_MS) void runCheck()
   }, [services.length, runCheck])
 
-  if (!proxyView || !service) {
+  if (!proxyView || services.length === 0) {
     return (
       <BasePage title={t('origami.servers.title')}>
         <p className="o-hint">{t('origami.home.server.none')}</p>
@@ -264,150 +270,65 @@ export const OrigamiServers = () => {
 
   const ownRoutes = verge?.origami_routes?.length ?? 0
 
-  const describe = (item: Service) => {
-    // The own rules entry speaks of the rules; their server is chosen inside.
-    if (item.group.name === OWN_GROUP)
-      return ownRoutes
-        ? t('origami.routes.count', { count: ownRoutes })
-        : t('origami.routes.none')
-    const now = item.group.now
-    if (!now) return ''
-    if (item.direct && now === item.direct.name)
-      return t('origami.servers.direct')
-    if (item.auto && now === item.auto.name) {
-      const node = item.auto.now
-        ? nodeByName(proxyView, item.auto.now)
-        : undefined
-      const base = node ? parseServerName(node.name, node.type).base : ''
-      return { label: t('origami.servers.autoShort', { server: base }), node }
-    }
-    const node = nodeByName(proxyView, now)
-    const parsed = parseServerName(now, node?.type)
-    return {
-      label:
-        parsed.variant === PLAIN_VARIANT
-          ? parsed.base
-          : `${parsed.base}, ${parsed.variant}`,
-      node,
-    }
-  }
+  const autoNodeOf = (item: Service) =>
+    item.auto?.now ? nodeByName(proxyView, item.auto.now) : undefined
 
-  const choose = (name: string, label: string) => {
-    if (service.group.now === name) return
-    handleProxyGroupChange(service.group, { name })
-    showNotice.success('origami.servers.chosen', {
-      service: serviceTitle(service.group.name).title,
-      server: label,
-    })
-  }
-
-  const title = serviceTitle(service.group.name)
-  const isGames = /игр/i.test(title.title)
-  const countries = groupCountries(serverOptions(service))
-  const now = service.group.now
-  const autoNode = service.auto?.now
-    ? nodeByName(proxyView, service.auto.now)
-    : undefined
   // The auto group may still point at a variant that went quiet while its country answers through
-  // another one; the row then shows the country, like the country rows below do.
-  const autoDelay = (() => {
-    const own = nodeDelay(autoNode)
-    if (own !== null || !autoNode) return own
-    const country = countries.find((item) =>
-      item.variants.some((option) => option.name === autoNode.name),
+  // another one; the card then shows the country's answer, like the country rows do.
+  const autoDelayOf = (item: Service) => {
+    const node = autoNodeOf(item)
+    const own = nodeDelay(node)
+    if (own !== null || !node) return own
+    const country = groupCountries(serverOptions(item)).find((option) =>
+      option.variants.some((variant) => variant.name === node.name),
     )
     return country ? fastestVariant(country).delay : own
-  })()
-
-  const renderCountry = (country: CountryOption): ReactNode => {
-    const chosen = country.variants.find((option) => option.name === now)
-    const best = fastestVariant(country)
-    const shown = chosen ?? best
-    const many = country.variants.length > 1
-    const label = (variant: string) =>
-      variant === PLAIN_VARIANT ? country.base : `${country.base}, ${variant}`
-    return (
-      <div
-        key={`${country.category}:${country.base}`}
-        className={`o-srv__country${chosen ? ' is-on' : ''}${
-          !checking && !countryAnswers(country) ? ' is-off' : ''
-        }`}
-      >
-        <button
-          type="button"
-          className="o-srv__country-btn"
-          aria-pressed={!!chosen}
-          onClick={() => {
-            if (!chosen) choose(best.name, label(best.variant))
-          }}
-        >
-          <span className="o-srv__country-name">{country.base}</span>
-          {chosen && many && <span className="o-hint">{chosen.variant}</span>}
-          <Ping delay={shown.delay} checking={checking} name={shown.name} />
-        </button>
-        {chosen && many && (
-          <div className="o-srv__variants">
-            <div className="o-srv__variants-title">
-              {t('origami.servers.variant')}
-              <Tooltip
-                arrow
-                placement="top-start"
-                enterDelay={80}
-                enterTouchDelay={0}
-                leaveTouchDelay={5000}
-                title={t('origami.servers.variantHelp')}
-                slotProps={{ tooltip: { className: 'o-tip' } }}
-              >
-                <button
-                  type="button"
-                  className="o-srv__q"
-                  aria-label={t('origami.servers.variantHelpLabel')}
-                >
-                  <HelpOutlineRounded />
-                </button>
-              </Tooltip>
-            </div>
-            <div className="o-srv__chips">
-              {country.variants.map((option) => (
-                <button
-                  key={option.name}
-                  type="button"
-                  className={`o-srv__chip${option.name === now ? ' is-on' : ''}`}
-                  aria-pressed={option.name === now}
-                  onClick={() => {
-                    // A variant picked by hand stays; automatic switching skips this country.
-                    setVariantPinned(country.base, true)
-                    choose(option.name, label(option.variant))
-                  }}
-                >
-                  {option.variant}
-                  <Ping
-                    delay={option.delay}
-                    checking={checking}
-                    name={option.name}
-                  />
-                </button>
-              ))}
-            </div>
-            <label className="o-srv__auto">
-              <input
-                type="checkbox"
-                checked={!pinned.has(country.base)}
-                onChange={(event) => {
-                  const auto = event.target.checked
-                  setVariantPinned(country.base, !auto)
-                  if (auto && best.name !== now) {
-                    choose(best.name, label(best.variant))
-                  }
-                }}
-              />
-              {t('origami.servers.autoVariant')}
-            </label>
-          </div>
-        )}
-      </div>
-    )
   }
+
+  /** How a card reads: the rules count, Direct, Auto with its country, or a country picked by hand. */
+  const routeOf = (item: Service): CardRoute => {
+    const now = item.group.now
+    if (item.group.name === OWN_GROUP) return { kind: 'rules' }
+    if (!now) return { kind: 'none' }
+    if (item.direct && now === item.direct.name) return { kind: 'direct' }
+    if (item.auto && now === item.auto.name) {
+      const node = autoNodeOf(item)
+      return {
+        kind: 'auto',
+        label: node ? parseServerName(node.name, node.type).base : '',
+        delay: autoDelayOf(item),
+        name: node?.name,
+      }
+    }
+    const node = nodeByName(proxyView, now)
+    return {
+      kind: 'picked',
+      label: parseServerName(now, node?.type).base,
+      delay: nodeDelay(node),
+      name: now,
+    }
+  }
+
+  // The notice waits for the core: a switch that failed must not read as done.
+  const choose = async (item: Service, name: string, label: string) => {
+    if (item.group.now === name) return
+    const ok = await changeProxy(item.group.name, name, item.group.fixed)
+    const title = serviceTitle(item.group.name).title
+    if (ok) {
+      showNotice.success('origami.servers.chosen', {
+        service: title,
+        server: label,
+      })
+    } else {
+      showNotice.error('origami.servers.chooseFailed', { service: title })
+    }
+  }
+
+  const routes = services.map(routeOf)
+  const viaVpn = routes.filter(
+    (route) => route.kind === 'auto' || route.kind === 'picked',
+  ).length
+  const viaDirect = routes.filter((route) => route.kind === 'direct').length
 
   return (
     <BasePage
@@ -478,205 +399,132 @@ export const OrigamiServers = () => {
       }
     >
       <div className="o-srv">
-        <p className="o-srv__lead">
-          <b>{t('origami.servers.lead')}</b>
-          <br />
-          {t('origami.servers.leadExample')}
-        </p>
-        <div className="o-srv__cols">
-          <nav
-            className="o-plate o-srv__services"
-            aria-label={t('origami.servers.services')}
-          >
-            {services.map((item) => {
-              const info = serviceTitle(item.group.name)
-              const state = describe(item)
-              return (
-                <Tooltip
-                  key={item.group.name}
-                  arrow
-                  placement="right"
-                  enterDelay={400}
-                  enterNextDelay={200}
-                  title={info.hint ?? ''}
-                  slotProps={{ tooltip: { className: 'o-tip' } }}
-                >
-                  <button
-                    type="button"
-                    className={`o-srv__service${item === service ? ' is-on' : ''}`}
-                    aria-current={item === service}
-                    onClick={() => {
-                      scrollToPickRef.current = oneColumn
-                      setSelected(item.group.name)
-                    }}
-                  >
-                    <ServiceIcon groupName={item.group.name} />
-                    <span className="o-srv__service-text">
-                      <b>{info.title}</b>
-                      <span className="o-hint">
-                        {typeof state === 'string' ? (
-                          state
-                        ) : (
-                          <>
-                            {state.label}
-                            {state.node &&
-                            !checking &&
-                            nodeDelay(state.node) ? (
-                              <>
-                                {' '}
-                                ·{' '}
-                                {t('origami.home.server.ping', {
-                                  ms: nodeDelay(state.node),
-                                })}
-                              </>
-                            ) : null}
-                          </>
+        <div className="o-srv__lead">
+          <span>
+            <b>{t('origami.servers.boardLead')}</b>{' '}
+            {t('origami.servers.boardCount', {
+              vpn: viaVpn,
+              direct: viaDirect,
+            })}
+          </span>
+          <span className="o-srv__key" aria-hidden="true">
+            <span>
+              <i className="is-vpn" />
+              {t('origami.servers.keyVpn')}
+            </span>
+            <span>
+              <i className="is-direct" />
+              {t('origami.servers.keyDirect')}
+            </span>
+          </span>
+        </div>
+
+        <nav
+          className="o-srv__board"
+          aria-label={t('origami.servers.services')}
+        >
+          {services.map((item, index) => {
+            const name = item.group.name
+            const route = routes[index]
+            const isOpen = open?.name === name
+            return (
+              <button
+                key={name}
+                ref={(node) => {
+                  if (node) cardsRef.current.set(name, node)
+                  else cardsRef.current.delete(name)
+                }}
+                type="button"
+                className={`o-card${route.kind === 'direct' ? ' is-direct' : ''}${
+                  isOpen ? ' is-open' : ''
+                }`}
+                aria-haspopup="dialog"
+                aria-expanded={isOpen}
+                onClick={(event) =>
+                  setOpen({ name, anchor: event.currentTarget })
+                }
+              >
+                <span className="o-card__top">
+                  <ServiceIcon groupName={name} />
+                  <b>{serviceTitle(name).title}</b>
+                </span>
+                <span className="o-card__route">
+                  {route.kind === 'rules' && (
+                    <span className="o-card__quiet">
+                      {ownRoutes
+                        ? t('origami.routes.count', { count: ownRoutes })
+                        : t('origami.routes.none')}
+                    </span>
+                  )}
+                  {route.kind === 'direct' && (
+                    <span className="o-card__quiet">
+                      {t('origami.servers.direct')}
+                    </span>
+                  )}
+                  {(route.kind === 'auto' || route.kind === 'picked') && (
+                    <>
+                      <span
+                        className={`o-card__tag${route.kind === 'picked' ? ' is-picked' : ''}`}
+                      >
+                        {t(
+                          route.kind === 'auto'
+                            ? 'origami.servers.tagAuto'
+                            : 'origami.servers.tagPicked',
                         )}
                       </span>
-                    </span>
-                  </button>
-                </Tooltip>
-              )
-            })}
-          </nav>
+                      <span className="o-card__name">{route.label}</span>
+                      <span className="o-card__ping">
+                        <Ping
+                          delay={route.delay}
+                          checking={checking}
+                          name={route.name}
+                        />
+                      </span>
+                    </>
+                  )}
+                </span>
+              </button>
+            )
+          })}
+        </nav>
 
-          <section
-            ref={pickRef}
-            className="o-plate o-srv__pick"
-            aria-live="polite"
+        <p className="o-srv__foot">
+          {t('origami.servers.foot')}{' '}
+          <button
+            type="button"
+            className="o-srv__link"
+            onClick={() => setReportOpen(true)}
           >
-            <div className="o-srv__label">
-              <ServiceIcon groupName={service.group.name} small />
-              {title.title.toUpperCase()}
-            </div>
-            {title.hint && <p className="o-srv__block-hint">{title.hint}</p>}
-
-            {service.group.name === OWN_GROUP && (
-              <>
-                <OwnRoutes />
-                <div className="o-srv__label">
-                  {t('origami.routes.server').toUpperCase()}
-                </div>
-                <p className="o-srv__block-hint">
-                  {t('origami.routes.serverHint')}
-                </p>
-              </>
-            )}
-
-            {service.auto && (
-              <button
-                type="button"
-                className={`o-srv__opt${now === service.auto.name ? ' is-on' : ''}`}
-                aria-pressed={now === service.auto.name}
-                onClick={() =>
-                  service.auto &&
-                  choose(service.auto.name, t('origami.servers.auto'))
-                }
-              >
-                <GlyphTile glyph="auto" />
-                <span className="o-srv__opt-text">
-                  {t('origami.servers.autoTitle')}
-                  <small>
-                    {autoNode
-                      ? t('origami.servers.autoNow', {
-                          server: parseServerName(autoNode.name, autoNode.type)
-                            .base,
-                        })
-                      : t('origami.servers.autoHint')}
-                  </small>
-                </span>
-                <Ping
-                  delay={autoDelay}
-                  checking={checking}
-                  name={autoNode?.name}
-                />
-              </button>
-            )}
-            {service.direct && (
-              <button
-                type="button"
-                className={`o-srv__opt${now === service.direct.name ? ' is-on' : ''}`}
-                aria-pressed={now === service.direct.name}
-                onClick={() =>
-                  service.direct &&
-                  choose(service.direct.name, t('origami.servers.direct'))
-                }
-              >
-                <GlyphTile glyph="direct" />
-                <span className="o-srv__opt-text">
-                  {t('origami.servers.direct')}
-                  <small>{t('origami.servers.directHint')}</small>
-                </span>
-              </button>
-            )}
-
-            <p className="o-srv__tip">
-              {service.auto && (
-                <>
-                  <b>{t('origami.servers.tipAuto')}</b>
-                  <br />
-                </>
-              )}
-              {t('origami.servers.tipVariant')}
-            </p>
-
-            {(isGames ? GAMES_ORDER : BLOCK_ORDER).map((category) => {
-              const block = countries.filter(
-                (country) => country.category === category,
-              )
-              if (block.length === 0) return null
-              return (
-                <div key={category}>
-                  <div className="o-srv__label">
-                    {t(
-                      category === 'other' && isGames
-                        ? 'origami.servers.blocks.games'
-                        : `origami.servers.blocks.${category}`,
-                    )}
-                  </div>
-                  <p className="o-srv__block-hint">
-                    {t(`origami.servers.blocks.${category}Hint`)}
-                  </p>
-                  {block.map(renderCountry)}
-                </div>
-              )
-            })}
-
-            <p className="o-srv__legend o-hint">
-              {t('origami.servers.legend')}{' '}
-              <span className="o-ping is-fast">
-                {t('origami.servers.fast')}
-              </span>{' '}
-              <span className="o-ping is-mid">{t('origami.servers.mid')}</span>{' '}
-              <span className="o-ping is-slow">
-                {t('origami.servers.slow')}
-              </span>
-            </p>
-            <p className="o-srv__foot">
-              {t('origami.servers.foot')}{' '}
-              <button
-                type="button"
-                className="o-srv__link"
-                onClick={() => setReportOpen(true)}
-              >
-                {t('origami.servers.report')}
-              </button>{' '}
-              {t('origami.servers.or')}{' '}
-              <button
-                type="button"
-                className="o-srv__link"
-                onClick={() =>
-                  void openSupportChat(
-                    current?.support ?? ORIGAMI_LINKS.support,
-                  )
-                }
-              >
-                {t('origami.servers.support')}
-              </button>
-            </p>
-          </section>
-        </div>
+            {t('origami.servers.report')}
+          </button>{' '}
+          {t('origami.servers.or')}{' '}
+          <button
+            type="button"
+            className="o-srv__link"
+            onClick={() =>
+              void openSupportChat(current?.support ?? ORIGAMI_LINKS.support)
+            }
+          >
+            {t('origami.servers.support')}
+          </button>
+        </p>
       </div>
+      {service && open && (
+        <ServicePicker
+          anchor={open.anchor}
+          narrow={narrow}
+          onClose={() => setOpen(null)}
+          service={service}
+          autoNode={autoNodeOf(service)}
+          autoDelay={autoDelayOf(service)}
+          checking={checking}
+          pinned={pinned}
+          ping={(delay, name) => (
+            <Ping delay={delay} checking={checking} name={name} />
+          )}
+          onChoose={(name, label) => void choose(service, name, label)}
+        />
+      )}
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} />
     </BasePage>
   )

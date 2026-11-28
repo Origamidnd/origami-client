@@ -1306,72 +1306,6 @@ $mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
     }
   }
 
-  &__cols {
-    display: grid;
-    grid-template-columns: minmax(190px, 240px) minmax(0, 1fr);
-    gap: 12px;
-    align-items: start;
-
-    @media (max-width: 820px) {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
-  &__services {
-    padding: 0;
-    overflow: hidden;
-  }
-
-  &__service {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    padding: 8px 12px;
-    border: 0;
-    background: transparent;
-    color: var(--o-ink);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-
-    & + & {
-      border-top: 1px dashed var(--o-crease);
-    }
-
-    b {
-      display: block;
-      font-weight: 500;
-      font-size: 14px;
-      line-height: 20px;
-    }
-
-    &-text {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .o-hint {
-      display: block;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    &:hover {
-      background: var(--o-chip);
-    }
-
-    &.is-on {
-      background: var(--o-pale);
-      box-shadow: inset 3px 0 0 var(--o-action) !important;
-    }
-  }
-
-  &__pick {
-    padding: 4px 0 12px;
-  }
-
   &__label {
     display: flex;
     align-items: center;
@@ -1391,7 +1325,6 @@ $mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
   }
 
   // Rows have no outline of their own: hover shades them, the chosen one gets the orange edge.
-  &__opt,
   &__country {
     width: calc(100% - 16px);
     margin: 2px 8px;
@@ -1407,47 +1340,6 @@ $mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
     &.is-on {
       background: var(--o-pale);
       box-shadow: inset 3px 0 0 var(--o-action) !important;
-    }
-  }
-
-  &__opt {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 12px;
-    background: transparent;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  &__opt-text {
-    flex: 1;
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 20px;
-
-    small {
-      display: block;
-      font-size: 12px;
-      font-weight: 400;
-      line-height: 16px;
-      color: var(--o-muted);
-    }
-  }
-
-  // Advice for the unsure: quiet, it should not compete with the choices around it.
-  &__tip {
-    margin: 10px 20px 0;
-    padding-left: 10px;
-    border-left: 2px solid var(--o-crease);
-    font-size: 12px;
-    line-height: 1.45;
-    color: var(--o-muted);
-
-    b {
-      color: var(--o-ink);
-      font-weight: 500;
     }
   }
 
@@ -2122,6 +2014,357 @@ $mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
       button {
         flex: 1;
       }
+    }
+  }
+}
+
+// Servers board: a card per service. Through the VPN a card is a folded sheet with a corner,
+// direct it lies flat with a dashed edge, so the whole route map reads at a glance.
+.o-srv > .o-srv__lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.o-srv__key {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+
+  i {
+    display: inline-block;
+    width: 16px;
+    height: 12px;
+    margin-right: 5px;
+    border-radius: 3px;
+    vertical-align: -1px;
+
+    &.is-vpn {
+      border: 1.5px solid var(--o-line);
+      background: var(--o-plate);
+      box-shadow: inset -5px 5px 0 -3px var(--o-pale) !important;
+    }
+
+    &.is-direct {
+      border: 1.5px dashed var(--o-muted);
+    }
+  }
+}
+
+.o-srv__board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 10px;
+}
+
+.o-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 92px;
+  padding: 11px 12px 10px;
+  border: 1.5px solid var(--o-line);
+  border-radius: 12px;
+  background: var(--o-plate);
+  color: var(--o-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s,
+    border-color 0.12s;
+
+  // The folded corner.
+  &::after {
+    content: '';
+    position: absolute;
+    top: -1.5px;
+    right: -1.5px;
+    width: 22px;
+    height: 22px;
+    border-top-right-radius: 11px;
+    background: linear-gradient(
+      to bottom left,
+      var(--o-bg) calc(50% - 1px),
+      var(--o-line) calc(50% - 1px),
+      var(--o-line) calc(50% + 1px),
+      var(--o-pale) calc(50% + 1px)
+    );
+  }
+
+  &:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 color-mix(in srgb, var(--o-ink) 16%, transparent) !important;
+  }
+
+  &.is-open {
+    transform: translate(-1px, -1px);
+    border-color: var(--o-action);
+    box-shadow: 3px 3px 0 var(--o-action) !important;
+  }
+
+  &.is-direct {
+    border-style: dashed;
+    border-color: var(--o-muted);
+    background: transparent;
+
+    &::after {
+      display: none;
+    }
+  }
+
+  &__top {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding-right: 12px;
+
+    b {
+      font-size: 13.5px;
+      font-weight: 500;
+      line-height: 1.25;
+    }
+  }
+
+  &__route {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    margin-top: auto;
+    font-size: 13px;
+  }
+
+  &__quiet {
+    color: var(--o-muted);
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__tag {
+    padding: 3px 4px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    color: var(--o-accent-text);
+    font: 500 10px/1 $mono;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+
+    &.is-picked {
+      border-color: var(--o-accent-text);
+      background: var(--o-accent-text);
+      color: var(--o-plate);
+    }
+  }
+
+  &__ping .o-ping {
+    padding: 2px 5px;
+  }
+
+  @media (max-width: 760px) {
+    &__ping {
+      display: none;
+    }
+  }
+}
+
+// The picker next to its card: a sheet of paper over the board. Shadows need !important against
+// the stock `* { box-shadow: none }`.
+.MuiPaper-root.o-pick {
+  display: flex;
+  flex-direction: column;
+  width: 384px;
+  max-height: min(480px, calc(100vh - 70px));
+  overflow: hidden;
+  border: 1.5px solid var(--o-line);
+  border-radius: 12px;
+  background: var(--o-plate);
+  background-image: none;
+  color: var(--o-ink);
+  box-shadow: 5px 5px 0 color-mix(in srgb, var(--o-ink) 18%, transparent) !important;
+
+  &.is-right {
+    margin-left: 8px;
+  }
+
+  &.is-left {
+    margin-left: -8px;
+  }
+
+  &.o-pick--wide {
+    width: 480px;
+    max-height: min(560px, calc(100vh - 70px));
+  }
+
+  &.o-pick--sheet {
+    width: auto;
+    max-height: 80vh;
+    margin: 0 8px 8px;
+    border-radius: 14px 14px 12px 12px;
+  }
+
+  .o-srv__label {
+    padding: 12px 8px 2px;
+  }
+
+  .o-srv__block-hint {
+    padding: 0 8px 4px;
+  }
+
+  .o-srv__country {
+    width: 100%;
+    margin: 1px 0;
+  }
+
+  .o-srv__country-btn {
+    padding: 7px 8px;
+  }
+}
+
+.o-pick {
+  position: relative;
+
+  // Doubled class: MUI's own IconButton style sets position: relative after ours.
+  &__close.o-pick__close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+    color: var(--o-muted);
+  }
+
+  &__head {
+    flex: none;
+    padding: 12px 14px 10px;
+    border-bottom: 1px dashed var(--o-crease);
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding-right: 32px;
+
+    h3 {
+      margin: 0;
+      font: 800 21px/1.1 $display;
+    }
+  }
+
+  &__hint {
+    margin: 6px 0 10px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--o-muted);
+  }
+
+  &__modes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 118px;
+    gap: 6px;
+
+    &.is-one {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  &__mode {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 7px 9px;
+    border: 1.5px solid var(--o-crease);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--o-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--o-line);
+    }
+
+    &.is-on {
+      border-color: var(--o-action);
+      background: var(--o-pale);
+    }
+
+    .o-ping {
+      margin-left: auto;
+    }
+  }
+
+  &__mode-text {
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.25;
+
+    b {
+      font-weight: 600;
+    }
+
+    small {
+      display: block;
+      font-size: 11.5px;
+      color: var(--o-muted);
+    }
+  }
+
+  &__warn {
+    margin: 8px 0 0;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: var(--o-warn-bg);
+    color: var(--o-warn-text);
+    font-size: 12px;
+  }
+
+  &__tip {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: var(--o-muted);
+  }
+
+  &__body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px 8px 12px;
+  }
+
+  &__own-modes {
+    padding: 4px 8px 0;
+  }
+
+  &__own-country {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 10px;
+    padding: 10px 8px 0;
+
+    > span:first-child {
+      font: 500 11px $mono;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .o-hint {
+      font-size: 11.5px;
     }
   }
 }
