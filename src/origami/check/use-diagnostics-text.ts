@@ -4,10 +4,11 @@ import { useCallback } from 'react'
 import { useProfiles } from '@/hooks/use-profiles'
 import { useSystemState } from '@/hooks/use-system-state'
 import { useProxiesData } from '@/providers/app-data-context'
-import { getSystemInfo } from '@/services/cmds'
+import { getSystemInfo, origamiGetClockSkew } from '@/services/cmds'
 import { version } from '@root/package.json'
 
 import { resolveCurrent } from '../current-server'
+import { formatBytes } from '../format-bytes'
 import { useConnection } from '../home/use-connection'
 import { daysLeft } from '../subscription-status'
 
@@ -43,9 +44,18 @@ export const useDiagnosticsText = () => {
 
   return useCallback(
     async ({ results, coreErrors, connections }: DiagnosticsParts) => {
-      const system = await getSystemInfo().catch(() => undefined)
+      const [system, clock] = await Promise.all([
+        getSystemInfo().catch(() => undefined),
+        origamiGetClockSkew().catch(() => null),
+      ])
       const server = proxyView ? resolveCurrent(proxyView) : null
-      const expire = current?.extra?.expire
+      const extra = current?.extra
+      const expire = extra?.expire
+      const used = (extra?.upload ?? 0) + (extra?.download ?? 0)
+      // The group the Default template sends games to; a player's choice there decides the route.
+      const games = proxyView?.groups.find(
+        (group) => group.name.includes('Игры') && group.now,
+      )
       return buildDiagnostics({
         time: dayjs().format('DD.MM.YYYY HH:mm Z'),
         appVersion: version,
@@ -74,7 +84,14 @@ export const useDiagnosticsText = () => {
               updated: current.updated
                 ? dayjs(current.updated * 1000).format('DD.MM HH:mm')
                 : undefined,
+              traffic: extra?.total
+                ? `${formatBytes(used)} из ${formatBytes(extra.total)}`
+                : undefined,
             }
+          : undefined,
+        clock,
+        gameGroup: games
+          ? { name: games.name, now: games.now as string }
           : undefined,
         delays: results.delays,
         exit: results.exit,
