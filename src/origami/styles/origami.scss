@@ -2386,3 +2386,8 @@ $mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
     }
   }
 }
+
+// The picker takes focus when it opens so Tab starts inside it; the sheet itself needs no ring.
+.MuiPaper-root.o-pick:focus-visible {
+  outline: none !important;
+}
