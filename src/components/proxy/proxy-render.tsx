@@ -221,7 +221,7 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
             background: itembackgroundcolor,
             height: '100%',
             borderRadius: '10px',
-            border: '1.5px solid var(--o-line)',
+            border: '1px solid var(--o-border)',
           }}
           onClick={() => {
             if (headState?.open) {

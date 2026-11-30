@@ -4,7 +4,6 @@
     "support": "Support",
     "cabinet": "Account",
     "update": "Update {{version}}",
-    "external": "Opens in the browser or Telegram",
     "groups": "Groups",
     "programs": "Programs",
     "expertModeReset": "Switched back to the usual \"Rule\" mode: without it the VPN does not work the way the screens show",
@@ -20,20 +19,13 @@
       "on": "Protected",
       "connecting": "Connecting…",
       "disconnecting": "Turning off…",
-      "offHint": "Click to turn the VPN on",
-      "onHint": "Click to turn it off",
       "connect": "Turn VPN on",
       "disconnect": "Turn VPN off",
       "noInternet": "No internet",
-      "noInternetHint": "Check Wi-Fi or the cable. The VPN is on and will work by itself when the network is back",
       "down": "No VPN link",
-      "downHint": "The internet works but the server is silent. Try another server",
       "conflict": "یک VPN دیگر مزاحم است",
-      "conflictHint": "به نظر می‌رسد VPN یا آداپتور مجازی دیگری ترافیک را می‌گیرد. آن را خاموش کنید تا اتصال خودبه‌خود برگردد",
-      "offHintService": "Click to install the service and turn the VPN on",
       "pickServer": "Pick another server",
       "expired": "Subscription ended",
-      "expiredHint": "Only Telegram works. Renew the subscription to get everything back",
       "label": "VPN state",
       "offLine": "Sites open without the VPN. YouTube and Instagram may not work.",
       "onLine": "The VPN is on and working. You can close the window: the VPN stays in the tray by the clock.",
@@ -48,7 +40,6 @@
       "turnOff": "Turn off"
     },
     "mode": {
-      "label": "Connection mode",
       "proxy": "Browser and apps",
       "tun": "Whole computer",
       "proxyHint": "Browsers and programs that use the system proxy go through VPN. Calls on websites (WebRTC) may show your real IP to the other side - if that matters, choose \"Whole computer\".",
@@ -58,8 +49,6 @@
     },
     "subscription": {
       "title": "Subscription",
-      "empty": "Add the subscription link from your account or the bot.",
-      "add": "Add subscription",
       "days": {
         "zero": "{{count}} days",
         "one": "{{count}} day",
@@ -71,12 +60,10 @@
       "noExpire": "No expiry",
       "until": "until {{date}}",
       "traffic": "{{used}} of {{total}}",
-      "unlimited": "Unlimited traffic, {{used}} used",
       "renew": "Renew",
       "updated": "updated {{time}}",
       "refresh": "Update subscription",
       "refreshed": "Subscription updated",
-      "expired": "Ended",
       "lessThanDay": "Less than a day",
       "titleNamed": "{{name}} subscription",
       "ending": "Ends soon",
@@ -89,19 +76,12 @@
       "updatedLabel": "Updated",
       "never": "not updated yet",
       "devices": "Phone or TV: scan the QR code in Happ.",
-      "showQr": "Show"
-    },
-    "speed": {
-      "down": "Download",
-      "up": "Upload"
+      "showQr": "Show",
+      "expired": "Ended"
     },
     "server": {
       "title": "Server",
       "none": "Servers are not loaded yet",
-      "ping": "{{ms}} ms",
-      "timeout": "no response",
-      "hint": "For blocked sites. Services may have a country of their own",
-      "auto": "Picked automatically, the fastest",
       "change": "Change server",
       "leadAuto": "Picked by itself, the fastest. Blocked sites go through it.",
       "leadPicked": "Picked by you. Blocked sites go through it.",
@@ -118,8 +98,7 @@
       "who": "From me"
     },
     "service": {
-      "missing": "The OrigamiVPN service is not installed. The VPN cannot start without it: it routes all of the computer's traffic through the protected connection.",
-      "install": "Install service"
+      "missing": "The OrigamiVPN service is not installed. The VPN cannot start without it: it routes all of the computer's traffic through the protected connection."
     },
     "autostart": {
       "title": "Start the VPN with your computer?",
@@ -193,13 +172,10 @@
     "deviceRefused": "The subscription server did not accept this device. Contact support."
   },
   "check": {
-    "title": "Connection check",
-    "idle": "Check whether Telegram, YouTube, Instagram and ChatGPT open",
     "connectFirst": "Turn the VPN on and the check starts by itself",
     "running": "Checking…",
     "allGood": "Everything works",
     "someFailed": "Some services do not open",
-    "exit": "Regular sites go through: {{country}}. YouTube and other services may have a country of their own",
     "run": "Check",
     "again": "Check again",
     "unreachable": "does not open",
@@ -208,11 +184,6 @@
     "diagnostics": "Send diagnostics",
     "noInternet": "No internet",
     "noInternetHint": "Check your Wi-Fi or cable. When the network is back, I will check again by myself.",
-    "link": {
-      "down": "The VPN is not answering. I will check again once it is back",
-      "noInternet": "No internet. I will check again once the network is back",
-      "conflict": "یک VPN دیگر مزاحم است. وقتی اتصال برگردد دوباره بررسی می‌کنم"
-    },
     "afterConnect": "I will check once connected",
     "afterLink": "I will check when the link is back",
     "afterNetwork": "I will check when the network is back",
@@ -320,14 +291,12 @@
     "checkedAt": "checked at {{time}}",
     "checkedAll": "Checked. All countries are reachable",
     "checkedSome": "Checked. No answer from: {{names}}",
-    "noAnswer": "no answer",
     "direct": "Without VPN",
     "auto": "Auto",
     "autoTitle": "Auto: the fastest",
     "autoHint": "picks the fastest server by itself",
     "tipAuto": "Not sure what to pick? Keep «Auto».",
     "variant": "Connection variant",
-    "variantHelpLabel": "How variants differ",
     "variantHelp": "Choosing a country takes its fastest variant. While automatic switching is on, the app moves to another variant when this one stops answering or becomes clearly slower. Click a variant to keep it. Hysteria2 is for games and calls.",
     "blocks": {
       "main": "Main",
@@ -356,11 +325,6 @@
     "checkedNoneAnswer": "No server answered although the internet works. Contact support",
     "checkedMore": "{{names}} and {{count}} more",
     "boardLead": "Click a service to choose how it goes.",
-    "boardCount": "Through the VPN: {{vpn}}, direct: {{direct}}.",
-    "keyVpn": "through the VPN",
-    "keyDirect": "direct",
-    "tagAuto": "Auto",
-    "tagPicked": "Mine",
     "autoNowShort": "now {{server}}, switches by itself",
     "directShort": "direct",
     "tipDirect": "Not sure what to pick - leave \"Direct\".",
@@ -379,7 +343,6 @@
     "colPing": "Ping"
   },
   "report": {
-    "open": "A site or game not working?",
     "title": "A site or game is not working",
     "step": "step {{n}} of 3",
     "what": "What is not working?",
@@ -478,7 +441,6 @@
     "term": "Term",
     "traffic": "Traffic",
     "limit": "of {{total}}",
-    "noLimit": "No limit",
     "split": "down {{down}} · up {{up}}",
     "servers": "Server list",
     "updatedAgo": "Updated {{time}}",

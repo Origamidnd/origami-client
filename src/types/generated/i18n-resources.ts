@@ -274,13 +274,6 @@ export interface TranslationResources {
         checking: string
         connectFirst: string
         diagnostics: string
-        exit: string
-        idle: string
-        link: {
-          conflict: string
-          down: string
-          noInternet: string
-        }
         needsSubscription: string
         noInternet: string
         noInternetHint: string
@@ -293,7 +286,6 @@ export interface TranslationResources {
         running: string
         someFailed: string
         soon: string
-        title: string
         tryOther: string
         unreachable: string
       }
@@ -341,7 +333,6 @@ export interface TranslationResources {
           who: string
         }
         mode: {
-          label: string
           proxy: string
           proxyHint: string
           short: string
@@ -350,33 +341,23 @@ export interface TranslationResources {
           tunServiceHint: string
         }
         server: {
-          auto: string
           change: string
-          hint: string
           leadAuto: string
           leadDirect: string
           leadPicked: string
           none: string
           own: string
-          ping: string
           speedDown: string
           speedUp: string
-          timeout: string
           title: string
           waiting: string
         }
         service: {
-          install: string
           missing: string
-        }
-        speed: {
-          down: string
-          up: string
         }
         state: {
           cancel: string
           conflict: string
-          conflictHint: string
           conflictLine: string
           connect: string
           connecting: string
@@ -385,28 +366,21 @@ export interface TranslationResources {
           disconnecting: string
           disconnectingLine: string
           down: string
-          downHint: string
           downLine: string
           expired: string
-          expiredHint: string
           expiredLine: string
           label: string
           noInternet: string
-          noInternetHint: string
           noInternetLine: string
           off: string
-          offHint: string
-          offHintService: string
           offLine: string
           on: string
-          onHint: string
           onLine: string
           pickServer: string
           renew: string
           turnOff: string
         }
         subscription: {
-          add: string
           all: string
           days: {
             few: string
@@ -417,7 +391,6 @@ export interface TranslationResources {
             zero: string
           }
           devices: string
-          empty: string
           ending: string
           expired: string
           lessThanDay: string
@@ -434,7 +407,6 @@ export interface TranslationResources {
           trafficLabel: string
           trafficOf: string
           trafficUnlimited: string
-          unlimited: string
           until: string
           updated: string
           updatedLabel: string
@@ -447,7 +419,6 @@ export interface TranslationResources {
         expert: string
         expertModeReset: string
         expertTabs: string
-        external: string
         groups: string
         links: string
         programs: string
@@ -547,7 +518,6 @@ export interface TranslationResources {
         }
         next: string
         nothing: string
-        open: string
         pick: string
         recordHint: {
           app: string
@@ -644,7 +614,6 @@ export interface TranslationResources {
           other: string
           otherHint: string
         }
-        boardCount: string
         boardLead: string
         check: string
         checkedAll: string
@@ -668,12 +637,9 @@ export interface TranslationResources {
         foot: string
         howAuto: string
         howPicked: string
-        keyDirect: string
-        keyVpn: string
         legendShort: string
         noAddress: string
         noAddressHint: string
-        noAnswer: string
         now: string
         nowAuto: string
         or: string
@@ -683,14 +649,11 @@ export interface TranslationResources {
         report: string
         services: string
         support: string
-        tagAuto: string
-        tagPicked: string
         tipAuto: string
         tipDirect: string
         title: string
         variant: string
         variantHelp: string
-        variantHelpLabel: string
         viaVpn: string
       }
       settings: {
@@ -793,7 +756,6 @@ export interface TranslationResources {
         limit: string
         more: string
         neverUpdated: string
-        noLimit: string
         phone: string
         phoneHint: string
         servers: string

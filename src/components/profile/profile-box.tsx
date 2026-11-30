@@ -48,7 +48,7 @@ export const ProfileBox = styled(Box)(
       padding: '8px 16px',
       boxSizing: 'border-box',
       backgroundColor,
-      border: '1.5px solid var(--o-line)',
+      border: '1px solid var(--o-border)',
       ...borderSelect,
       borderRadius: '10px',
       color,
