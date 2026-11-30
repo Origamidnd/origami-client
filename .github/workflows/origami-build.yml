@@ -32,12 +32,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
+        # macOS goes only into test versions until people with a Mac confirm it works: tag releases,
+        # latest.json and the update mirror stay Windows and Linux. A failed Mac build does not hold
+        # back the test version for the others (continue-on-error below).
+        include: ${{ fromJSON(format('[{0}{1}]', '{"os":"windows-latest","target":"x86_64-pc-windows-msvc"},{"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}', !startsWith(github.ref, 'refs/tags/v') && ',{"os":"macos-latest","target":"aarch64-apple-darwin"},{"os":"macos-latest","target":"x86_64-apple-darwin"}' || '')) }}
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -114,6 +114,7 @@ jobs:
             target/${{ matrix.target }}/release/bundle/nsis/*.exe
             target/${{ matrix.target }}/release/bundle/deb/*.deb
             target/${{ matrix.target }}/release/bundle/rpm/*.rpm
+            target/${{ matrix.target }}/release/bundle/dmg/*.dmg
 
   arch:
     name: Package for Arch Linux
@@ -212,6 +213,15 @@ jobs:
           cp dist/origamivpn-x86_64-unknown-linux-gnu/deb/*.deb "out/OrigamiVPN_${NAME}_amd64.deb"
           cp dist/origamivpn-x86_64-unknown-linux-gnu/rpm/*.rpm "out/OrigamiVPN-${NAME}.x86_64.rpm"
           cp dist/origamivpn-arch/*.pkg.tar.zst "out/origamivpn-${NAME}-x86_64.pkg.tar.zst"
+          MAC=''
+          for arch in aarch64 x64; do
+            target=$([[ $arch == aarch64 ]] && echo aarch64-apple-darwin || echo x86_64-apple-darwin)
+            for dmg in dist/origamivpn-$target/dmg/*.dmg; do
+              [[ -f $dmg ]] || continue
+              cp "$dmg" "out/OrigamiVPN_${NAME}_${arch}.dmg"
+              MAC+=" $arch"
+            done
+          done
           ls -la out
           {
             echo "Тестовая версия OrigamiVPN. Ставьте её, только если вас попросили проверить: в ней может что-то не работать."
@@ -224,6 +234,10 @@ jobs:
             echo "- Ядро Mihomo: $MIHOMO"
             echo "- Собрано: $(date -u '+%d.%m.%Y %H:%M') UTC"
             echo
+            if [[ -n $MAC ]]; then
+              echo "Mac: файл _aarch64.dmg - для Mac на M1-M4, _x64.dmg - для Mac на Intel. Программа не подписана в Apple, поэтому при первом запуске macOS её не откроет. Откройте \"Системные настройки\" -> \"Конфиденциальность и безопасность\" и внизу нажмите \"Всё равно открыть\". Если macOS пишет, что программа повреждена, выполните в Терминале: xattr -dr com.apple.quarantine /Applications/OrigamiVPN.app"
+              echo
+            fi
             echo "Встроенное обновление тестовую версию не предлагает. Когда выйдет следующая обычная версия, программа обновится на неё сама. Вернуться на обычную версию сейчас: скачать и установить ту, что отмечена как Latest."
           } > notes.md
           gh release delete test --cleanup-tag --yes -R "$GITHUB_REPOSITORY" || true
