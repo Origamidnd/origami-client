@@ -2,81 +2,97 @@ import type { Components, Theme } from '@mui/material'
 
 import { paperFonts, paperTokens, type PaperMode } from './tokens'
 
-// Paper look for stock MUI components: ink outlines, flat plates, offset shadow on primary actions.
+// Design A3 for stock MUI components: flat raised buttons with a thin border, the orange fill only
+// on the main action, frames on dialogs and menus.
 export const paperComponents = (mode: PaperMode): Components<Theme> => {
   const t = paperTokens[mode]
   return {
     MuiButton: {
       styleOverrides: {
         root: {
-          borderRadius: 8,
+          borderRadius: 4,
           textTransform: 'none',
-          fontWeight: 500,
+          fontWeight: 600,
+          fontFamily: paperFonts.body,
           variants: [
             {
               props: { variant: 'text', color: 'primary' },
-              style: { color: t.accentText },
+              style: { color: t.ink },
             },
           ],
         },
         contained: {
-          backgroundColor: t.action,
-          color: t.onAction,
-          border: `1.5px solid ${t.line}`,
-          boxShadow: `3px 3px 0 ${t.shadow} !important`,
-          '&:hover': { backgroundColor: t.accent },
-          // A grey plate with the raised shadow looked broken, not unavailable: lay it flat.
+          backgroundColor: t.acc,
+          color: t.onAcc,
+          border: `1px solid ${t.acc}`,
+          '&:hover': { backgroundColor: t.acc, filter: 'brightness(0.92)' },
           '&.Mui-disabled': {
-            boxShadow: 'none !important',
-            borderColor: t.crease,
+            borderColor: t.line,
           },
         },
         outlined: {
-          borderColor: t.line,
+          borderColor: t.border,
+          backgroundColor: t.raised,
           color: t.ink,
-          borderWidth: 1.5,
+          '&:hover': { borderColor: t.border, backgroundColor: t.sunk },
         },
       },
     },
     MuiDialog: {
       styleOverrides: {
         paper: {
-          backgroundColor: `${t.plate} !important`,
-          border: `1.5px solid ${t.line}`,
-          borderRadius: 10,
+          backgroundColor: `${t.panel} !important`,
+          border: `2px solid ${t.frame}`,
+          borderRadius: 3,
         },
       },
     },
     MuiDialogTitle: {
       styleOverrides: {
-        root: { fontFamily: paperFonts.display, fontSize: 24, fontWeight: 800 },
+        root: {
+          fontFamily: paperFonts.body,
+          fontSize: 20,
+          lineHeight: '26px',
+          fontWeight: 600,
+        },
       },
     },
     MuiMenu: {
       styleOverrides: {
         paper: {
-          backgroundColor: t.plate,
-          border: `1.5px solid ${t.line}`,
-          borderRadius: 8,
+          backgroundColor: t.raised,
+          border: `1px solid ${t.border}`,
+          borderRadius: 4,
         },
       },
     },
     MuiChip: {
       styleOverrides: {
-        root: { borderRadius: 6 },
+        root: { borderRadius: 3 },
       },
     },
     MuiTooltip: {
       styleOverrides: {
-        tooltip: { backgroundColor: t.ink, color: t.bg, fontSize: 12 },
+        tooltip: { backgroundColor: t.ink, color: t.sheet, fontSize: 12 },
+      },
+    },
+    MuiSwitch: {
+      styleOverrides: {
+        switchBase: {
+          '&.Mui-checked': { color: t.sheet },
+          '&.Mui-checked + .MuiSwitch-track': {
+            backgroundColor: t.ink,
+            opacity: 1,
+          },
+        },
       },
     },
     MuiListItemButton: {
       styleOverrides: {
         root: {
-          borderRadius: 8,
-          '&.Mui-selected': { backgroundColor: t.pale },
-          '&.Mui-selected:hover': { backgroundColor: t.pale },
+          borderRadius: 4,
+          '&.Mui-selected': { backgroundColor: t.sunk },
+          '&.Mui-selected:hover': { backgroundColor: t.sunk },
         },
       },
     },

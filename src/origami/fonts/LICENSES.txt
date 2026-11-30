@@ -1,5 +1,9 @@
 Fonts in this directory are licensed under the SIL Open Font License 1.1 (https://openfontlicense.org).
 
-Sofia Sans Extra Condensed - Copyright 2019 The Sofia Sans Project Authors (https://github.com/lettersoup/Sofia-Sans)
-Onest - Copyright 2021 The Onest Project Authors (https://github.com/googlefonts/onest)
-IBM Plex Mono - Copyright 2017 IBM Corp. (https://github.com/IBM/plex)
+Golos Text - Copyright 2019 The Golos Text Project Authors (https://github.com/googlefonts/golos-text)
+  Subset to Cyrillic and Latin (golos-cyrillic.woff2, golos-latin.woff2).
+
+Stick Titr - a modified version of Stick, Copyright 2020 The Stick Project Authors
+  (https://github.com/fontworks-fonts/Stick). Cyrillic letter widths and spacing were redrawn
+  and the font is subset to Latin and Russian Cyrillic; as the OFL requires for modified
+  versions, it is distributed under a different name, "Stick Titr" (stick-titr.woff2).

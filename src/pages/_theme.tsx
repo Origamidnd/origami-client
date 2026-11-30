@@ -3,17 +3,17 @@ const OS = getSystem()
 
 // default theme setting
 export const defaultTheme = {
-  primary_color: '#E0702B',
-  secondary_color: '#16203C',
-  primary_text: '#16203C',
-  secondary_text: '#5B6078',
+  primary_color: '#B94E14',
+  secondary_color: '#1E1B18',
+  primary_text: '#1E1B18',
+  secondary_text: '#5C554D',
   info_color: '#3A4C7E',
-  error_color: '#BE3A22',
-  // Text tones (same as the subscription page): the fill tones are under 4.5:1 for small text.
-  warning_color: '#9B5A0E',
-  success_color: '#257852',
-  background_color: '#F2F2EF',
-  font_family: `Onest, -apple-system, BlinkMacSystemFont,"Microsoft YaHei UI", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji"${
+  error_color: '#A12E28',
+  // Text tones of design A3: warnings are olive, so they never read as the orange accent.
+  warning_color: '#6B5600',
+  success_color: '#2C6838',
+  background_color: '#F2EEE6',
+  font_family: `'Golos Text', -apple-system, BlinkMacSystemFont,"Microsoft YaHei UI", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji"${
     OS === 'windows' ? ', twemoji mozilla' : ''
   }`,
 }
@@ -21,13 +21,13 @@ export const defaultTheme = {
 // dark mode
 export const defaultDarkTheme = {
   ...defaultTheme,
-  primary_color: '#F08A3E',
-  secondary_color: '#9EA4BF',
-  primary_text: '#F2F2EF',
-  background_color: '#0E1530',
-  secondary_text: '#9EA4BF',
+  primary_color: '#F08A48',
+  secondary_color: '#ADA59A',
+  primary_text: '#EFEAE2',
+  background_color: '#1B1916',
+  secondary_text: '#ADA59A',
   info_color: '#8497CC',
-  error_color: '#E2664C',
-  warning_color: '#E0A04A',
-  success_color: '#3DB37E',
+  error_color: '#EF9184',
+  warning_color: '#E2C65A',
+  success_color: '#88C893',
 }
