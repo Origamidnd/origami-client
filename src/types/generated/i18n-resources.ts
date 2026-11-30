@@ -265,8 +265,13 @@ export interface TranslationResources {
     }
     origami: {
       check: {
+        afterConnect: string
+        afterLink: string
+        afterNetwork: string
         again: string
         allGood: string
+        checkedAt: string
+        checking: string
         connectFirst: string
         diagnostics: string
         exit: string
@@ -276,12 +281,18 @@ export interface TranslationResources {
           down: string
           noInternet: string
         }
+        needsSubscription: string
         noInternet: string
         noInternetHint: string
+        notYet: string
+        onlyTelegram: string
+        opens: string
         otherServer: string
+        otherServerFor: string
         run: string
         running: string
         someFailed: string
+        soon: string
         title: string
         tryOther: string
         unreachable: string
@@ -314,29 +325,45 @@ export interface TranslationResources {
       home: {
         announce: {
           dismiss: string
+          label: string
           support: string
+          who: string
         }
         autostart: {
           hint: string
+          label: string
           no: string
           title: string
           yes: string
+        }
+        clock: {
+          label: string
+          who: string
         }
         mode: {
           label: string
           proxy: string
           proxyHint: string
+          short: string
           tun: string
           tunHint: string
           tunServiceHint: string
         }
         server: {
           auto: string
+          change: string
           hint: string
+          leadAuto: string
+          leadDirect: string
+          leadPicked: string
           none: string
+          own: string
           ping: string
+          speedDown: string
+          speedUp: string
           timeout: string
           title: string
+          waiting: string
         }
         service: {
           install: string
@@ -347,27 +374,40 @@ export interface TranslationResources {
           up: string
         }
         state: {
+          cancel: string
           conflict: string
           conflictHint: string
+          conflictLine: string
           connect: string
           connecting: string
+          connectingLine: string
           disconnect: string
           disconnecting: string
+          disconnectingLine: string
           down: string
           downHint: string
+          downLine: string
           expired: string
           expiredHint: string
+          expiredLine: string
+          label: string
           noInternet: string
           noInternetHint: string
+          noInternetLine: string
           off: string
           offHint: string
           offHintService: string
+          offLine: string
           on: string
           onHint: string
+          onLine: string
           pickServer: string
+          renew: string
+          turnOff: string
         }
         subscription: {
           add: string
+          all: string
           days: {
             few: string
             many: string
@@ -376,18 +416,29 @@ export interface TranslationResources {
             two: string
             zero: string
           }
+          devices: string
           empty: string
+          ending: string
           expired: string
           lessThanDay: string
+          never: string
           noExpire: string
+          paidUntil: string
           refresh: string
           refreshed: string
           renew: string
+          showQr: string
           title: string
+          titleNamed: string
           traffic: string
+          trafficLabel: string
+          trafficOf: string
+          trafficUnlimited: string
           unlimited: string
           until: string
           updated: string
+          updatedLabel: string
+          wasUntil: string
         }
       }
       nav: {
@@ -409,6 +460,11 @@ export interface TranslationResources {
         clockAhead: string
         clockBehind: string
         profileKept: string
+      }
+      ping: {
+        ms: string
+        none: string
+        unit: string
       }
       programs: {
         auto: string

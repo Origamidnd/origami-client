@@ -1,4 +1,3 @@
-import { Button } from '@mui/material'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -50,18 +49,30 @@ export const AutostartOffer = () => {
   }
 
   return (
-    <section className="o-plate o-offer">
-      <div>
-        <b>{t('origami.home.autostart.title')}</b>
-        <div className="o-hint">{t('origami.home.autostart.hint')}</div>
+    <section
+      className="a3-frame a3-notice"
+      role="region"
+      aria-label={t('origami.home.autostart.label')}
+    >
+      <div className="a3-notice__txt">
+        <b>{t('origami.home.autostart.title')}</b>{' '}
+        {t('origami.home.autostart.hint')}
       </div>
-      <div className="o-offer__actions">
-        <Button size="small" onClick={() => answer(false)}>
+      <div className="a3-notice__acts">
+        <button
+          type="button"
+          className="a3-btn a3-btn--quiet"
+          onClick={() => answer(false)}
+        >
           {t('origami.home.autostart.no')}
-        </Button>
-        <Button size="small" variant="contained" onClick={() => answer(true)}>
+        </button>
+        <button
+          type="button"
+          className="a3-btn a3-btn--primary"
+          onClick={() => answer(true)}
+        >
           {t('origami.home.autostart.yes')}
-        </Button>
+        </button>
       </div>
     </section>
   )

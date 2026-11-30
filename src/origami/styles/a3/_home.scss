@@ -1,0 +1,484 @@
+// Home of design A3: three frames - the state with the check under it, the server, the
+// subscription - and a free strip at the bottom for a docked plate. Fits 940x700 without scrolling.
+@use 'base' as *;
+
+.a3-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 24px;
+  row-gap: 16px;
+  height: 100%;
+
+  @media (max-width: $narrow) {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    row-gap: 16px;
+    height: auto;
+  }
+}
+
+.a3-status {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1;
+  grid-row: 1;
+  min-height: 0;
+  overflow: hidden;
+
+  &[data-tone='ok'] .a3-band {
+    background: var(--o-ok-soft);
+  }
+
+  &[data-tone='warn'] .a3-band {
+    background: var(--o-warn-soft);
+  }
+
+  &[data-tone='danger'] .a3-band {
+    background: var(--o-danger-soft);
+  }
+
+  &[data-tone='neutral'] .a3-band {
+    background: var(--o-sunk);
+  }
+}
+
+.a3-band {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 18px 20px 18px 18px;
+  transition: background-color 0.2s ease-out;
+
+  &__t {
+    flex: 1;
+    min-width: 0;
+    padding-top: 4px;
+  }
+
+  @media (max-width: $narrow) {
+    gap: 12px;
+    padding: 14px 16px 16px 12px;
+  }
+}
+
+.a3-state-word {
+  margin: 0;
+  font: 400 44px/48px $f-d;
+  font-feature-settings: 'palt' 1;
+
+  &.is-long {
+    font-size: 34px;
+    line-height: 40px;
+  }
+
+  @media (max-width: $narrow) {
+    font-size: 38px;
+    line-height: 42px;
+
+    &.is-long {
+      font-size: 30px;
+      line-height: 36px;
+    }
+  }
+}
+
+.a3-state-line {
+  max-width: 46ch;
+  margin: 6px 0 14px !important;
+}
+
+.a3-power-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+
+.a3-modebar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: -4px 0 14px;
+
+  .a3-seg > button {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+}
+
+// The check under the double rule: one record "does the VPN work", four rows.
+.a3-evidence {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 20px 16px;
+
+  @media (max-width: $narrow) {
+    padding: 12px 16px 14px;
+  }
+}
+
+.a3-ev-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+
+  &__sum {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+}
+
+.a3-checks {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.a3-chk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 38px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--o-line);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &__nm {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__rs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    text-align: right;
+
+    .a3-link {
+      margin-left: 6px;
+      color: var(--o-ink);
+    }
+  }
+
+  &.is-idle .a3-chk__rs,
+  &.is-wait .a3-chk__rs {
+    color: var(--o-muted);
+  }
+
+  &.is-ok .a3-chk__rs {
+    color: var(--o-ok);
+  }
+
+  &.is-fail .a3-chk__rs {
+    color: var(--o-danger);
+  }
+}
+
+.a3-ev-hint {
+  max-width: 52ch;
+  margin-top: 6px !important;
+}
+
+.a3-ev-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 10px;
+}
+
+// Server and subscription
+.a3-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 0;
+
+  @media (max-width: $narrow) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+.a3-fsec {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+    white-space: nowrap;
+
+    h2 {
+      font-weight: 600;
+    }
+
+    .a3-btn--quiet {
+      height: 24px;
+      padding: 0 0 0 6px;
+      font-size: 13px;
+
+      .a3-ic {
+        width: 14px;
+        height: 14px;
+      }
+    }
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+}
+
+.a3-big {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  font-feature-settings: 'tnum' 1;
+}
+
+.a3-ink {
+  color: var(--o-ink);
+}
+
+.a3-srv {
+  &__main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__nm {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__p {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 400;
+
+    &.a3-ping:not(.is-dead, .is-none) {
+      font-size: 20px;
+      font-weight: 600;
+
+      small {
+        color: var(--o-muted);
+        font-size: 14px;
+        font-weight: 400;
+      }
+    }
+  }
+
+  &__lead {
+    margin-top: 2px !important;
+  }
+
+  &__rows {
+    margin-top: 10px;
+  }
+
+  &__speed {
+    margin-top: 8px !important;
+  }
+}
+
+.a3-frow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  border-top: 1px solid var(--o-line);
+
+  &__v {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__p {
+    min-width: 48px;
+    text-align: right;
+  }
+}
+
+.a3-ping {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+
+  .a3-gl {
+    width: 14px;
+    height: 14px;
+  }
+
+  &.is-none {
+    color: var(--o-muted);
+  }
+
+  &.is-slow {
+    color: var(--o-warn);
+  }
+
+  &.is-dead {
+    color: var(--o-danger);
+  }
+}
+
+.a3-sub {
+  flex: 1;
+
+  &.is-ending .a3-big {
+    color: var(--o-warn);
+  }
+
+  &.is-expired .a3-big {
+    color: var(--o-danger);
+  }
+
+  &__rows {
+    margin-top: 10px;
+  }
+}
+
+.a3-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+
+  &__renew {
+    align-self: center;
+    margin-left: auto;
+
+    &.a3-btn--quiet {
+      height: 28px;
+      padding-right: 0;
+    }
+  }
+}
+
+.a3-kv {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  border-top: 1px solid var(--o-line);
+}
+
+.a3-devices {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+
+  > span {
+    flex: 1;
+  }
+
+  .a3-btn--quiet {
+    height: 28px;
+    color: var(--o-ink);
+  }
+}
+
+// The free strip under the frames: a docked plate takes it; nothing moves, nothing scrolls.
+.a3-strip {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  grid-column: 1 / span 2;
+  grid-row: 2;
+  min-height: 0;
+
+  &:empty {
+    display: none;
+  }
+
+  // One plate at a time: the next one takes the strip when this one is answered or hidden.
+  > :not(:first-child) {
+    display: none;
+  }
+
+  @media (max-width: $narrow) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+.a3-notice {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 10px 10px 16px;
+
+  &__txt {
+    flex: 1;
+    min-width: 0;
+
+    b {
+      font-weight: 600;
+    }
+  }
+
+  &__who {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    color: var(--o-muted);
+    font-size: 13px;
+  }
+
+  &__acts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 18px;
+  }
+
+  &.is-warn {
+    background: var(--o-warn-soft);
+
+    .a3-notice__who {
+      color: var(--o-warn);
+      font-weight: 600;
+    }
+  }
+
+  @media (max-width: $narrow) {
+    flex-wrap: wrap;
+  }
+}

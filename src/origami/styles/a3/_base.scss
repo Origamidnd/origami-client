@@ -49,6 +49,14 @@ $narrow: 700px;
   outline-offset: 2px !important;
 }
 
+// Sizes in design A3 include padding and border.
+:where(.a3-page, .a3-titlebar, .a3-tabs, .o-notices),
+:where(.a3-page, .a3-titlebar, .a3-tabs, .o-notices) *,
+:where(.a3-page, .a3-titlebar, .a3-tabs, .o-notices) *::before,
+:where(.a3-page, .a3-titlebar, .a3-tabs, .o-notices) *::after {
+  box-sizing: border-box;
+}
+
 // One of our screens: the sheet scrolls, the chrome above it stays.
 .a3-page {
   height: 100%;
@@ -58,25 +66,20 @@ $narrow: 700px;
   color: var(--o-ink);
   font: 14px/21px $f;
   -webkit-font-smoothing: antialiased;
-  scrollbar-gutter: stable;
 
   @media (max-width: $narrow) {
     padding: 20px 16px;
   }
 
-  button,
-  input,
-  select,
-  textarea {
+  // Resets without weight, so any class wins over them.
+  :where(button, input, select, textarea) {
     font: inherit;
     color: inherit;
   }
 
-  h1,
-  h2,
-  h3,
-  p {
+  :where(h1, h2, h3, p) {
     margin: 0;
+    font: inherit;
   }
 
   // A screen that fits the window, with its own scroll areas inside (Home, Servers).

@@ -16,24 +16,36 @@
   },
   "home": {
     "state": {
-      "off": "Not connected",
+      "off": "Off",
       "on": "Protected",
-      "connecting": "Connecting...",
-      "disconnecting": "Disconnecting...",
+      "connecting": "Connecting…",
+      "disconnecting": "Turning off…",
       "offHint": "Click to turn the VPN on",
       "onHint": "Click to turn it off",
-      "connect": "Connect",
-      "disconnect": "Disconnect",
+      "connect": "Turn VPN on",
+      "disconnect": "Turn VPN off",
       "noInternet": "No internet",
       "noInternetHint": "Check Wi-Fi or the cable. The VPN is on and will work by itself when the network is back",
-      "down": "VPN not responding",
+      "down": "No VPN link",
       "downHint": "The internet works but the server is silent. Try another server",
       "conflict": "Ein anderes VPN stört",
       "conflictHint": "Ein anderes VPN oder ein virtueller Adapter scheint den Datenverkehr abzufangen. Schalten Sie es aus, dann kommt die Verbindung von selbst zurück",
       "offHintService": "Click to install the service and turn the VPN on",
       "pickServer": "Pick another server",
-      "expired": "Subscription has ended",
-      "expiredHint": "Only Telegram works. Renew the subscription to get everything back"
+      "expired": "Subscription ended",
+      "expiredHint": "Only Telegram works. Renew the subscription to get everything back",
+      "label": "VPN state",
+      "offLine": "Sites open without the VPN. YouTube and Instagram may not work.",
+      "onLine": "The VPN is on and working. You can close the window: the VPN stays in the tray by the clock.",
+      "connectingLine": "Connecting to the server. It usually takes a couple of seconds.",
+      "disconnectingLine": "Turning the VPN off. Sites will open directly.",
+      "downLine": "The internet is there, but the VPN server is silent. Pick another server.",
+      "noInternetLine": "Check Wi-Fi or the cable. The VPN is on and will work by itself once the network is back.",
+      "conflictLine": "Another VPN or a virtual adapter seems to take the traffic. Turn it off and the link comes back by itself.",
+      "expiredLine": "Only Telegram works. Renew the subscription and everything works again: I kept your settings.",
+      "cancel": "Cancel",
+      "renew": "Renew in your account",
+      "turnOff": "Turn off"
     },
     "mode": {
       "label": "Connection mode",
@@ -41,7 +53,8 @@
       "tun": "Whole computer",
       "proxyHint": "Browsers and programs that use the system proxy go through VPN. Calls on websites (WebRTC) may show your real IP to the other side - if that matters, choose \"Whole computer\".",
       "tunHint": "All traffic of the computer goes through the VPN, including games and messengers.",
-      "tunServiceHint": "This mode needs the OrigamiVPN service; you will be offered to install it when connecting."
+      "tunServiceHint": "This mode needs the OrigamiVPN service; you will be offered to install it when connecting.",
+      "short": "Mode"
     },
     "subscription": {
       "title": "Subscription",
@@ -64,7 +77,19 @@
       "refresh": "Update subscription",
       "refreshed": "Subscription updated",
       "expired": "Ended",
-      "lessThanDay": "Less than a day"
+      "lessThanDay": "Less than a day",
+      "titleNamed": "{{name}} subscription",
+      "ending": "Ends soon",
+      "all": "All subscriptions",
+      "paidUntil": "paid until {{date}}",
+      "wasUntil": "ended {{date}}",
+      "trafficLabel": "Traffic",
+      "trafficOf": "{{used}} of {{total}}",
+      "trafficUnlimited": "{{used}}, no limit",
+      "updatedLabel": "Updated",
+      "never": "not updated yet",
+      "devices": "Phone or TV: scan the QR code in Happ.",
+      "showQr": "Show"
     },
     "speed": {
       "down": "Download",
@@ -76,11 +101,21 @@
       "ping": "{{ms}} ms",
       "timeout": "no response",
       "hint": "For blocked sites. Services may have a country of their own",
-      "auto": "Picked automatically, the fastest"
+      "auto": "Picked automatically, the fastest",
+      "change": "Change server",
+      "leadAuto": "Picked by itself, the fastest. Blocked sites go through it.",
+      "leadPicked": "Picked by you. Blocked sites go through it.",
+      "leadDirect": "Blocked sites now go without the VPN.",
+      "own": "Own country",
+      "waiting": "waiting",
+      "speedDown": "Download",
+      "speedUp": "upload"
     },
     "announce": {
       "support": "Contact support",
-      "dismiss": "Hide message"
+      "dismiss": "Hide message",
+      "label": "Message",
+      "who": "From me"
     },
     "service": {
       "missing": "The OrigamiVPN service is not installed. The VPN cannot start without it: it routes all of the computer's traffic through the protected connection.",
@@ -90,7 +125,12 @@
       "title": "Start the VPN with your computer?",
       "hint": "Otherwise the VPN will not come back after a reboot. You can change this in the settings.",
       "yes": "Yes, start it",
-      "no": "No thanks"
+      "no": "No thanks",
+      "label": "Question"
+    },
+    "clock": {
+      "label": "Attention",
+      "who": "Clock"
     }
   },
   "welcome": {
@@ -127,16 +167,16 @@
   "check": {
     "title": "Connection check",
     "idle": "Check whether Telegram, YouTube, Instagram and ChatGPT open",
-    "connectFirst": "Connect and the check runs by itself",
+    "connectFirst": "Turn the VPN on and the check starts by itself",
     "running": "Checking…",
     "allGood": "Everything works",
     "someFailed": "Some services do not open",
     "exit": "Regular sites go through: {{country}}. YouTube and other services may have a country of their own",
     "run": "Check",
-    "again": "Again",
+    "again": "Check again",
     "unreachable": "does not open",
     "otherServer": "pick another server",
-    "tryOther": "Click \"pick another server\" next to what does not open. If that does not help, send diagnostics to support.",
+    "tryOther": "\"Change server\" opens the choice for this very service. If it does not help, send diagnostics and I will look into it.",
     "diagnostics": "Send diagnostics",
     "noInternet": "No internet",
     "noInternetHint": "Check your Wi-Fi or cable. When the network is back, I will check again by myself.",
@@ -144,7 +184,18 @@
       "down": "The VPN is not answering. I will check again once it is back",
       "noInternet": "No internet. I will check again once the network is back",
       "conflict": "Ein anderes VPN stört. Ich prüfe erneut, sobald die Verbindung zurück ist"
-    }
+    },
+    "afterConnect": "I will check once connected",
+    "afterLink": "I will check when the link is back",
+    "afterNetwork": "I will check when the network is back",
+    "soon": "Checking in a couple of seconds",
+    "onlyTelegram": "Only Telegram opens",
+    "checkedAt": "checked at {{time}}",
+    "notYet": "not checked yet",
+    "checking": "checking…",
+    "opens": "opens",
+    "needsSubscription": "needs a subscription",
+    "otherServerFor": "Change server for {{name}}"
   },
   "settings": {
     "sections": {
@@ -463,5 +514,10 @@
     "title": "The VPN keeps working",
     "text": "The window closes and the app stays in the tray by the clock; the icon may hide under the ^ arrow. To quit completely, right-click the icon.",
     "ok": "Got it"
+  },
+  "ping": {
+    "ms": "{{ms}} ms",
+    "none": "no answer",
+    "unit": "ms"
   }
 }

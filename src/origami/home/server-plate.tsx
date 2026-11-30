@@ -1,41 +1,157 @@
-import { ChevronRightRounded } from '@mui/icons-material'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { useLinkState } from '../link-state'
-import { PingBadge } from '../ping-badge'
-import { withoutEmoji } from '../servers/service-names'
+import { useTrafficData } from '@/hooks/use-traffic-data'
+import { useVisibility } from '@/hooks/use-visibility'
+import { useProxiesData } from '@/providers/app-data-context'
 
-import { useCurrentServer, useOpenServers } from './use-open-servers'
+import { formatSpeed } from '../format-bytes'
+import { countryLabel } from '../servers/country'
+import { serviceTitle } from '../servers/model'
+import { routeOf, type ServiceRoute } from '../servers/route'
+import { buildServices } from '../servers/services'
+import { Gl, Ic } from '../ui/icons'
+import { Ping } from '../ui/ping'
 
-export const ServerPlate = () => {
+import type { HomeState } from './home-state'
+import { useOpenService } from './use-open-servers'
+
+// The group that carries blocked sites is the one the frame is about; others show only when they
+// go through a country of their own.
+const MAIN = /заблокир|blocked/i
+const OWN_ROWS = 3
+
+const Country = ({ label }: { label: string }) => {
+  const { code, name } = countryLabel(label)
+  return (
+    <>
+      {code && <span className="a3-cc">{code}</span>}
+      <span className="a3-srv__nm">{name}</span>
+    </>
+  )
+}
+
+const Speed = () => {
   const { t } = useTranslation()
-  const current = useCurrentServer()
-  const open = useOpenServers()
-  // While the link is down the last ping is stale: a green number next to "VPN не отвечает" misleads.
-  const linkOk = useLinkState() === 'ok'
+  const visible = useVisibility()
+  const {
+    response: { data: traffic },
+  } = useTrafficData({ enabled: visible })
+  return (
+    <p className="a3-meta a3-srv__speed">
+      {t('origami.home.server.speedDown')}{' '}
+      <span className="a3-num a3-ink">{formatSpeed(traffic?.down ?? 0)}</span>
+      {' · '}
+      {t('origami.home.server.speedUp')}{' '}
+      <span className="a3-num a3-ink">{formatSpeed(traffic?.up ?? 0)}</span>
+    </p>
+  )
+}
+
+/** Home: the server blocked sites go through, its ping, and services with a country of their own. */
+export const ServerFrame = ({ state }: { state: HomeState }) => {
+  const { t } = useTranslation()
+  const { proxyView } = useProxiesData()
+  const openService = useOpenService()
+
+  const { main, own } = useMemo(() => {
+    if (!proxyView) return { main: null, own: [] }
+    const services = buildServices(proxyView)
+    const first = services.find((item) => MAIN.test(item.group.name))
+    const mainService = first ?? services[0]
+    return {
+      main: mainService
+        ? { service: mainService, route: routeOf(proxyView, mainService) }
+        : null,
+      own: services
+        .filter((item) => item !== mainService)
+        .map((item) => ({ service: item, route: routeOf(proxyView, item) }))
+        .filter(({ route }) => route.kind === 'picked')
+        .slice(0, OWN_ROWS),
+    }
+  }, [proxyView])
+
+  const live = state === 'on' || state === 'expired'
+  const route: ServiceRoute | undefined = main?.route
+  const ping = (() => {
+    if (state === 'down' || state === 'conflict') {
+      return (
+        <span className="a3-srv__p a3-danger">
+          <Gl name="cross" />
+          {t('origami.ping.none')}
+        </span>
+      )
+    }
+    if (!live || !route || !('delay' in route)) {
+      return (
+        <span className="a3-srv__p a3-muted">
+          {state === 'connecting' ? t('origami.home.server.waiting') : '-'}
+        </span>
+      )
+    }
+    return <Ping delay={route.delay} className="a3-srv__p" big />
+  })()
+
+  const lead =
+    route?.kind === 'auto'
+      ? t('origami.home.server.leadAuto')
+      : route?.kind === 'picked'
+        ? t('origami.home.server.leadPicked')
+        : route?.kind === 'direct'
+          ? t('origami.home.server.leadDirect')
+          : null
 
   return (
-    <button type="button" className="o-plate o-server" onClick={open}>
-      <div className="o-server__text">
-        <div className="o-label">{t('origami.home.server.title')}</div>
-        <div className="o-server__name">
-          {current ? withoutEmoji(current.name) : t('origami.home.server.none')}
-        </div>
-        {/* The auto group's own name comes from the panel template; people only need to know
-            the choice is automatic. */}
-        {current?.via && (
-          <div className="o-hint">{t('origami.home.server.auto')}</div>
+    <section
+      className="a3-frame a3-fsec a3-srv"
+      aria-label={t('origami.home.server.title')}
+    >
+      <div className="a3-fsec__head">
+        <h2 className="a3-meta">{t('origami.home.server.title')}</h2>
+        {main && (
+          <button
+            type="button"
+            className="a3-btn a3-btn--quiet"
+            onClick={() => openService(main.service.group.name)}
+          >
+            {t('origami.home.server.change')}
+            <Ic name="chev" />
+          </button>
         )}
-        <div className="o-hint">{t('origami.home.server.hint')}</div>
       </div>
-      {linkOk && current?.delay !== undefined && (
-        <PingBadge
-          delay={
-            current.delay > 0 && current.delay < 10000 ? current.delay : null
-          }
-        />
+      <div className="a3-srv__main a3-big">
+        {route && 'label' in route ? (
+          <Country label={route.label} />
+        ) : route?.kind === 'direct' ? (
+          <span className="a3-srv__nm">{t('origami.servers.direct')}</span>
+        ) : (
+          <span className="a3-srv__nm a3-muted">
+            {t('origami.home.server.none')}
+          </span>
+        )}
+        {route && 'label' in route && ping}
+      </div>
+      {lead && <p className="a3-meta a3-srv__lead">{lead}</p>}
+      {own.length > 0 && (
+        <div className="a3-srv__rows" aria-label={t('origami.home.server.own')}>
+          {own.map(({ service, route: item }) => (
+            <div key={service.group.name} className="a3-frow">
+              <span className="a3-frow__svc">
+                {serviceTitle(service.group.name).title}
+              </span>
+              <span className="a3-frow__v">
+                {'label' in item && <Country label={item.label} />}
+              </span>
+              {live && 'delay' in item ? (
+                <Ping delay={item.delay} className="a3-frow__p" />
+              ) : (
+                <span className="a3-frow__p a3-muted">-</span>
+              )}
+            </div>
+          ))}
+        </div>
       )}
-      <ChevronRightRounded className="o-server__chevron" />
-    </button>
+      <Speed />
+    </section>
   )
 }
