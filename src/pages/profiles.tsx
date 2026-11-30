@@ -9,14 +9,13 @@ import {
   CheckBoxOutlineBlankRounded,
   CheckBoxRounded,
   ClearRounded,
-  ContentPasteRounded,
   DeleteRounded,
   IndeterminateCheckBoxRounded,
   LocalFireDepartmentRounded,
   RefreshRounded,
   TextSnippetOutlined,
 } from '@mui/icons-material'
-import { Box, Button, Divider, Grid, IconButton, Stack } from '@mui/material'
+import { Box, Button, Grid, IconButton } from '@mui/material'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { readText } from '@tauri-apps/plugin-clipboard-manager'
 import { readTextFile } from '@tauri-apps/plugin-fs'
@@ -27,11 +26,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { closeAllConnections } from 'tauri-plugin-mihomo-api'
 
-import {
-  BasePage,
-  BaseStyledTextField,
-  type DialogRef,
-} from '@/components/base'
+import { BaseErrorBoundary, type DialogRef } from '@/components/base'
 import { ProfileItem } from '@/components/profile/profile-item'
 import { ProfileMore } from '@/components/profile/profile-more'
 import {
@@ -44,6 +39,7 @@ import { explainSubscriptionError } from '@/origami/errors'
 import { useExpertMode } from '@/origami/expert-mode'
 import { Welcome } from '@/origami/home/welcome'
 import { OrigamiSubscription } from '@/origami/subscription/origami-subscription'
+import { Ic } from '@/origami/ui/icons'
 import {
   createProfile,
   deleteProfile,
@@ -56,7 +52,6 @@ import {
 import { mutate } from '@/services/mutate'
 import { errorDetail, showNotice } from '@/services/notice-service'
 import { revalidateQuery, useQuery } from '@/services/query-client'
-import { useThemeMode } from '@/services/states'
 import {
   useProfileLoadingCache,
   useProfileUpdates,
@@ -97,8 +92,6 @@ const ProfilePage = () => {
   >(null)
   const [loading, setLoading] = useState(false)
 
-  // OrigamiVPN: subscription rows with their tiles open; until the user folds one, the current one.
-  const [openRowsState, setOpenRowsState] = useState<string[] | null>(null)
   const [batchMode, setBatchMode] = useState(false)
   const [selectedProfiles, setSelectedProfiles] = useState<Set<string>>(
     () => new Set(),
@@ -126,15 +119,6 @@ const ProfilePage = () => {
   useEffect(() => {
     currentProfileRef.current = profiles.current!
   }, [profiles])
-
-  const openRows = openRowsState ?? (profiles.current ? [profiles.current] : [])
-  const toggleRow = (uid: string) =>
-    setOpenRowsState((prev) => {
-      const base = prev ?? openRows
-      return base.includes(uid)
-        ? base.filter((item) => item !== uid)
-        : [...base, uid]
-    })
 
   useEffect(() => {
     const unlisten = getCurrentWindow().onDragDropEvent(async (event) => {
@@ -696,12 +680,6 @@ const ProfilePage = () => {
     }
   })
 
-  const mode = useThemeMode()
-  const isLight = mode === 'light'
-  const dividercolor = isLight
-    ? 'rgba(0, 0, 0, 0.06)'
-    : 'rgba(255, 255, 255, 0.06)'
-
   // 卸载后不再执行尚未发送的切换意图。
   useEffect(() => {
     profilePageMountedRef.current = true
@@ -716,156 +694,159 @@ const ProfilePage = () => {
     }
   }, [])
 
+  const selectedUid = switchTarget ?? profiles.current
+
+  // OrigamiVPN: with no subscription yet, the same first step as on the home page.
+  if (profileItems.length === 0 && !expertMode) {
+    return (
+      <BaseErrorBoundary>
+        <div className="a3-page a3-page--fit">
+          <Welcome />
+        </div>
+      </BaseErrorBoundary>
+    )
+  }
+
+  // OrigamiVPN (design A3): a frame per subscription, the one in use with its form, then the link
+  // line. Batch edit, runtime config and re-activation stay expert tools in the head.
   return (
-    <BasePage
-      full
-      title={t('profiles.page.title')}
-      contentStyle={{ height: '100%' }}
-      // OrigamiVPN: batch edit, runtime config and re-activation are expert tools.
-      header={
-        expertMode && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            {!batchMode ? (
-              <>
-                {/* Batch mode toggle button */}
-                <IconButton
-                  size="small"
-                  color="inherit"
-                  title={t('profiles.page.batch.title')}
-                  onClick={toggleBatchMode}
-                >
-                  <CheckBoxOutlineBlankRounded />
-                </IconButton>
-
-                <IconButton
-                  size="small"
-                  color="inherit"
-                  title={t('profiles.page.actions.updateAll')}
-                  onClick={onUpdateAll}
-                >
-                  <RefreshRounded />
-                </IconButton>
-
-                <IconButton
-                  size="small"
-                  color="inherit"
-                  title={t('profiles.page.actions.viewRuntimeConfig')}
-                  onClick={() => configRef.current?.open()}
-                >
-                  <TextSnippetOutlined />
-                </IconButton>
-
-                <IconButton
-                  size="small"
-                  color="primary"
-                  title={t('profiles.page.actions.reactivate')}
-                  onClick={() => onEnhance(true)}
-                >
-                  <LocalFireDepartmentRounded />
-                </IconButton>
-
-                {/* 故障检测和紧急恢复按钮 */}
-                {(error || isStale) && (
+    <BaseErrorBoundary>
+      <div className="a3-page a3-subs">
+        <div className="a3-head">
+          <div className="a3-head__t">
+            <h1 className="a3-title">{t('profiles.page.title')}</h1>
+            <p>{t('origami.subscription.lead')}</p>
+          </div>
+          {expertMode && (
+            <Box className="a3-head__actions" sx={{ gap: '8px !important' }}>
+              {!batchMode ? (
+                <>
+                  {/* Batch mode toggle button */}
                   <IconButton
                     size="small"
-                    color="warning"
-                    title={t(
-                      'profiles.page.feedback.tooltips.forceRefreshStaleData',
+                    color="inherit"
+                    title={t('profiles.page.batch.title')}
+                    onClick={toggleBatchMode}
+                  >
+                    <CheckBoxOutlineBlankRounded />
+                  </IconButton>
+
+                  <IconButton
+                    size="small"
+                    color="inherit"
+                    title={t('profiles.page.actions.updateAll')}
+                    onClick={onUpdateAll}
+                  >
+                    <RefreshRounded />
+                  </IconButton>
+
+                  <IconButton
+                    size="small"
+                    color="inherit"
+                    title={t('profiles.page.actions.viewRuntimeConfig')}
+                    onClick={() => configRef.current?.open()}
+                  >
+                    <TextSnippetOutlined />
+                  </IconButton>
+
+                  <IconButton
+                    size="small"
+                    color="primary"
+                    title={t('profiles.page.actions.reactivate')}
+                    onClick={() => onEnhance(true)}
+                  >
+                    <LocalFireDepartmentRounded />
+                  </IconButton>
+
+                  {/* 故障检测和紧急恢复按钮 */}
+                  {(error || isStale) && (
+                    <IconButton
+                      size="small"
+                      color="warning"
+                      title={t(
+                        'profiles.page.feedback.tooltips.forceRefreshStaleData',
+                      )}
+                      onClick={onEmergencyRefresh}
+                      sx={{
+                        animation: 'pulse 2s infinite',
+                        '@keyframes pulse': {
+                          '0%': { opacity: 1 },
+                          '50%': { opacity: 0.5 },
+                          '100%': { opacity: 1 },
+                        },
+                      }}
+                    >
+                      <ClearRounded />
+                    </IconButton>
+                  )}
+                </>
+              ) : (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <IconButton
+                    size="small"
+                    color="inherit"
+                    title={
+                      isAllSelected()
+                        ? t('profiles.page.batch.actions.deselectAll')
+                        : t('profiles.page.batch.actions.selectAll')
+                    }
+                    onClick={
+                      isAllSelected() ? clearAllSelections : selectAllProfiles
+                    }
+                  >
+                    {getSelectionState() === 'all' ? (
+                      <CheckBoxRounded />
+                    ) : getSelectionState() === 'partial' ? (
+                      <IndeterminateCheckBoxRounded />
+                    ) : (
+                      <CheckBoxOutlineBlankRounded />
                     )}
-                    onClick={onEmergencyRefresh}
+                  </IconButton>
+                  <IconButton
+                    size="small"
+                    color="error"
+                    title={t('profiles.page.batch.actions.delete')}
+                    onClick={deleteSelectedProfiles}
+                    disabled={selectedProfiles.size === 0}
+                  >
+                    <DeleteRounded />
+                  </IconButton>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={toggleBatchMode}
+                  >
+                    {t('profiles.page.batch.actions.done')}
+                  </Button>
+                  <Box
                     sx={{
-                      animation: 'pulse 2s infinite',
-                      '@keyframes pulse': {
-                        '0%': { opacity: 1 },
-                        '50%': { opacity: 0.5 },
-                        '100%': { opacity: 1 },
-                      },
+                      flex: 1,
+                      textAlign: 'right',
+                      color: 'text.secondary',
                     }}
                   >
-                    <ClearRounded />
-                  </IconButton>
-                )}
-              </>
-            ) : (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <IconButton
-                  size="small"
-                  color="inherit"
-                  title={
-                    isAllSelected()
-                      ? t('profiles.page.batch.actions.deselectAll')
-                      : t('profiles.page.batch.actions.selectAll')
-                  }
-                  onClick={
-                    isAllSelected() ? clearAllSelections : selectAllProfiles
-                  }
-                >
-                  {getSelectionState() === 'all' ? (
-                    <CheckBoxRounded />
-                  ) : getSelectionState() === 'partial' ? (
-                    <IndeterminateCheckBoxRounded />
-                  ) : (
-                    <CheckBoxOutlineBlankRounded />
-                  )}
-                </IconButton>
-                <IconButton
-                  size="small"
-                  color="error"
-                  title={t('profiles.page.batch.actions.delete')}
-                  onClick={deleteSelectedProfiles}
-                  disabled={selectedProfiles.size === 0}
-                >
-                  <DeleteRounded />
-                </IconButton>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={toggleBatchMode}
-                >
-                  {t('profiles.page.batch.actions.done')}
-                </Button>
-                <Box
-                  sx={{ flex: 1, textAlign: 'right', color: 'text.secondary' }}
-                >
-                  {t('profiles.page.batch.summary.selected')}{' '}
-                  {selectedProfiles.size}{' '}
-                  {t('profiles.page.batch.summary.items')}
+                    {t('profiles.page.batch.summary.selected')}{' '}
+                    {selectedProfiles.size}{' '}
+                    {t('profiles.page.batch.summary.items')}
+                  </Box>
                 </Box>
-              </Box>
-            )}
-          </Box>
-        )
-      }
-    >
-      <Box
-        sx={{
-          pl: '10px',
-          pr: '10px',
-          height: '100%',
-          overflowY: 'auto',
-        }}
-      >
-        {/* OrigamiVPN: one row per subscription, its tiles fold open under it; the import form below. */}
+              )}
+            </Box>
+          )}
+        </div>
+
         <DragDropProvider
           key={profileDndRevision}
           sensors={[profilePointerSensor, KeyboardSensor]}
           onDragEnd={onDragEnd}
         >
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 1,
-              maxWidth: 980,
-              pt: 1,
-            }}
-          >
+          <div className="a3-sublist">
             {profileItems.map((item, index) => (
               <ProfileItem
                 key={item.uid}
                 id={item.uid!}
                 index={index}
-                selected={(switchTarget ?? profiles.current) === item.uid}
+                selected={selectedUid === item.uid}
                 activating={
                   activatings.includes(item.uid!) ||
                   visibleSwitchingProfile === item.uid
@@ -894,40 +875,26 @@ const ProfilePage = () => {
                 isSelected={selectedProfiles.has(item.uid!)}
                 onSelectionChange={() => toggleProfileSelection(item.uid!)}
                 details={
-                  item.type === 'remote' ? (
+                  selectedUid === item.uid && item.type === 'remote' ? (
                     <OrigamiSubscription item={item} />
                   ) : undefined
                 }
-                expanded={openRows.includes(item.uid!)}
-                onToggle={() => toggleRow(item.uid!)}
               />
             ))}
-          </Box>
+          </div>
         </DragDropProvider>
-        {/* OrigamiVPN: with no subscription yet, the same first step as on the home page. */}
-        {profileItems.length === 0 && !expertMode ? (
-          <div className="o-home">
-            <Welcome />
-          </div>
-        ) : (
-          <div className="o-label o-subp__add">
-            {t('origami.subscription.add')}
-          </div>
-        )}
-        {(profileItems.length > 0 || expertMode) && (
-          <Stack
-            direction="row"
-            spacing={1}
-            sx={{
-              mb: 1,
-              height: '36px',
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
-            <BaseStyledTextField
+
+        <div className="a3-addline">
+          <label className="a3-addline__l" htmlFor="a3-add-link">
+            {t('origami.subscription.addByLink')}
+          </label>
+          <span className="a3-input">
+            <input
+              id="a3-add-link"
               value={url}
-              variant="outlined"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={t('origami.subscription.urlPlaceholder')}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
@@ -939,64 +906,54 @@ const ProfilePage = () => {
                 event.preventDefault()
                 void onImport()
               }}
-              placeholder={t('origami.subscription.urlPlaceholder')}
-              slotProps={{
-                input: {
-                  sx: { pr: 1 },
-                  endAdornment: !url ? (
-                    <IconButton
-                      size="small"
-                      sx={{ p: 0.5 }}
-                      title={t('profiles.page.importForm.actions.paste')}
-                      onClick={onCopyLink}
-                    >
-                      <ContentPasteRounded fontSize="inherit" />
-                    </IconButton>
-                  ) : (
-                    <IconButton
-                      size="small"
-                      sx={{ p: 0.5 }}
-                      title={t('shared.actions.clear')}
-                      onClick={() => setUrl('')}
-                    >
-                      <ClearRounded fontSize="inherit" />
-                    </IconButton>
-                  ),
-                },
-              }}
             />
-            <Button
-              disabled={!url || disabled}
-              loading={loading}
-              variant="contained"
-              size="small"
-              sx={{ borderRadius: '6px' }}
-              onClick={onImport}
-            >
-              {t('profiles.page.actions.import')}
-            </Button>
-            {/* OrigamiVPN: a hand-made local profile is an expert tool. */}
-            {expertMode && (
-              <Button
-                variant="contained"
-                size="small"
-                sx={{ borderRadius: '6px' }}
-                onClick={() => viewerRef.current?.create()}
+            {!url ? (
+              <button
+                type="button"
+                className="a3-btn a3-btn--quiet a3-addline__paste"
+                onClick={onCopyLink}
               >
-                {t('shared.actions.new')}
-              </Button>
+                <Ic name="paste" />
+                {t('profiles.page.importForm.actions.paste')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="a3-iconbtn"
+                aria-label={t('shared.actions.clear')}
+                title={t('shared.actions.clear')}
+                onClick={() => setUrl('')}
+              >
+                <Ic name="x" />
+              </button>
             )}
-          </Stack>
-        )}
+          </span>
+          <button
+            type="button"
+            className="a3-btn a3-btn--lg"
+            disabled={!url || disabled || loading}
+            aria-busy={loading}
+            onClick={() => void onImport()}
+          >
+            {loading && <Ic name="refresh" className="a3-spin" />}
+            {t('profiles.page.actions.import')}
+          </button>
+          {/* OrigamiVPN: a hand-made local profile is an expert tool. */}
+          {expertMode && (
+            <button
+              type="button"
+              className="a3-btn a3-btn--lg"
+              onClick={() => viewerRef.current?.create()}
+            >
+              {t('shared.actions.new')}
+            </button>
+          )}
+        </div>
 
         {expertMode && (
           <>
-            <Divider
-              variant="middle"
-              flexItem
-              sx={{ width: `calc(100% - 32px)`, borderColor: dividercolor }}
-            ></Divider>
-            <Box sx={{ mt: 1.5, mb: '10px' }}>
+            <hr className="a3-crease a3-subs__crease" />
+            <Box>
               <Grid container spacing={{ xs: 1, lg: 1 }}>
                 <Grid size={{ xs: 12, sm: 6, md: 6, lg: 6 }}>
                   <ProfileMore
@@ -1023,19 +980,19 @@ const ProfilePage = () => {
             </Box>
           </>
         )}
-      </Box>
 
-      <ProfileViewer
-        ref={viewerRef}
-        onChange={async (isActivating) => {
-          mutateProfiles()
-          if (isActivating) {
-            await onEnhance(false)
-          }
-        }}
-      />
-      <ConfigViewer ref={configRef} />
-    </BasePage>
+        <ProfileViewer
+          ref={viewerRef}
+          onChange={async (isActivating) => {
+            mutateProfiles()
+            if (isActivating) {
+              await onEnhance(false)
+            }
+          }}
+        />
+        <ConfigViewer ref={configRef} />
+      </div>
+    </BaseErrorBoundary>
   )
 }
 

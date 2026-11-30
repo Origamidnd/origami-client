@@ -3,16 +3,11 @@ import {
   CheckBoxOutlineBlankRounded,
   CheckBoxRounded,
   DragIndicatorRounded,
-  ExpandMoreRounded,
-  MoreVertRounded,
-  RefreshRounded,
 } from '@mui/icons-material'
 import {
   Box,
-  Button,
   CircularProgress,
   IconButton,
-  keyframes,
   Menu,
   MenuItem,
   Typography,
@@ -37,6 +32,7 @@ import { RulesEditorViewer } from '@/components/profile/rules-editor-viewer'
 import { useEditorDocument } from '@/hooks/use-editor-document'
 import { useExpertMode } from '@/origami/expert-mode'
 import { formatBytes } from '@/origami/format-bytes'
+import { Gl, Ic } from '@/origami/ui/icons'
 import {
   getNextUpdateTime,
   readProfileFile,
@@ -56,13 +52,8 @@ import { isValidUrl } from '@/utils/network'
 import { openExternalUrl } from '@/utils/open-external-url'
 
 import { EnhanceHint } from './enhance-hint'
-import { ProfileBox } from './profile-box'
 import { ProxiesEditorViewer } from './proxies-editor-viewer'
 import { QrViewer } from './qr-viewer'
-const round = keyframes`
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-`
 
 export interface ProfileItemProps {
   id: string
@@ -80,10 +71,8 @@ export interface ProfileItemProps {
   onSelectionChange?: () => void
   timerUpdateRevision: number
   completedUpdateRevision: number
-  /** OrigamiVPN: tiles folded under the row; a click on the row opens or closes them. */
+  /** OrigamiVPN: the form of the subscription in use, under its title line. */
   details?: ReactNode
-  expanded?: boolean
-  onToggle?: () => void
 }
 
 const ProfileItemBase = (props: ProfileItemProps) => {
@@ -104,8 +93,6 @@ const ProfileItemBase = (props: ProfileItemProps) => {
     timerUpdateRevision,
     completedUpdateRevision,
     details,
-    expanded,
-    onToggle,
   } = props
   const expertMode = useExpertMode()
 
@@ -641,69 +628,63 @@ const ProfileItemBase = (props: ProfileItemProps) => {
     scriptDocument.markSaved(currentValue)
   })
 
-  // OrigamiVPN: the card is a single row; a click folds our tiles (`details`) open under it, and
-  // switching to the subscription moved to its own button.
-  const onRowClick = (e: React.MouseEvent) => {
-    if (activating) {
-      e.preventDefault()
-      e.stopPropagation()
-      return
+  // OrigamiVPN (design A3): every subscription is one frame. The one in use carries its form
+  // (`details`) under the title line; the others are one line with "Use".
+  const openMenuAt = (
+    event: React.MouseEvent<HTMLElement>,
+    atPointer: boolean,
+  ) => {
+    if (atPointer) {
+      setPosition({ top: event.clientY, left: event.clientX })
+    } else {
+      const rect = event.currentTarget.getBoundingClientRect()
+      setPosition({ top: rect.bottom, left: rect.left })
     }
-    if (details && onToggle) onToggle()
-    else onSelect(false)
+    setAnchorEl(event.currentTarget)
   }
 
   return (
     <Box
       ref={setElement}
-      className={`o-prow${expanded ? ' is-open' : ''}`}
-      sx={{ position: 'relative', borderRadius: '8px' }}
+      component="section"
+      aria-label={name || undefined}
+      aria-busy={activating || undefined}
+      className={`a3-frame a3-subcard ${details ? 'a3-subrec' : 'a3-subrow'}`}
+      sx={{ position: 'relative' }}
+      onContextMenu={(event) => {
+        openMenuAt(event, true)
+        event.preventDefault()
+      }}
     >
-      <ProfileBox
-        aria-selected={selected}
-        aria-expanded={details ? !!expanded : undefined}
-        className="o-prow__head"
-        onClick={onRowClick}
-        onContextMenu={(event) => {
-          const { clientX, clientY } = event
-          setPosition({ top: clientY, left: clientX })
-          setAnchorEl(event.currentTarget as HTMLElement)
-          event.preventDefault()
-        }}
-      >
-        {activating && (
-          <Box
+      {activating && (
+        <Box
+          sx={{
+            position: 'absolute',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            inset: 0,
+            borderRadius: 'inherit',
+            zIndex: 10,
+            backdropFilter: 'blur(2px)',
+            backgroundColor: 'rgba(0, 0, 0, 0.1)',
+          }}
+        >
+          <CircularProgress
+            color="inherit"
+            size={20}
             sx={{
-              position: 'absolute',
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              inset: 0,
-              borderRadius: 'inherit',
-              zIndex: 10,
-              backdropFilter: 'blur(2px)',
-              backgroundColor: 'rgba(0, 0, 0, 0.1)',
+              animation: 'pulse 1.5s ease-in-out infinite',
             }}
-          >
-            <CircularProgress
-              color="inherit"
-              size={20}
-              sx={{
-                animation: 'pulse 1.5s ease-in-out infinite',
-              }}
-            />
-          </Box>
-        )}
+          />
+        </Box>
+      )}
+      <div className="a3-subtop">
         {batchMode && (
           <IconButton
             size="small"
             sx={{ padding: '2px' }}
-            onClick={(e) => {
-              e.stopPropagation()
-              if (onSelectionChange) {
-                onSelectionChange()
-              }
-            }}
+            onClick={() => onSelectionChange?.()}
           >
             {isSelected ? (
               <CheckBoxRounded color="primary" />
@@ -712,28 +693,31 @@ const ProfileItemBase = (props: ProfileItemProps) => {
             )}
           </IconButton>
         )}
-        <Box
+        <button
           ref={handleRef}
-          className="o-prow__drag"
-          onClick={(e) => e.stopPropagation()}
+          type="button"
+          className="a3-subdrag"
+          aria-label={t('origami.subscription.drag')}
+          title={t('origami.subscription.drag')}
         >
           <DragIndicatorRounded fontSize="small" />
-        </Box>
+        </button>
 
-        <div className="o-prow__name">
-          <Typography component="h2" noWrap title={name!}>
-            {name}
-          </Typography>
-          <span className="o-prow__from">
-            {(description || hasUrl) && (
-              <span title={description || `${t('shared.labels.from')} ${from}`}>
-                {description || from}
-              </span>
-            )}
-            {hasUrl && !!updated && (
+        <h2 className="a3-subtop__name" title={name!}>
+          {name}
+        </h2>
+        <span className="a3-muted a3-subtop__from">
+          {(description || hasUrl) && (
+            <span title={description || `${t('shared.labels.from')} ${from}`}>
+              {description || from}
+            </span>
+          )}
+          {!details && hasUrl && !!updated && (
+            <>
+              {' · '}
               <button
                 type="button"
-                className="o-prow__time"
+                className="a3-subtime"
                 title={
                   showNextUpdate
                     ? t('profiles.components.profileItem.tooltips.showLast')
@@ -743,84 +727,79 @@ const ProfileItemBase = (props: ProfileItemProps) => {
               >
                 {showNextUpdate
                   ? nextUpdateTime
-                  : dayjs(updated! * 1000).fromNow()}
+                  : t('origami.home.subscription.updated', {
+                      time: dayjs(updated! * 1000).fromNow(),
+                    })}
               </button>
-            )}
-          </span>
-        </div>
-
-        <div className="o-prow__meta">
-          {hasExtra && (
-            <span title={t('shared.labels.usedTotal')}>
-              {/* OrigamiVPN: the units of the rest of the app ("ГБ", decimal comma in Russian). */}
-              {formatBytes(upload + download)}
-              {total > 0 && ` / ${formatBytes(total)}`}
-            </span>
+            </>
           )}
-          {extra?.expire ? (
-            <span title={t('shared.labels.expireTime')}>
-              {t('origami.home.subscription.until', {
-                date: dayjs(extra.expire * 1000).format('DD.MM.YYYY'),
-              })}
-            </span>
-          ) : null}
-        </div>
+        </span>
+
+        {!details && hasExtra && (
+          <span className="a3-num a3-subrow__facts">
+            {[
+              extra?.expire
+                ? t('origami.home.subscription.until', {
+                    date: dayjs(extra.expire * 1000).format('DD.MM.YYYY'),
+                  })
+                : null,
+              // OrigamiVPN: the units of the rest of the app ("ГБ", decimal comma in Russian).
+              hasExtra
+                ? total > 0
+                  ? `${formatBytes(upload + download)} ${t('origami.subscription.limit', { total: formatBytes(total) })}`
+                  : formatBytes(upload + download)
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        )}
 
         {selected ? (
-          <span className="o-prow__badge">
+          <span className="a3-badge a3-badge--ok a3-subtop__badge">
+            <Gl name="check" />
             {t('origami.subscription.active')}
           </span>
         ) : (
-          <Button
-            variant="outlined"
-            size="small"
+          <button
+            type="button"
+            className="a3-btn a3-subtop__use"
             disabled={activating}
-            onClick={(e) => {
-              e.stopPropagation()
-              onSelect(false)
-            }}
+            onClick={() => onSelect(false)}
           >
             {t('origami.subscription.use')}
-          </Button>
+          </button>
         )}
 
-        {hasUrl && (
-          <IconButton
-            size="small"
-            color="inherit"
+        {/* The form of the one in use has its own refresh button. */}
+        {hasUrl && !details && (
+          <button
+            type="button"
+            className="a3-iconbtn"
+            aria-label={t('origami.servers.refreshSub')}
             title={t('origami.servers.refreshSub')}
             disabled={loading}
-            onClick={(e) => {
-              e.stopPropagation()
+            onClick={() => {
               if (activating || loading) return
               onUpdate(1)
             }}
           >
-            <RefreshRounded
-              fontSize="small"
-              sx={{
-                animation: loading ? `1s linear infinite ${round}` : 'none',
-              }}
-            />
-          </IconButton>
+            <Ic name="refresh" className={loading ? 'a3-spin' : undefined} />
+          </button>
         )}
-        <IconButton
-          size="small"
-          color="inherit"
+        <button
+          type="button"
+          className="a3-iconbtn"
+          aria-haspopup="menu"
+          aria-label={t('origami.subscription.more')}
           title={t('origami.subscription.more')}
-          onClick={(e) => {
-            e.stopPropagation()
-            const rect = e.currentTarget.getBoundingClientRect()
-            setPosition({ top: rect.bottom, left: rect.left })
-            setAnchorEl(e.currentTarget)
-          }}
+          onClick={(event) => openMenuAt(event, false)}
         >
-          <MoreVertRounded fontSize="small" />
-        </IconButton>
-        {details && <ExpandMoreRounded className="o-prow__chevron" />}
-      </ProfileBox>
+          <Ic name="dots" />
+        </button>
+      </div>
 
-      {expanded && details}
+      {details}
 
       <Menu
         open={!!anchorEl}

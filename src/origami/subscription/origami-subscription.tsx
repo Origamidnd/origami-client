@@ -1,15 +1,9 @@
-import {
-  CloudSyncRounded,
-  NorthEastRounded,
-  QrCode2Rounded,
-} from '@mui/icons-material'
-import { Button, MenuItem, Select } from '@mui/material'
 import dayjs from 'dayjs'
-import { QRCodeSVG } from 'qrcode.react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation, useNavigate } from 'react-router'
 
-import { Switch } from '@/components/base'
+import { QrViewer } from '@/components/profile/qr-viewer'
 import { useProfiles } from '@/hooks/use-profiles'
 import { patchProfile } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
@@ -18,32 +12,42 @@ import { openExternalUrl } from '@/utils/open-external-url'
 
 import { formatBytes } from '../format-bytes'
 import { ORIGAMI_LINKS } from '../links'
+import { pluralDays } from '../plural-days'
 import { daysLeft, expiryStage } from '../subscription-status'
+import { Ic } from '../ui/icons'
 import { useRefreshSubscription } from '../use-refresh-subscription'
 
 // Minutes, as the profile stores them.
 const INTERVALS = [6 * 60, 12 * 60, 24 * 60]
 const DEFAULT_INTERVAL = 12 * 60
 
-const pluralDays = (
-  count: number,
-  language: string,
-  t: (key: string, o?: object) => string,
-) => {
-  const form = new Intl.PluralRules(language).select(count)
-  return t(`origami.home.subscription.days.${form}`, { count })
-}
-
 // Renew links lead to our cabinet and bot, so other providers' subscriptions go without them.
 const isOrigami = (url?: string | null) => /origamivpn/i.test(url ?? '')
 
-/** Tiles under a subscription row: term, traffic, server-list updates and a QR code for other devices. */
+/** The link a phone app reads from the QR code, with the name it should show. */
+const qrLink = (url: string, name?: string | null) =>
+  name
+    ? `${url}${url.includes('?') ? '&' : '?'}name=${encodeURIComponent(name)}`
+    : url
+
+/**
+ * The form of the subscription in use, under its title line: term, traffic, server-list updates and
+ * a QR code for other devices. Home opens this page with `{ origamiQr: true }` to show the QR code.
+ */
 export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
   const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
+  const { pathname, state } = useLocation()
   const { mutateProfiles } = useProfiles()
   const { refresh, updating } = useRefreshSubscription(item)
   const [now] = useState(() => Date.now())
-  const [qrShown, setQrShown] = useState(false)
+  // Home links here with `{ origamiQr: true }`: the QR code opens at once, and the state is
+  // dropped so that coming back to this page later does not open it again.
+  const askedForQr = !!(state as { origamiQr?: boolean } | null)?.origamiQr
+  const [qrOpen, setQrOpen] = useState(() => askedForQr && !!item.url)
+  useEffect(() => {
+    if (askedForQr) navigate(pathname, { replace: true, state: null })
+  }, [askedForQr, navigate, pathname])
 
   if (item.type !== 'remote') return null
 
@@ -54,13 +58,18 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
   const download = extra?.download ?? 0
   const used = upload + download
   const total = extra?.total ?? 0
-  const share = total > 0 ? Math.min(100, (used / total) * 100) : null
+  const date = extra?.expire
+    ? dayjs(extra.expire * 1000).format('DD.MM.YYYY')
+    : null
 
   const option: IProfileOption = item.option ?? {}
   // The core runs the update timer only with an interval set, so no interval means off.
   const autoUpdate =
     (option.allow_auto_update ?? true) && !!option.update_interval
   const interval = option.update_interval || DEFAULT_INTERVAL
+  const intervals = INTERVALS.includes(interval)
+    ? INTERVALS
+    : [...INTERVALS, interval].sort((a, b) => a - b)
 
   const patchOption = async (patch: IProfileOption) => {
     const uid = item.uid
@@ -79,163 +88,162 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
     }
   }
 
+  const days =
+    stage === 'expired'
+      ? t('origami.home.subscription.expired')
+      : left === null
+        ? t('origami.home.subscription.noExpire')
+        : left === 0
+          ? t('origami.home.subscription.lessThanDay')
+          : pluralDays(left, i18n.language, t as never)
+  const daysTone =
+    stage === 'expired'
+      ? ' a3-danger'
+      : stage === 'soon' || stage === 'lastDay'
+        ? ' a3-warn'
+        : ''
+
   return (
-    <div className="o-subp">
-      <section
-        className={`o-plate o-subp__tile${stage ? ` o-sub--${stage}` : ''}`}
-      >
-        <div className="o-label">{t('origami.subscription.term')}</div>
-        <div className="o-big">
-          {stage === 'expired'
-            ? t('origami.home.subscription.expired')
-            : left === null
-              ? t('origami.home.subscription.noExpire')
-              : left === 0
-                ? t('origami.home.subscription.lessThanDay')
-                : pluralDays(left, i18n.language, t as never)}
-        </div>
-        {extra?.expire ? (
-          <p className="o-hint">
-            {t('origami.home.subscription.until', {
-              date: dayjs(extra.expire * 1000).format('DD.MM.YYYY'),
-            })}
-          </p>
-        ) : null}
+    <div className="a3-subform">
+      <span className="a3-subform__l">{t('origami.subscription.term')}</span>
+      <div className="a3-subform__v">
+        <span className="a3-subform__grow">
+          <b className={`a3-num${daysTone}`}>{days}</b>
+          {date &&
+            `, ${
+              stage === 'expired'
+                ? t('origami.home.subscription.wasUntil', { date })
+                : t('origami.home.subscription.until', { date })
+            }`}
+        </span>
         {isOrigami(item.url) && (
-          <div className="o-subp__actions">
-            <Button
-              variant="contained"
-              size="small"
-              onClick={() => void openExternalUrl(ORIGAMI_LINKS.cabinet)}
-            >
-              {t('origami.home.subscription.renew')}
-            </Button>
-            <Button
-              variant="outlined"
-              size="small"
-              endIcon={<NorthEastRounded fontSize="small" />}
+          <>
+            <button
+              type="button"
+              className="a3-btn a3-btn--quiet"
               onClick={() => void openExternalUrl(ORIGAMI_LINKS.bot)}
             >
               {t('origami.subscription.viaBot')}
-            </Button>
-          </div>
+            </button>
+            <button
+              type="button"
+              className="a3-btn"
+              onClick={() => void openExternalUrl(ORIGAMI_LINKS.cabinet)}
+            >
+              <Ic name="card" />
+              {t('origami.home.subscription.renew')}
+            </button>
+          </>
         )}
-      </section>
+      </div>
 
-      <section className="o-plate o-subp__tile">
-        <div className="o-label">{t('origami.subscription.traffic')}</div>
-        <div className="o-big">{formatBytes(used)}</div>
-        {share !== null && (
-          <div className="o-meter" aria-hidden="true">
-            <div style={{ width: `${share}%` }} />
-          </div>
-        )}
-        <p className="o-hint">
+      <span className="a3-subform__l">{t('origami.subscription.traffic')}</span>
+      <div className="a3-subform__v">
+        <span className="a3-subform__grow">
           {total > 0
-            ? t('origami.subscription.limit', { total: formatBytes(total) })
-            : t('origami.subscription.noLimit')}
-        </p>
-        <p className="o-hint o-mono">
-          {t('origami.subscription.split', {
-            down: formatBytes(download),
-            up: formatBytes(upload),
-          })}
-        </p>
-      </section>
+            ? t('origami.subscription.trafficOf', {
+                used: formatBytes(used),
+                total: formatBytes(total),
+              })
+            : t('origami.subscription.trafficUnlimited', {
+                used: formatBytes(used),
+              })}
+          <span className="a3-muted">
+            {` (${t('origami.subscription.split', {
+              down: formatBytes(download),
+              up: formatBytes(upload),
+            })})`}
+          </span>
+        </span>
+      </div>
 
-      <section className="o-plate o-subp__tile">
-        <div className="o-label">{t('origami.subscription.servers')}</div>
-        <div className="o-value">
+      <span className="a3-subform__l">{t('origami.subscription.servers')}</span>
+      <div className="a3-subform__v">
+        <span className="a3-subform__grow">
           {item.updated
             ? t('origami.subscription.updatedAgo', {
                 time: dayjs(item.updated * 1000).fromNow(),
               })
             : t('origami.subscription.neverUpdated')}
-        </div>
-        <div className="o-subp__auto">
-          <Switch
-            slotProps={{
-              input: { 'aria-label': t('origami.subscription.auto') },
-            }}
-            checked={autoUpdate}
-            onChange={(_, value) =>
+          .{autoUpdate && ` ${t('origami.subscription.autoHint')}`}
+        </span>
+        <span className="a3-subauto a3-meta">
+          <button
+            type="button"
+            role="switch"
+            className="a3-toggle"
+            aria-checked={autoUpdate}
+            aria-label={t('origami.subscription.auto')}
+            onClick={() =>
               void patchOption(
-                value
-                  ? { allow_auto_update: true, update_interval: interval }
-                  : { allow_auto_update: false },
+                autoUpdate
+                  ? { allow_auto_update: false }
+                  : { allow_auto_update: true, update_interval: interval },
               )
             }
           />
-          <span>{t('origami.subscription.auto')}</span>
-          <Select
-            size="small"
-            value={INTERVALS.includes(interval) ? interval : ''}
-            displayEmpty
-            disabled={!autoUpdate}
-            onChange={(event) =>
-              void patchOption({ update_interval: Number(event.target.value) })
-            }
-            renderValue={(value) =>
-              t('origami.subscription.every', {
-                hours: Math.round((Number(value) || interval) / 60),
-              })
-            }
-          >
-            {INTERVALS.map((minutes) => (
-              <MenuItem key={minutes} value={minutes}>
-                {t('origami.subscription.every', { hours: minutes / 60 })}
-              </MenuItem>
-            ))}
-          </Select>
-        </div>
-        <p className="o-hint">{t('origami.subscription.autoHint')}</p>
-        <div className="o-subp__actions">
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<CloudSyncRounded fontSize="small" />}
-            disabled={updating}
-            onClick={() => void refresh()}
-          >
-            {updating
-              ? t('origami.servers.refreshingSub')
-              : t('origami.servers.refreshSub')}
-          </Button>
-        </div>
-      </section>
-
-      <section className="o-plate o-subp__tile o-subp__phone">
-        <div className="o-label">{t('origami.subscription.phone')}</div>
-        <div className="o-subp__qr-row">
-          <button
-            type="button"
-            className={`o-subp__qr${qrShown ? ' is-shown' : ''}`}
-            aria-label={t('origami.subscription.showQr')}
-            onClick={() => setQrShown(!qrShown)}
-          >
-            {qrShown && item.url ? (
-              <QRCodeSVG value={item.url} size={132} level="M" />
-            ) : (
-              <QrCode2Rounded />
-            )}
-          </button>
-          <div className="o-subp__qr-text">
-            <div className="o-set__title">
-              {t('origami.subscription.phoneTitle')}
-            </div>
-            <p className="o-hint">{t('origami.subscription.phoneHint')}</p>
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={() => setQrShown(!qrShown)}
+          <span>
+            <span aria-hidden="true">
+              {t('origami.subscription.autoShort')}
+            </span>
+            <select
+              className="a3-subauto__sel"
+              aria-label={t('origami.subscription.interval')}
+              value={interval}
+              disabled={!autoUpdate}
+              onChange={(event) =>
+                void patchOption({
+                  update_interval: Number(event.target.value),
+                })
+              }
             >
-              {qrShown
-                ? t('origami.subscription.hideQr')
-                : t('origami.subscription.showQr')}
-            </Button>
-          </div>
-        </div>
-      </section>
+              {intervals.map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {t('origami.subscription.every', {
+                    hours: Math.round(minutes / 60),
+                  })}
+                </option>
+              ))}
+            </select>
+          </span>
+        </span>
+        <button
+          type="button"
+          className="a3-btn"
+          aria-busy={updating}
+          disabled={updating}
+          onClick={() => void refresh()}
+        >
+          <Ic name="refresh" className={updating ? 'a3-spin' : undefined} />
+          {updating
+            ? t('origami.servers.refreshingSub')
+            : t('origami.servers.refreshSub')}
+        </button>
+      </div>
+
+      <span className="a3-subform__l">{t('origami.subscription.phone')}</span>
+      <div className="a3-subform__v">
+        <span className="a3-subform__grow">
+          {t('origami.subscription.phoneHint')}
+        </span>
+        <button
+          type="button"
+          className="a3-btn"
+          disabled={!item.url}
+          onClick={() => setQrOpen(true)}
+        >
+          <Ic name="qr" />
+          {t('origami.subscription.showQr')}
+        </button>
+      </div>
+
+      {qrOpen && item.url && (
+        <QrViewer
+          open={true}
+          value={qrLink(item.url, item.name)}
+          onClose={() => setQrOpen(false)}
+        />
+      )}
     </div>
   )
 }

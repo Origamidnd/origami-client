@@ -518,10 +518,11 @@ const handlers: Record<string, (args: any) => unknown> = {
       : [],
   // Expert tabs: a few rules and live connections, so the stock pages have something to show.
   'plugin:mihomo|get_rules': () => ({ rules: MOCK_RULES }),
+  // noconn=1: no open connections, for the empty Programs tab.
   'plugin:mihomo|get_connections': () => ({
     downloadTotal: 182_000_000,
     uploadTotal: 9_400_000,
-    connections: mockConnections(),
+    connections: params.get('noconn') === '1' ? [] : mockConnections(),
   }),
   'plugin:mihomo|close_connection': () => null,
   'plugin:mihomo|ws_connections': ({ onMessage }) => {

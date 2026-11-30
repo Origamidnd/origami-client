@@ -1,13 +1,16 @@
+import { Menu, MenuItem } from '@mui/material'
 import { useLockFn } from 'ahooks'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
-import { BasePage } from '@/components/base'
+import { BaseErrorBoundary } from '@/components/base'
 import { useVerge } from '@/hooks/use-verge'
 import { showNotice } from '@/services/notice-service'
 
+import { setExpertMode, useExpertMode } from '../expert-mode'
 import { formatBytes } from '../format-bytes'
+import { CraneMark } from '../home/crane-mark'
 import { useConnection } from '../home/use-connection'
 import {
   familyOf,
@@ -22,7 +25,6 @@ import {
   routeOf,
   withProgramChoice,
 } from '../routes/linked'
-import { Seg } from '../routes/own-routes'
 import {
   learnPublishers,
   publisherOf,
@@ -33,6 +35,7 @@ import { OWN_GROUP } from '../routes/routes'
 import { updateRoutes } from '../routes/update-routes'
 import { parseServerName } from '../servers/model'
 import { withoutEmoji } from '../servers/service-names'
+import { Gl, Ic } from '../ui/icons'
 import type { FocusGroupState } from '../use-focus-group'
 
 import {
@@ -52,12 +55,30 @@ import { useProgramTraffic } from './use-program-traffic'
 
 const MAX_ROWS = 50
 
+const CHOICES: ProgramChoice[] = ['auto', 'direct', 'vpn']
+
+/** A sentence with one `<link>...</link>` part; that part becomes a link-styled button. */
+const withLink = (text: string, onClick: () => void) => {
+  const match = /^(.*?)<link>(.*?)<\/link>(.*)$/s.exec(text)
+  if (!match) return text
+  return (
+    <>
+      {match[1]}
+      <button type="button" className="a3-link" onClick={onClick}>
+        {match[2]}
+      </button>
+      {match[3]}
+    </>
+  )
+}
+
 /** Which programs use the internet, how they go and how much; each can be sent another way. */
 export const OrigamiPrograms = () => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { verge, patchVerge } = useVerge()
-  const { connected, mode } = useConnection()
+  const { connected, mode, connect } = useConnection()
+  const expert = useExpertMode()
   const { programs } = useProgramTraffic()
   const routes = verge?.origami_routes ?? []
   useSyncExternalStore(subscribePublishers, publishersVersion)
@@ -69,6 +90,13 @@ export const OrigamiPrograms = () => {
     void learnPublishers(paths)
     void learnGameTitles(paths)
   }, [pathsKey])
+
+  // The way menu of one row: the button it opened from and the program.
+  const [menu, setMenu] = useState<{
+    anchor: HTMLElement
+    stat: ProgramStat
+  } | null>(null)
+  const [turningOn, setTurningOn] = useState(false)
 
   /** The publisher that links this program with others, if any. */
   const publisherHint = (stat: ProgramStat) => {
@@ -127,6 +155,17 @@ export const OrigamiPrograms = () => {
     },
   )
 
+  const turnOn = useLockFn(async () => {
+    setTurningOn(true)
+    try {
+      await connect()
+    } catch (error) {
+      showNotice.error(error)
+    } finally {
+      setTurningOn(false)
+    }
+  })
+
   // Programs with an own rule stay listed even with no traffic, so the rule can be undone here.
   const rows = new Map(programs)
   for (const route of routes) {
@@ -152,13 +191,48 @@ export const OrigamiPrograms = () => {
     ? keepOrder(sorted, heldOrderRef.current)
     : sorted
 
-  const describe = (stat: ProgramStat) => {
+  // Games first (a known game title or a launcher family), then the rest, each in the list order.
+  const isGame = (stat: ProgramStat) =>
+    !!gameTitleOf(stat.path) || !!familyOf(stat.name, stat.path)
+  const games = list.filter(isGame)
+  const others = list.filter((stat) => !isGame(stat))
+  const groups = games.length
+    ? [
+        {
+          id: 'games',
+          title: t('origami.programs.groups.games'),
+          items: games,
+        },
+        {
+          id: 'other',
+          title: t('origami.programs.groups.other'),
+          items: others,
+        },
+      ].filter((group) => group.items.length)
+    : [{ id: 'all', title: null, items: others }]
+
+  const countLabel = (count: number) => {
+    const form = new Intl.PluralRules(i18n.language).select(count)
+    return t(`origami.programs.count.${form}` as never, { count })
+  }
+
+  /** How it goes: what its open connections show, or the choice while it is offline. */
+  const wayOf = (stat: ProgramStat): { main: string; rest?: string } => {
     const way = programWay(stat)
-    if (way === 'vpn' && stat.server) {
-      const server = withoutEmoji(parseServerName(stat.server).base)
-      return t('origami.programs.way.vpnVia', { server })
+    if (way === 'vpn') {
+      const server = stat.server
+        ? withoutEmoji(parseServerName(stat.server).base)
+        : ''
+      return { main: t('origami.programs.way.vpn'), rest: server || undefined }
     }
-    return t(`origami.programs.way.${way}`)
+    if (way === 'direct') return { main: t('origami.programs.way.direct') }
+    if (way === 'both') {
+      return {
+        main: t('origami.programs.way.bothMain'),
+        rest: t('origami.programs.way.bothRest'),
+      }
+    }
+    return { main: t(`origami.programs.way.${choiceOf(stat)}`) }
   }
 
   const openOwnRules = () => {
@@ -166,87 +240,215 @@ export const OrigamiPrograms = () => {
     navigate('/proxies', { state })
   }
 
-  return (
-    <BasePage title={t('origami.programs.title')}>
-      <div className="o-apps">
-        <p className="o-srv__lead">
-          <b>{t('origami.programs.lead')}</b>
-          <br />
-          {t('origami.programs.period')}
-        </p>
+  // The mode switch lives on Home and shows in expert mode.
+  const openModeSwitch = () => {
+    if (!expert) setExpertMode(true)
+    navigate('/')
+  }
 
-        {mode === 'proxy' && connected && (
-          <p className="o-routes__warn">{t('origami.routes.proxyMode')}</p>
-        )}
+  const row = (stat: ProgramStat) => {
+    const key = programKey(stat)
+    const linked = stat.name ? linkedHint(stat) : null
+    const folder = programFolder(stat.path)
+    // Two programs may share a common file name: the folder tells them apart.
+    const game =
+      gameTitleOf(stat.path) ??
+      (isGenericName(stat.name) && folder ? folderName(folder) : null)
+    const title = game ?? (stat.name || t('origami.programs.unknown'))
+    const way = wayOf(stat)
+    const viaVpn = programWay(stat) === 'vpn'
+    const wayText = way.rest ? `${way.main}, ${way.rest}` : way.main
+    const offline =
+      programWay(stat) === 'idle' && stat.direct + stat.vpn > 0
+        ? t('origami.programs.way.idle')
+        : null
+    const notes = [
+      game ? stat.name : null,
+      stat.name ? null : t('origami.programs.unknownHint'),
+      linked,
+      offline,
+    ].filter((note): note is string => !!note)
+    return (
+      <div className="a3-prow" key={key || 'unknown'}>
+        <div className="a3-pname">
+          <b title={stat.name || undefined}>{title}</b>
+          {notes.map((note) => (
+            <span key={note} className="a3-meta">
+              {note}
+            </span>
+          ))}
+        </div>
+        <div className="a3-pw-col">
+          {stat.name ? (
+            <button
+              type="button"
+              className="a3-pway"
+              aria-haspopup="menu"
+              aria-expanded={!!menu && programKey(menu.stat) === key}
+              aria-label={t('origami.programs.change', {
+                name: title,
+                way: wayText,
+              })}
+              onClick={(event) =>
+                setMenu({ anchor: event.currentTarget, stat })
+              }
+            >
+              <span className="a3-pway__t">
+                <span className="a3-pway__w">{way.main}</span>
+                {way.rest && `${viaVpn ? ': ' : ', '}${way.rest}`}
+              </span>
+              <Ic name="down" className="a3-pway__chev" />
+            </button>
+          ) : (
+            <span className="a3-muted">{wayText}</span>
+          )}
+        </div>
+        <div className="a3-ptraffic a3-num">
+          {formatBytes(stat.direct + stat.vpn)}
+        </div>
+      </div>
+    )
+  }
+
+  const menuChoice = menu ? choiceOf(menu.stat) : null
+
+  return (
+    <BaseErrorBoundary>
+      <div className="a3-page a3-programs">
+        <div className="a3-head">
+          <div className="a3-head__t">
+            <h1 className="a3-title">{t('origami.programs.title')}</h1>
+            <p>{t('origami.programs.lead')}</p>
+          </div>
+        </div>
 
         {list.length === 0 ? (
-          <section className="o-plate">
-            <p className="o-hint">
-              {connected
-                ? t('origami.programs.empty')
-                : t('origami.programs.off')}
-            </p>
+          <section className="a3-pempty">
+            <CraneMark state="off" size="small" />
+            <div>
+              <h2>{t('origami.programs.emptyTitle')}</h2>
+              <p>
+                {connected
+                  ? t('origami.programs.empty')
+                  : t('origami.programs.off')}
+              </p>
+              {!connected && (
+                <button
+                  type="button"
+                  className="a3-btn a3-btn--primary a3-btn--lg"
+                  aria-busy={turningOn}
+                  disabled={turningOn}
+                  onClick={() => void turnOn()}
+                >
+                  <Ic name="power" />
+                  {t('origami.programs.turnOn')}
+                </button>
+              )}
+              <p className="a3-meta a3-pempty__foot">
+                {withLink(t('origami.programs.emptyFoot'), openOwnRules)}
+              </p>
+            </div>
           </section>
         ) : (
-          <ul
-            className="o-plate o-apps__list"
-            onMouseEnter={() => {
-              heldOrderRef.current = list.map(programKey)
-            }}
-            onMouseLeave={() => {
-              heldOrderRef.current = null
-            }}
-          >
-            {list.map((stat) => {
-              const linked = stat.name ? linkedHint(stat) : null
-              const folder = programFolder(stat.path)
-              // Two programs may share a common file name: the folder tells them apart.
-              const game =
-                gameTitleOf(stat.path) ??
-                (isGenericName(stat.name) && folder ? folderName(folder) : null)
-              return (
-                <li key={programKey(stat) || 'unknown'}>
-                  <span className="o-apps__name">
-                    <b title={stat.name}>
-                      {stat.name || t('origami.programs.unknown')}
-                    </b>
-                    {game && <span className="o-hint">{game}</span>}
-                    <span className="o-hint">{describe(stat)}</span>
-                    {linked && <span className="o-hint">{linked}</span>}
-                  </span>
-                  <span className="o-apps__bytes o-mono">
-                    {formatBytes(stat.direct + stat.vpn)}
-                  </span>
-                  {stat.name ? (
-                    <Seg
-                      label={t('origami.routes.via')}
-                      value={choiceOf(stat)}
-                      onChange={(choice) => void setChoice(stat, choice)}
-                      options={[
-                        ['auto', t('origami.programs.auto')],
-                        ['direct', t('origami.routes.direct')],
-                        ['vpn', t('origami.routes.vpn')],
-                      ]}
-                    />
-                  ) : (
-                    <span className="o-hint o-apps__nochoice">
-                      {t('origami.programs.unknownHint')}
-                    </span>
+          <>
+            {mode === 'proxy' && (
+              <div className="a3-hintband a3-phint">
+                <Gl name="bang" />
+                <span>
+                  {withLink(
+                    t(
+                      expert
+                        ? 'origami.programs.proxyHintExpert'
+                        : 'origami.programs.proxyHint',
+                    ),
+                    openModeSwitch,
                   )}
-                </li>
-              )
-            })}
-          </ul>
+                </span>
+              </div>
+            )}
+
+            <div
+              className="a3-frame a3-plist"
+              onMouseEnter={() => {
+                heldOrderRef.current = list.map(programKey)
+              }}
+              onMouseLeave={() => {
+                heldOrderRef.current = null
+              }}
+            >
+              <div className="a3-prow a3-pcols" aria-hidden="true">
+                <span>{t('origami.programs.cols.name')}</span>
+                <span className="a3-pw-col">
+                  {t('origami.programs.cols.way')}
+                </span>
+                <span className="a3-ptraffic">
+                  {t('origami.programs.cols.traffic')}
+                </span>
+              </div>
+              {groups.map((group) =>
+                group.title ? (
+                  <section
+                    key={group.id}
+                    className="a3-pgroup"
+                    aria-label={group.title}
+                  >
+                    <div className="a3-pg-head">
+                      <h2>{group.title}</h2>
+                      <span className="a3-meta">
+                        {countLabel(group.items.length)}
+                      </span>
+                    </div>
+                    <hr className="a3-crease" />
+                    {group.items.map(row)}
+                  </section>
+                ) : (
+                  <div key={group.id} className="a3-pgroup">
+                    {group.items.map(row)}
+                  </div>
+                ),
+              )}
+            </div>
+
+            <p className="a3-meta a3-pfoot">
+              {withLink(t('origami.programs.foot'), openOwnRules)}
+            </p>
+          </>
         )}
 
-        <p className="o-srv__foot">
-          {t('origami.programs.foot')}{' '}
-          <button type="button" className="o-srv__link" onClick={openOwnRules}>
-            {t('origami.programs.footLink')}
-          </button>
-        </p>
+        <Menu
+          open={!!menu}
+          anchorEl={menu?.anchor}
+          onClose={() => setMenu(null)}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+        >
+          {CHOICES.map((choice) => (
+            <MenuItem
+              key={choice}
+              dense
+              role="menuitemradio"
+              aria-checked={menuChoice === choice}
+              selected={menuChoice === choice}
+              className="a3-pmenu__item"
+              onClick={() => {
+                const stat = menu?.stat
+                setMenu(null)
+                if (stat && choice !== menuChoice) void setChoice(stat, choice)
+              }}
+            >
+              <span className="a3-pmenu__check">
+                {menuChoice === choice && <Gl name="check" />}
+              </span>
+              {t(
+                choice === 'auto'
+                  ? 'origami.programs.auto'
+                  : `origami.routes.${choice}`,
+              )}
+            </MenuItem>
+          ))}
+        </Menu>
       </div>
-    </BasePage>
+    </BaseErrorBoundary>
   )
 }
 

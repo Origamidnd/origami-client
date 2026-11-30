@@ -57,7 +57,8 @@ const PickerBody = ({
   pinned,
   ping,
   onChoose,
-}: PickerProps) => {
+  bodyRef,
+}: PickerProps & { bodyRef: React.Ref<HTMLDivElement> }) => {
   const { t } = useTranslation()
   const title = serviceTitle(service.group.name)
   const isGames = /игр/i.test(title.title)
@@ -233,7 +234,7 @@ const PickerBody = ({
   })
 
   return (
-    <div className={`a3-pk__body${isOwn ? ' is-own' : ''}`}>
+    <div className={`a3-pk__body${isOwn ? ' is-own' : ''}`} ref={bodyRef}>
       {isOwn && (
         <>
           <OwnRoutes />
@@ -276,8 +277,30 @@ export const ServicePicker = ({
   const title = serviceTitle(name)
   const isOwn = name === OWN_GROUP
 
+  const bodyRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true })
+    // Show the picked country with its variants, from the top of its block when that fits.
+    const body = bodyRef.current
+    const chosen = body?.querySelector<HTMLElement>(
+      '.a3-country[aria-checked="true"]',
+    )
+    if (!body || !chosen) return
+    const variants = chosen.nextElementSibling as HTMLElement | null
+    const last = variants?.classList.contains('a3-variants') ? variants : chosen
+    const top = (element: HTMLElement) =>
+      element.getBoundingClientRect().top -
+      body.getBoundingClientRect().top +
+      body.scrollTop
+    const bottom = top(last) + last.offsetHeight + 12
+    if (bottom <= body.clientHeight) return
+    const block = chosen.closest<HTMLElement>('.a3-blk')
+    const blockTop = block ? top(block) - 10 : bottom - body.clientHeight
+    body.scrollTop =
+      bottom - blockTop <= body.clientHeight
+        ? blockTop
+        : bottom - body.clientHeight
   }, [name])
 
   return (
@@ -310,7 +333,7 @@ export const ServicePicker = ({
         </button>
       </div>
       <hr className="a3-crease" />
-      <PickerBody {...props} />
+      <PickerBody {...props} bodyRef={bodyRef} />
     </aside>
   )
 }
