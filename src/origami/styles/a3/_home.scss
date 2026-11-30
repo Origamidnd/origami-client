@@ -2,13 +2,19 @@
 // subscription - and a free strip at the bottom for a docked plate. Fits 940x700 without scrolling.
 @use 'base' as *;
 
+// Never shrinks below its content: in the rare case the state frame, a plate and a notice do not
+// fit together, the sheet scrolls instead of cutting the frame.
+.a3-page--fit > .a3-home {
+  flex: 1 0 auto;
+}
+
 .a3-home {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   column-gap: 24px;
   row-gap: 16px;
-  height: 100%;
+  min-height: 100%;
 
   @media (max-width: $narrow) {
     grid-template-columns: 1fr;
