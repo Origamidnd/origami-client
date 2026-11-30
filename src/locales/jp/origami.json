@@ -295,7 +295,7 @@
     "auto": "Auto",
     "autoTitle": "Auto: the fastest",
     "autoHint": "picks the fastest server by itself",
-    "tipAuto": "Not sure what to pick? Keep «Auto».",
+    "tipAuto": "Not sure what to pick? Keep \"Auto\".",
     "variant": "Connection variant",
     "variantHelp": "Choosing a country takes its fastest variant. While automatic switching is on, the app moves to another variant when this one stops answering or becomes clearly slower. Click a variant to keep it. Hysteria2 is for games and calls.",
     "blocks": {
@@ -361,12 +361,12 @@
     "commentLabel": "What happens (optional)",
     "commentPlaceholder": "For example, cannot join a match",
     "recordHint": {
-      "app": "Press «Start», then open the game or app and try what does not work. After a minute press «Done».",
-      "site": "Press «Start», then open the site in your browser and reload the page. After a minute press «Done»."
+      "app": "Press \"Start\", then open the game or app and try what does not work. After a minute press \"Done\".",
+      "site": "Press \"Start\", then open the site in your browser and reload the page. After a minute press \"Done\"."
     },
     "recording": "Recording · {{time}}",
     "found": "addresses: {{total}}, failed: {{failed}}",
-    "nothing": "Nothing was recorded. Try again: press «Start» first, then open the game or site.",
+    "nothing": "Nothing was recorded. Try again: press \"Start\" first, then open the game or site.",
     "pick": "Which program is not working?",
     "sendsTitle": "Sent:",
     "sends": "names of the ticked programs, the addresses they reached and which server was used.",
