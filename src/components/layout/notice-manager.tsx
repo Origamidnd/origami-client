@@ -309,6 +309,8 @@ export const NoticeManager: React.FC<NoticeManagerProps> = ({ position }) => {
 
   return (
     <Box
+      // OrigamiVPN: a strip under the screen in design A3 (origami/styles/a3/_shell.scss).
+      className="o-notices"
       sx={{
         position: 'fixed',
         top: anchorOrigin.vertical === 'top' ? '20px' : 'auto',
@@ -338,6 +340,7 @@ export const NoticeManager: React.FC<NoticeManagerProps> = ({ position }) => {
           }}
         >
           <Alert
+            className="o-notice"
             severity={notice.type}
             variant="filled"
             sx={{ width: '100%' }}
@@ -355,6 +358,8 @@ export const NoticeManager: React.FC<NoticeManagerProps> = ({ position }) => {
                 <IconButton
                   size="small"
                   color="inherit"
+                  aria-label={t('shared.actions.close')}
+                  title={t('shared.actions.close')}
                   onClick={() => handleClose(notice.id)}
                 >
                   <CloseRounded fontSize="inherit" />

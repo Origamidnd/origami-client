@@ -392,12 +392,17 @@ export interface TranslationResources {
       }
       nav: {
         cabinet: string
+        cabinetHint: string
         expert: string
         expertModeReset: string
+        expertTabs: string
         external: string
         groups: string
+        links: string
         programs: string
         support: string
+        supportHint: string
+        tabs: string
         update: string
       }
       notices: {

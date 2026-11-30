@@ -7,7 +7,12 @@
     "external": "Opens in the browser or Telegram",
     "groups": "Groups",
     "programs": "Programs",
-    "expertModeReset": "Switched back to the usual \"Rule\" mode: without it the VPN does not work the way the screens show"
+    "expertModeReset": "Switched back to the usual \"Rule\" mode: without it the VPN does not work the way the screens show",
+    "links": "Links",
+    "tabs": "Sections",
+    "expertTabs": "Expert screens",
+    "supportHint": "Support in Telegram",
+    "cabinetHint": "Your account in the browser"
   },
   "home": {
     "state": {

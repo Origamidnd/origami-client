@@ -1,0 +1,391 @@
+// Window chrome of design A3: the title bar with the brand, "Для опытных", "Поддержка" and
+// "Кабинет", then plain-word tabs (the open one underlined in orange); the chrome ends in a crease.
+@use 'base' as *;
+
+.layout.layout--a3 {
+  background: var(--o-sheet) !important;
+  font-family: $f;
+
+  .layout-content {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .layout-content__right {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    > .the-bar {
+      display: none;
+    }
+
+    > .the-content {
+      position: static;
+      flex: 1;
+      min-height: 0;
+    }
+  }
+}
+
+.a3-titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 36px;
+  padding-left: 12px;
+  background: var(--o-chrome);
+  color: var(--o-ink);
+  font-family: $f;
+  user-select: none;
+
+  &__drag {
+    flex: 1;
+    align-self: stretch;
+  }
+
+  // macOS keeps its buttons on the left, before the brand.
+  .macos & {
+    padding-left: 8px;
+
+    > .MuiBox-root {
+      margin-right: 10px;
+    }
+  }
+}
+
+.a3-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+  font-size: 13px;
+  font-weight: 600;
+
+  &__mark {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    pointer-events: none;
+  }
+
+  &__name {
+    pointer-events: none;
+  }
+
+  @media (max-width: $narrow) {
+    &__name {
+      display: none;
+    }
+  }
+}
+
+.a3-expert-sw {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0 12px;
+  border-right: 1px solid var(--o-line);
+  font-size: 13px;
+
+  @media (max-width: $narrow) {
+    padding: 0 8px;
+
+    > span {
+      display: none;
+    }
+  }
+}
+
+.a3-tlinks {
+  display: flex;
+  gap: 2px;
+  margin-right: 4px;
+}
+
+.a3-tlink {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--o-ink);
+  font: 13px $f;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--o-sunk);
+  }
+
+  .a3-ic {
+    width: 16px;
+    height: 16px;
+  }
+
+  &--update {
+    margin-right: 6px;
+    font-weight: 600;
+  }
+
+  &__dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--o-acc-line);
+  }
+
+  @media (max-width: $narrow) {
+    &:not(.a3-tlink--update) {
+      justify-content: center;
+      width: 32px;
+      padding: 0;
+
+      .a3-tlink__tx {
+        display: none;
+      }
+    }
+  }
+}
+
+// Window buttons: Windows-sized, page colour, the familiar red on close.
+.a3-win {
+  display: flex;
+  align-self: stretch;
+
+  > .MuiBox-root {
+    gap: 0;
+  }
+
+  .MuiIconButton-root {
+    width: 46px;
+    height: 36px;
+    border-radius: 0;
+    color: var(--o-ink);
+    font-size: 14px !important;
+
+    &:hover {
+      background: var(--o-sunk);
+    }
+
+    &:last-child:hover {
+      background: #c42b1c;
+      color: #fff;
+    }
+  }
+}
+
+.a3-tabs {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 4px;
+  height: 40px;
+  padding: 0 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--o-chrome);
+  font-family: $f;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    background: linear-gradient(var(--o-crease-d) 50%, var(--o-crease-l) 50%);
+  }
+
+  @media (max-width: $narrow) {
+    gap: 0;
+    padding: 0 6px;
+  }
+}
+
+.a3-tab {
+  position: relative;
+  flex: none;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px 4px 0 0;
+  background: transparent;
+  color: var(--o-ink);
+  font: 400 14px $f;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--o-sunk);
+  }
+
+  &[aria-current='page'] {
+    font-weight: 600;
+
+    &::after {
+      content: '';
+      position: absolute;
+      right: 12px;
+      bottom: 0;
+      left: 12px;
+      z-index: 1;
+      height: 3px;
+      background: var(--o-acc-line);
+    }
+  }
+
+  &:focus-visible {
+    outline-offset: -2px !important;
+  }
+
+  // Expert tabs: smaller and quieter, after a thin rule.
+  &--x {
+    padding: 0 9px;
+    color: var(--o-muted);
+    font-size: 13px;
+
+    &:hover,
+    &[aria-current='page'] {
+      color: var(--o-ink);
+    }
+
+    &[aria-current='page']::after {
+      right: 9px;
+      left: 9px;
+    }
+  }
+
+  @media (max-width: $narrow) {
+    padding: 0 9px;
+
+    &[aria-current='page']::after {
+      right: 9px;
+      left: 9px;
+    }
+  }
+}
+
+.a3-xtabs {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  margin-left: 8px;
+  padding-left: 8px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    left: 0;
+    width: 1px;
+    background: var(--o-border);
+  }
+}
+
+// Expert screens keep the stock markup; their title takes the drawn face like ours.
+.layout--a3 .base-page {
+  background: var(--o-sheet);
+
+  > header {
+    border-bottom: 0;
+
+    h2,
+    .MuiTypography-root:first-of-type {
+      font-family: $f-d !important;
+      font-size: 26px !important;
+      font-weight: 400 !important;
+      line-height: 1.2;
+    }
+  }
+}
+
+// Notices: a strip under the screen, in the flow, so they cover nothing. Each one is a frame,
+// like a docked plate on Home; errors on the soft red, the glyph carries the colour.
+.layout--a3 .o-notices {
+  position: static !important;
+  flex: none;
+  max-width: none !important;
+  padding: 0 28px;
+  background: var(--o-sheet);
+  gap: 8px !important;
+
+  &:not(:empty) {
+    padding-bottom: 16px;
+  }
+
+  @media (max-width: $narrow) {
+    padding: 0 16px;
+
+    &:not(:empty) {
+      padding-bottom: 12px;
+    }
+  }
+
+  .MuiSnackbar-root {
+    position: static !important;
+  }
+
+  .o-notice {
+    align-items: center;
+    padding: 4px 6px 4px 14px;
+    border: 2px solid var(--o-frame);
+    border-radius: 3px;
+    background: var(--o-panel);
+    color: var(--o-ink);
+    font: 14px/21px $f;
+    animation: a3-rise 0.18s ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: a3-fadein 0.15s ease-out;
+    }
+
+    .MuiAlert-icon {
+      margin-right: 10px;
+      padding: 0;
+      color: var(--o-muted);
+      opacity: 1;
+    }
+
+    .MuiAlert-message {
+      padding: 6px 0;
+    }
+
+    .MuiAlert-action {
+      padding: 0;
+      margin-right: 0;
+    }
+
+    &.MuiAlert-filledSuccess .MuiAlert-icon {
+      color: var(--o-ok);
+    }
+
+    &.MuiAlert-filledError {
+      background: var(--o-danger-soft);
+
+      .MuiAlert-icon {
+        color: var(--o-danger);
+      }
+    }
+
+    &.MuiAlert-filledWarning {
+      background: var(--o-warn-soft);
+
+      .MuiAlert-icon {
+        color: var(--o-warn);
+      }
+    }
+  }
+}

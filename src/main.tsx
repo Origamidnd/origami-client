@@ -1,5 +1,6 @@
 import './assets/styles/index.scss'
 import './origami/styles/origami.scss'
+import './origami/styles/a3.scss'
 
 import { ResizeObserver } from '@juggle/resize-observer'
 import { ComposeContextProvider } from 'foxact/compose-context-provider'
