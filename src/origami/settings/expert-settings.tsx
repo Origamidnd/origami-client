@@ -1,4 +1,3 @@
-import { ExpandMoreRounded } from '@mui/icons-material'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -6,6 +5,8 @@ import SettingClash from '@/components/setting/setting-clash'
 import SettingSystem from '@/components/setting/setting-system'
 import SettingVergeAdvanced from '@/components/setting/setting-verge-advanced'
 import SettingVergeBasic from '@/components/setting/setting-verge-basic'
+
+import { Ic } from '../ui/icons'
 
 const OPEN_KEY = 'origami.expertSettingsOpen'
 
@@ -38,30 +39,28 @@ interface SectionProps {
 const Section = ({ id, open, onToggle, children }: SectionProps) => {
   const { t } = useTranslation()
   return (
-    <div className={`o-xset__item${open ? ' is-open' : ''}`}>
+    <div className={`a3-xset__item${open ? ' is-open' : ''}`}>
       <button
         type="button"
-        className="o-xset__head"
+        className="a3-xset__head"
         aria-expanded={open}
         onClick={() => onToggle(id)}
       >
-        <span className="o-xset__text">
-          <span className="o-set__title">
-            {t(`origami.settings.expertSections.${id}.title`)}
-          </span>
-          <span className="o-hint">
+        <span className="a3-srow__t">
+          <b>{t(`origami.settings.expertSections.${id}.title`)}</b>
+          <span className="a3-meta">
             {t(`origami.settings.expertSections.${id}.hint`)}
           </span>
         </span>
-        <ExpandMoreRounded className="o-xset__chevron" />
+        <Ic name="down" className="a3-xset__chev" />
       </button>
-      {open && <div className="o-xset__body">{children}</div>}
+      {open && <div className="a3-xset__body">{children}</div>}
     </div>
   )
 }
 
 /**
- * The stock Clash Verge settings, grouped into folding sections under our own ones. Rows that our
+ * The stock Clash Verge settings, in folding rows under the expert switch. Rows that our
  * settings already have (language, theme, autostart, updates, exit, version) are left out.
  */
 export const ExpertSettings = ({
@@ -97,12 +96,12 @@ export const ExpertSettings = ({
   ]
 
   return (
-    <section className="o-plate o-xset">
+    <div className="a3-xset">
       {sections.map(([id, content]) => (
         <Section key={id} id={id} open={open.includes(id)} onToggle={toggle}>
           {content}
         </Section>
       ))}
-    </section>
+    </div>
   )
 }

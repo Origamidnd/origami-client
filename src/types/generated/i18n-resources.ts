@@ -468,9 +468,24 @@ export interface TranslationResources {
       }
       programs: {
         auto: string
+        change: string
+        cols: {
+          name: string
+          traffic: string
+          way: string
+        }
+        count: {
+          one: string
+          other: string
+        }
         empty: string
+        emptyFoot: string
+        emptyTitle: string
         foot: string
-        footLink: string
+        groups: {
+          games: string
+          other: string
+        }
         lead: string
         linked: {
           allOf: string
@@ -480,21 +495,24 @@ export interface TranslationResources {
           withFolder: string
         }
         off: string
-        period: string
+        proxyHint: string
+        proxyHintExpert: string
         set: {
           auto: string
           direct: string
           vpn: string
         }
         title: string
+        turnOn: string
         unknown: string
         unknownHint: string
         way: {
-          both: string
+          auto: string
+          bothMain: string
+          bothRest: string
           direct: string
           idle: string
           vpn: string
-          vpnVia: string
         }
       }
       recovery: {
@@ -715,8 +733,11 @@ export interface TranslationResources {
           site: string
         }
         language: string
+        off: string
+        on: string
         sections: {
           connection: string
+          expert: string
           help: string
           look: string
           updates: string
@@ -747,33 +768,41 @@ export interface TranslationResources {
         updates: {
           auto: string
           autoHint: string
+          available: string
           byManager: string
           check: string
           checked: string
           latest: string
+          latestChecked: string
           newPackage: string
+          onDate: string
+          today: string
           version: string
         }
       }
       subscription: {
         active: string
-        add: string
+        addByLink: string
         auto: string
         autoHint: string
+        autoShort: string
+        drag: string
         every: string
-        hideQr: string
+        interval: string
+        lead: string
         limit: string
         more: string
         neverUpdated: string
         noLimit: string
         phone: string
         phoneHint: string
-        phoneTitle: string
         servers: string
         showQr: string
         split: string
         term: string
         traffic: string
+        trafficOf: string
+        trafficUnlimited: string
         updatedAgo: string
         urlPlaceholder: string
         use: string
@@ -787,16 +816,44 @@ export interface TranslationResources {
       welcome: {
         add: string
         added: string
+        addedLine: string
+        addedLineNoDate: string
         addFailed: string
+        addFailedDetail: string
+        adding: string
+        addingHint: string
+        afterConnect: string
+        botLink: string
+        checkLater: string
+        closeHint: string
+        empty: string
         fromClipboard: string
         invalidLink: string
+        label: string
         lead: string
+        leadClip: string
+        linkHint: string
         linkLabel: string
+        linkLabelOr: string
         login: string
         loginHint: string
+        noLink: string
+        noLinkTail: string
         noSubscription: string
         openBot: string
-        or: string
+        paste: string
+        pasteEmpty: string
+        steps: {
+          addLink: string
+          appears: string
+          connect: string
+          done: string
+          later: string
+          linkFound: string
+          login: string
+          now: string
+          serversLoad: string
+        }
         title: string
       }
     }

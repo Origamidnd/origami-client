@@ -8,12 +8,6 @@ import { UpdateViewer } from '@/components/setting/mods/update-viewer'
 import { useProfiles } from '@/hooks/use-profiles'
 import { useUpdate } from '@/hooks/use-update'
 import { navItems } from '@/pages/_navigation'
-import {
-  useAppRefreshers,
-  useClashConfigData,
-} from '@/providers/app-data-context'
-import { patchClashMode } from '@/services/cmds'
-import { showNotice } from '@/services/notice-service'
 import getSystem from '@/utils/get-system'
 import { openExternalUrl } from '@/utils/open-external-url'
 
@@ -21,13 +15,14 @@ import { useProgramTrafficWatch } from '../apps/use-program-traffic'
 import { usePublisherJoin } from '../apps/use-publisher-join'
 import { SendDiagnosticsDialog } from '../check/send-diagnostics'
 import { CoreTroubleDialog } from '../core-trouble/core-trouble-dialog'
-import { EXPERT_PATHS, setExpertMode, useExpertMode } from '../expert-mode'
+import { EXPERT_PATHS, useExpertMode } from '../expert-mode'
 import { ORIGAMI_LINKS } from '../links'
 import { useLinkBackRefresh } from '../network-recovery'
 import { useAutoVariantWatch } from '../servers/auto-variant'
 import { useAutoWarmup } from '../servers/auto-warmup'
 import { openSupportChat } from '../support-chat'
 import { Ic } from '../ui/icons'
+import { useExpertToggle } from '../use-expert-toggle'
 import { useExpiryReminder } from '../use-expiry-reminder'
 
 const OS = getSystem()
@@ -78,29 +73,7 @@ const UpdateLink = () => {
 
 const ExpertSwitch = () => {
   const { t } = useTranslation()
-  const expert = useExpertMode()
-  const { clashConfig } = useClashConfigData()
-  const { refreshClashConfig } = useAppRefreshers()
-  const { pathname } = useLocation()
-  const navigate = useNavigate()
-
-  // The simple screens assume rule mode. Leaving expert mode with Global or Direct picked would hide
-  // the only switch back while the home screen still says "Protected".
-  const toggle = async () => {
-    const next = !expert
-    setExpertMode(next)
-    // An expert tab disappears with the mode: go home instead of a page without a tab.
-    if (!next && EXPERT_PATHS.has(pathname)) navigate('/')
-    const mode = clashConfig?.mode?.toLowerCase()
-    if (next || !mode || mode === 'rule') return
-    try {
-      await patchClashMode('rule')
-      await refreshClashConfig()
-      showNotice.info('origami.nav.expertModeReset')
-    } catch (error) {
-      showNotice.error(error)
-    }
-  }
+  const { expert, setExpert } = useExpertToggle()
 
   return (
     <div className="a3-expert-sw">
@@ -111,7 +84,7 @@ const ExpertSwitch = () => {
         className="a3-toggle"
         aria-checked={expert}
         aria-label={t('origami.nav.expert')}
-        onClick={() => void toggle()}
+        onClick={() => void setExpert(!expert)}
       />
     </div>
   )

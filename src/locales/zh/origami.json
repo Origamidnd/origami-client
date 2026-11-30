@@ -134,19 +134,47 @@
     }
   },
   "welcome": {
-    "title": "Welcome",
-    "lead": "Add your OrigamiVPN subscription to connect.",
+    "title": "Hello",
+    "lead": "I have set everything up, you only need to sign in. Use the same Telegram or email as in the bot: the subscription appears here by itself, nothing to copy.",
     "login": "Sign in with Telegram or email",
-    "loginHint": "Your account page opens. After you sign in, the subscription is added to the app automatically.",
-    "or": "or",
+    "loginHint": "Your account page opens in the browser. Come back here after you sign in.",
     "linkLabel": "Subscription link",
-    "fromClipboard": "Found a link in the clipboard",
+    "fromClipboard": "Found in the clipboard. Check that it starts with https://sub.origamivpn.pro/",
     "add": "Add",
     "noSubscription": "No subscription yet?",
     "openBot": "Get one in the bot",
-    "invalidLink": "This does not look like a subscription link",
+    "invalidLink": "This does not look like a subscription link. It starts with https:// - copy it in the bot, under \"Subscription\".",
     "added": "Subscription added",
-    "addFailed": "Could not add the subscription"
+    "addFailed": "Could not add the subscription",
+    "label": "First launch",
+    "leadClip": "I have set everything up, you only need to add the link. I found it in the clipboard and pasted it below: press \"Add\" - no need to sign in then.",
+    "steps": {
+      "now": "now",
+      "later": "next",
+      "done": "done",
+      "login": "Sign in with Telegram or email",
+      "appears": "The subscription appears in the app by itself",
+      "connect": "Press \"Turn VPN on\" - that is all",
+      "linkFound": "Link found: press \"Add\" below",
+      "serversLoad": "The server list downloads by itself",
+      "addLink": "Add the subscription link"
+    },
+    "noLink": "No link at hand?",
+    "noLinkTail": "- your account page opens in the browser.",
+    "linkLabelOr": "Or paste the subscription link",
+    "linkHint": "The link is in the bot, under \"Subscription\". Copy it - I will find and paste it myself.",
+    "paste": "Paste",
+    "pasteEmpty": "The clipboard is empty. Copy the subscription link in the bot, under \"Subscription\".",
+    "adding": "Adding…",
+    "addingHint": "Downloading the server list. It takes a few seconds.",
+    "empty": "Paste the subscription link: it is in the bot, under \"Subscription\".",
+    "botLink": "This is a link to the bot, not to the subscription. A subscription link starts with https://sub.origamivpn.pro/ - you will find it in the bot under \"Subscription\".",
+    "addFailedDetail": "Could not add the subscription: {{detail}}",
+    "addedLine": "{{name}}, {{days}}, until {{date}}. Only switching on is left.",
+    "addedLineNoDate": "{{name}}. Only switching on is left.",
+    "afterConnect": "Once it is on, I will check what opens",
+    "checkLater": "I will check",
+    "closeHint": "Everything else happens by itself - you can close the window."
   },
   "reminder": {
     "title": "OrigamiVPN subscription",
@@ -199,10 +227,11 @@
   },
   "settings": {
     "sections": {
-      "connection": "CONNECTION",
-      "look": "APPEARANCE",
-      "updates": "UPDATES",
-      "help": "HELP"
+      "connection": "Connection",
+      "look": "Appearance",
+      "updates": "Updates",
+      "help": "Help",
+      "expert": "For advanced users"
     },
     "service": {
       "title": "OrigamiVPN service",
@@ -219,7 +248,7 @@
     },
     "silentStart": {
       "title": "Start minimized",
-      "hint": "Straight to the tray, no window"
+      "hint": "Straight to the tray by the clock, no window"
     },
     "theme": {
       "title": "Theme",
@@ -230,28 +259,32 @@
     "language": "Language",
     "updates": {
       "version": "Version {{version}}",
-      "checked": "Checked {{time}}",
+      "checked": "Checked {{when}}",
       "check": "Check",
       "latest": "You have the latest version",
       "auto": "Update automatically",
       "autoHint": "Downloads in the background, installs on the next start",
       "byManager": "Installed with {{manager}}. Download a new version from the releases page and install it: sudo pacman -U <file>",
-      "newPackage": "Version {{version}} is out. Download the Arch package (.pkg.tar.zst) from the releases page"
+      "newPackage": "Version {{version}} is out. Download the Arch package (.pkg.tar.zst) from the releases page",
+      "latestChecked": "You have the latest, checked {{when}}",
+      "available": "Version {{version}} is out",
+      "today": "today at {{time}}",
+      "onDate": "{{date}} at {{time}}"
     },
     "help": {
       "diagnostics": "Something not working?",
       "diagnosticsHint": "A report on how the app and connections work comes to me, nothing to copy",
-      "diagnosticsButton": "Diagnostics",
+      "diagnosticsButton": "Send diagnostics",
       "links": "Channel and site",
       "linksHint": "News, server status, guides",
       "channel": "Channel",
       "site": "Site"
     },
     "expert": {
-      "title": "Expert mode",
-      "hint": "Shows the connection mode, rules, logs, connections and all Mihomo core settings"
+      "title": "Advanced screens",
+      "hint": "Shows the connection mode, rules, logs, connections and all core settings"
     },
-    "footer": "OrigamiVPN {{version}} · Mihomo core",
+    "footer": "OrigamiVPN {{version}} · made by me, questions go to support",
     "exit": "Quit OrigamiVPN",
     "titlebar": {
       "title": "System window frame",
@@ -275,7 +308,9 @@
         "hint": "Backups, config and log folders, lite mode"
       }
     },
-    "exitHint": "The VPN will turn off"
+    "exitHint": "The VPN turns off. To just hide the window, press the cross at the top",
+    "on": "on",
+    "off": "off"
   },
   "servers": {
     "title": "Servers",
@@ -448,20 +483,24 @@
     "servers": "Server list",
     "updatedAgo": "Updated {{time}}",
     "neverUpdated": "Not updated yet",
-    "auto": "Update automatically",
+    "auto": "Update the server list automatically",
     "every": "every {{hours}} h",
     "autoHint": "New servers and countries show up on their own.",
     "phone": "Other devices",
-    "phoneTitle": "Phone, tablet or TV",
-    "phoneHint": "Scan the QR code in Happ or another app. It opens on a click.",
+    "phoneHint": "Phone, tablet or TV: scan the QR code in Happ or another app.",
     "showQr": "Show QR code",
-    "hideQr": "Hide",
     "viaBot": "In the Telegram bot",
     "active": "Active",
     "use": "Use",
     "more": "More",
-    "add": "Add subscription",
-    "urlPlaceholder": "Subscription link"
+    "urlPlaceholder": "https://sub.origamivpn.pro/…",
+    "lead": "Usually one. The marked one is in use.",
+    "trafficUnlimited": "No limit, {{used}} used",
+    "trafficOf": "{{used}} of {{total}} used",
+    "autoShort": "auto,",
+    "interval": "How often to update",
+    "addByLink": "Add by link",
+    "drag": "Drag to change the order"
   },
   "routes": {
     "kind": "What to route",
@@ -495,21 +534,20 @@
   },
   "programs": {
     "title": "Programs",
-    "lead": "Which programs use the internet and how they go: through VPN or direct. You can choose the way for each.",
-    "period": "Traffic is approximate, counted since the app started and while VPN is on.",
+    "lead": "Who uses the internet and how it goes. Each program can take its own way.",
     "auto": "As usual",
     "unknown": "Unknown program",
     "unknownHint": "The program cannot be identified",
-    "empty": "Nothing yet. Programs appear here as soon as they use the internet.",
-    "off": "VPN is off. Turn it on and programs will appear here.",
-    "foot": "Program not listed, or want a rule for a site?",
-    "footLink": "Open \"Own rules\"",
+    "empty": "Programs show up here as soon as they use the internet.",
+    "off": "The VPN is off. Once it works, the programs that use the internet show up here, with how they go.",
+    "foot": "A program is missing, or you want a rule for a site? Open \"<link>Own rules</link>\". Traffic is approximate, counted from the program's start while the VPN is on.",
     "way": {
       "vpn": "through VPN",
-      "vpnVia": "through VPN: {{server}}",
       "direct": "direct",
-      "both": "partly direct, partly through VPN",
-      "idle": "not online now"
+      "idle": "not online now",
+      "bothMain": "partly through VPN",
+      "bothRest": "partly direct",
+      "auto": "by the rules"
     },
     "set": {
       "auto": "{{name}}: back to the common rules",
@@ -522,6 +560,25 @@
       "allOf": "所有 {{family}} 程序",
       "withFolder": "{{name}} 及其文件夹中的所有内容",
       "joined": "{{name}} 现在与 {{publisher}} 的程序走同一路径"
+    },
+    "emptyTitle": "Nothing here yet",
+    "emptyFoot": "Still no program you need? Add it in \"<link>Own rules</link>\".",
+    "turnOn": "Turn on VPN",
+    "proxyHint": "Right now the VPN works only for the browser and programs that ask for it: many games go around it. For a game to go through the VPN, the \"Whole computer\" mode is needed - it is in \"<link>Advanced</link>\".",
+    "proxyHintExpert": "Right now the VPN works only for the browser and programs that ask for it: many games go around it. For a game to go through the VPN, the \"Whole computer\" mode is needed - it is on <link>Home</link>.",
+    "change": "{{name}}: {{way}}. Change",
+    "cols": {
+      "name": "Program",
+      "way": "How it goes",
+      "traffic": "Traffic"
+    },
+    "groups": {
+      "games": "Games",
+      "other": "Other"
+    },
+    "count": {
+      "one": "{{count}} program",
+      "other": "{{count}} programs"
     }
   },
   "trayHint": {

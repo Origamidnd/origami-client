@@ -11,6 +11,7 @@ import { useLinkState } from '../link-state'
 import { ORIGAMI_LINKS } from '../links'
 import { expiryStage } from '../subscription-status'
 import { Ic } from '../ui/icons'
+import { useWelcomeHeld } from '../welcome-hold'
 
 import { AnnouncePlate } from './announce-plate'
 import { AutostartOffer } from './autostart-offer'
@@ -260,7 +261,9 @@ const Home = () => {
 
 const OrigamiHomePage = () => {
   const { profiles, current } = useProfiles()
-  const needsSubscription = !!profiles && current?.type !== 'remote'
+  // After a link is added the first launch stays for "Подписка добавлена" until "Включить VPN".
+  const held = useWelcomeHeld()
+  const needsSubscription = held || (!!profiles && current?.type !== 'remote')
 
   return (
     <BaseErrorBoundary>

@@ -1,0 +1,161 @@
+// Settings of design A3: no frames. Groups in two columns (name left, rows right), parted by a
+// crease; each row is a bold title, a muted hint and the control on the right.
+@use 'base' as *;
+
+.a3-settings {
+  > .a3-crease {
+    margin: 8px 0;
+  }
+}
+
+.a3-sgroup {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+
+  > h2 {
+    padding-top: 14px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 21px;
+  }
+
+  @media (max-width: $narrow) {
+    grid-template-columns: 1fr;
+
+    > h2 {
+      padding-top: 12px;
+    }
+  }
+}
+
+.a3-srow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--o-line);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &__t {
+    flex: 1;
+    min-width: 0;
+
+    > b {
+      display: block;
+      font-weight: 600;
+    }
+
+    > span {
+      display: block;
+    }
+  }
+
+  &__status {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  &__c {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 14px;
+  }
+
+  // Two quiet words side by side ("Канал", "Сайт") sit closer than a switch and its label.
+  &__c > .a3-btn--quiet + .a3-btn--quiet {
+    margin-left: -10px;
+  }
+
+  @media (max-width: $narrow) {
+    flex-wrap: wrap;
+  }
+}
+
+.a3-sig {
+  padding: 16px 0 4px;
+  text-align: right;
+}
+
+// Expert mode: the stock settings in folding rows under the switch.
+.a3-xset {
+  border-top: 1px solid var(--o-line);
+
+  &__item {
+    border-bottom: 1px solid var(--o-line);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 56px;
+    padding: 10px 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover .a3-srow__t > b {
+      text-decoration: underline;
+      text-decoration-color: var(--o-border);
+      text-underline-offset: 3px;
+    }
+  }
+
+  &__chev {
+    color: var(--o-muted);
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 0.15s ease-out;
+    }
+  }
+
+  .is-open &__chev {
+    transform: rotate(180deg);
+  }
+
+  // The stock lists bring their own heading and paddings; the row above replaces the heading.
+  &__body {
+    margin-bottom: 10px;
+    border-radius: 4px;
+    background: var(--o-sunk);
+
+    .MuiList-root {
+      padding: 4px 0;
+      background: transparent;
+    }
+
+    .MuiListSubheader-root {
+      display: none;
+    }
+
+    .MuiListItem-root {
+      padding-right: 14px;
+      padding-left: 14px;
+    }
+
+    .MuiListItem-root + .MuiListItem-root {
+      border-top: 1px solid var(--o-line);
+    }
+
+    .MuiListItemButton-root {
+      margin: 0 -14px;
+      padding: 8px 14px;
+    }
+  }
+}
