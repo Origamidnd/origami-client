@@ -1,12 +1,11 @@
-import { CloudSyncRounded, RefreshRounded } from '@mui/icons-material'
-import { Button, IconButton, useMediaQuery } from '@mui/material'
+import { useMediaQuery } from '@mui/material'
 import { useLockFn } from 'ahooks'
 import dayjs from 'dayjs'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 
-import { BasePage } from '@/components/base'
+import { BaseErrorBoundary } from '@/components/base'
 import { useProfiles } from '@/hooks/use-profiles'
 import { useProxySelection } from '@/hooks/use-proxy-selection'
 import { useVerge } from '@/hooks/use-verge'
@@ -14,15 +13,14 @@ import { useAppRefreshers, useProxiesData } from '@/providers/app-data-context'
 import { origamiUnresolvedServers } from '@/services/cmds'
 import delayManager from '@/services/delay'
 import { showNotice } from '@/services/notice-service'
-import type { ProxyNodeView, ProxyViewV1 } from '@/types/proxy-view'
 import { DEFAULT_DELAY_TIMEOUT } from '@/utils/delay'
 
 import { ORIGAMI_LINKS } from '../links'
 import { diagnoseLink } from '../network-recovery'
-import { PingBadge } from '../ping-badge'
 import { ReportDialog } from '../report/report-dialog'
-import { OWN_GROUP } from '../routes/routes'
 import { openSupportChat } from '../support-chat'
+import { Ic } from '../ui/icons'
+import { Ping as PingText } from '../ui/ping'
 import type { FocusGroupState } from '../use-focus-group'
 import { useRefreshSubscription } from '../use-refresh-subscription'
 
@@ -31,13 +29,10 @@ import {
   useApplySwitches,
   usePinnedVariants,
 } from './auto-variant'
-import {
-  fastestVariant,
-  groupCountries,
-  parseServerName,
-  serviceTitle,
-} from './model'
-import { ServiceIcon } from './service-icon'
+import { countryLabel } from './country'
+import { serviceTitle } from './model'
+import { autoNodeOf, routeOf, type ServiceRoute } from './route'
+import { serviceIcon } from './service-icons'
 import { ServicePicker } from './service-picker'
 import {
   buildServices,
@@ -46,7 +41,6 @@ import {
   memberName,
   readDelay,
   countriesOf,
-  serverOptions,
   shortList,
   silentCountries,
   type Service,
@@ -72,22 +66,6 @@ const writeCheckedAt = (value: number) => {
   }
 }
 
-const nodeByName = (view: ProxyViewV1, name: string) =>
-  Object.values(view.records).find((record) => record.name === name)
-
-const nodeDelay = (node: ProxyNodeView | undefined) => {
-  if (!node) return undefined
-  const fromCheck = delayManager.getFreshDelay(
-    node.name,
-    CHECK_KEY,
-    node.history,
-  )
-  if (fromCheck > 0 && fromCheck < DEFAULT_DELAY_TIMEOUT) return fromCheck
-  if (fromCheck === 0 || fromCheck >= DEFAULT_DELAY_TIMEOUT) return null
-  const last = node.history.at(-1)?.delay
-  return last === undefined ? undefined : last > 0 ? last : null
-}
-
 // Servers the last check found with an address that does not resolve; kept across tab switches.
 let unresolvedCache = new Set<string>()
 
@@ -100,21 +78,12 @@ const Ping = ({
   checking: boolean
   name?: string
 }) => (
-  <PingBadge
+  <PingText
     delay={delay}
     checking={checking}
     noAddress={!!name && unresolvedCache.has(name)}
   />
 )
-
-type CardRoute =
-  | { kind: 'rules' | 'none' | 'direct' }
-  | {
-      kind: 'auto' | 'picked'
-      label: string
-      delay: number | null | undefined
-      name?: string
-    }
 
 /**
  * Servers tab: a board with a card per service, each opens its own picker; every service keeps its
@@ -133,13 +102,10 @@ export const OrigamiServers = () => {
   const [checkedAt, setCheckedAt] = useState(readCheckedAt)
   const [reportOpen, setReportOpen] = useState(false)
   const focus = (location.state as FocusGroupState | null)?.origamiFocusGroup
-  // The service whose picker is open, with the card it opens next to.
-  const [open, setOpen] = useState<{
-    name: string
-    anchor: HTMLElement
-  } | null>(null)
-  const cardsRef = useRef(new Map<string, HTMLButtonElement>())
-  const narrow = useMediaQuery('(max-width: 760px)')
+  // The service whose picker is open next to the list.
+  const [open, setOpen] = useState<string | null>(null)
+  const rowsRef = useRef(new Map<string, HTMLButtonElement>())
+  const narrow = useMediaQuery('(max-width: 700px)')
 
   useEffect(() => delayManager.addGroupListener(CHECK_KEY, rerender), [])
 
@@ -148,17 +114,24 @@ export const OrigamiServers = () => {
     [proxyView],
   )
   const service = open
-    ? services.find((item) => item.group.name === open.name)
+    ? services.find((item) => item.group.name === open)
     : undefined
+
+  // Focus goes back to the row the picker belonged to.
+  const close = () => {
+    const row = open ? rowsRef.current.get(open) : undefined
+    setOpen(null)
+    row?.focus({ preventScroll: true })
+  }
 
   // Coming from the home screen with a service in mind opens its picker right away.
   useEffect(() => {
     if (!focus || services.length === 0) return
     const frame = requestAnimationFrame(() => {
-      const anchor = cardsRef.current.get(focus)
-      if (anchor) {
-        anchor.scrollIntoView({ block: 'nearest' })
-        setOpen({ name: focus, anchor })
+      const row = rowsRef.current.get(focus)
+      if (row) {
+        row.scrollIntoView({ block: 'nearest' })
+        setOpen(focus)
       }
       // Clear the state so returning to the page does not open it again.
       navigate(location.pathname, { replace: true, state: null })
@@ -262,52 +235,20 @@ export const OrigamiServers = () => {
 
   if (!proxyView || services.length === 0) {
     return (
-      <BasePage title={t('origami.servers.title')}>
-        <p className="o-hint">{t('origami.home.server.none')}</p>
-      </BasePage>
+      <BaseErrorBoundary>
+        <div className="a3-page">
+          <div className="a3-head">
+            <div className="a3-head__t">
+              <h1 className="a3-title">{t('origami.servers.title')}</h1>
+              <p>{t('origami.home.server.none')}</p>
+            </div>
+          </div>
+        </div>
+      </BaseErrorBoundary>
     )
   }
 
   const ownRoutes = verge?.origami_routes?.length ?? 0
-
-  const autoNodeOf = (item: Service) =>
-    item.auto?.now ? nodeByName(proxyView, item.auto.now) : undefined
-
-  // The auto group may still point at a variant that went quiet while its country answers through
-  // another one; the card then shows the country's answer, like the country rows do.
-  const autoDelayOf = (item: Service) => {
-    const node = autoNodeOf(item)
-    const own = nodeDelay(node)
-    if (own !== null || !node) return own
-    const country = groupCountries(serverOptions(item)).find((option) =>
-      option.variants.some((variant) => variant.name === node.name),
-    )
-    return country ? fastestVariant(country).delay : own
-  }
-
-  /** How a card reads: the rules count, Direct, Auto with its country, or a country picked by hand. */
-  const routeOf = (item: Service): CardRoute => {
-    const now = item.group.now
-    if (item.group.name === OWN_GROUP) return { kind: 'rules' }
-    if (!now) return { kind: 'none' }
-    if (item.direct && now === item.direct.name) return { kind: 'direct' }
-    if (item.auto && now === item.auto.name) {
-      const node = autoNodeOf(item)
-      return {
-        kind: 'auto',
-        label: node ? parseServerName(node.name, node.type).base : '',
-        delay: autoDelayOf(item),
-        name: node?.name,
-      }
-    }
-    const node = nodeByName(proxyView, now)
-    return {
-      kind: 'picked',
-      label: parseServerName(now, node?.type).base,
-      delay: nodeDelay(node),
-      name: now,
-    }
-  }
 
   // The notice waits for the core: a switch that failed must not read as done.
   const choose = async (item: Service, name: string, label: string) => {
@@ -324,208 +265,219 @@ export const OrigamiServers = () => {
     }
   }
 
-  const routes = services.map(routeOf)
-  const viaVpn = routes.filter(
-    (route) => route.kind === 'auto' || route.kind === 'picked',
-  ).length
-  const viaDirect = routes.filter((route) => route.kind === 'direct').length
+  const routes = services.map((item) => routeOf(proxyView, item))
+
+  const rulesText = ownRoutes
+    ? t('origami.routes.count', { count: ownRoutes })
+    : t('origami.routes.noneYet')
+
+  const routeCell = (route: ServiceRoute) => {
+    if (route.kind === 'rules')
+      return <span className="a3-muted">{rulesText}</span>
+    if (route.kind !== 'auto' && route.kind !== 'picked')
+      return <span className="a3-muted">{t('origami.servers.directLong')}</span>
+    const { code, name } = countryLabel(route.label)
+    return (
+      <>
+        {code && <span className="a3-cc">{code}</span>}
+        <span className="a3-lrow__cname">{name}</span>
+        <span className="a3-lrow__how">
+          ·{' '}
+          {route.kind === 'auto'
+            ? t('origami.servers.howAuto')
+            : t('origami.servers.howPicked')}
+        </span>
+      </>
+    )
+  }
+
+  const rowLabel = (item: Service, route: ServiceRoute) => {
+    const title = serviceTitle(item.group.name).title
+    if (route.kind === 'rules') return `${title}: ${rulesText}`
+    if (route.kind !== 'auto' && route.kind !== 'picked')
+      return `${title}: ${t('origami.servers.directLong')}`
+    const ping =
+      typeof route.delay === 'number'
+        ? `, ${t('origami.ping.ms', { ms: route.delay })}`
+        : ''
+    return `${title}: ${t('origami.servers.viaVpn')}, ${countryLabel(route.label).name}${ping}`
+  }
+
+  const nowLine = (item: Service) => {
+    const route = routeOf(proxyView, item)
+    if (route.kind !== 'auto' && route.kind !== 'picked')
+      return (
+        <>
+          <span className="a3-muted">{t('origami.servers.now')}</span>{' '}
+          {t('origami.servers.directLong')}
+        </>
+      )
+    const { code, name } = countryLabel(route.label)
+    return (
+      <>
+        <span className="a3-muted">{t('origami.servers.now')}</span>{' '}
+        {route.kind === 'auto' && `${t('origami.servers.nowAuto')} `}
+        {code && <span className="a3-cc">{code}</span>}
+        {name}
+        {typeof route.delay === 'number' && (
+          <>
+            ,{' '}
+            <span className="a3-num">
+              {t('origami.ping.ms', { ms: route.delay })}
+            </span>
+          </>
+        )}
+      </>
+    )
+  }
 
   return (
-    <BasePage
-      title={t('origami.servers.title')}
-      header={
-        <div className="o-srv__check">
-          {/* A narrow window keeps the title readable: the actions turn into labelled icons. */}
-          {narrow ? (
-            <>
-              <IconButton
-                size="small"
-                className={checking ? 'o-spin' : undefined}
-                disabled={checking}
-                aria-label={t('origami.servers.check')}
-                title={t('origami.servers.check')}
-                onClick={() => void runCheck()}
-              >
-                <RefreshRounded fontSize="small" />
-              </IconButton>
-              {canRefresh && (
-                <IconButton
-                  size="small"
-                  disabled={updating || checking}
-                  aria-label={t('origami.servers.refreshSub')}
-                  title={t('origami.servers.refreshSub')}
-                  onClick={() => void refreshAndCheck()}
-                >
-                  <CloudSyncRounded fontSize="small" />
-                </IconButton>
+    <BaseErrorBoundary>
+      <div className="a3-page a3-page--fit">
+        <div className="a3-col">
+          <div className="a3-head" inert={narrow && !!open}>
+            <div className="a3-head__t">
+              <h1 className="a3-title">{t('origami.servers.title')}</h1>
+              <p>{t('origami.servers.boardLead')}</p>
+            </div>
+            <div className="a3-head__actions">
+              {checkedAt && !checking && (
+                <span className="a3-meta">
+                  {t('origami.servers.checkedAt', {
+                    time: dayjs(checkedAt).format('HH:mm'),
+                  })}
+                </span>
               )}
-            </>
-          ) : (
-            <>
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<RefreshRounded fontSize="small" />}
-                disabled={checking}
-                onClick={() => void runCheck()}
-              >
-                {checking
-                  ? t('origami.servers.checking')
-                  : t('origami.servers.check')}
-              </Button>
               {canRefresh && (
-                <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<CloudSyncRounded fontSize="small" />}
+                <button
+                  type="button"
+                  className="a3-btn a3-btn--quiet"
                   disabled={updating || checking}
                   onClick={() => void refreshAndCheck()}
                 >
                   {updating
                     ? t('origami.servers.refreshingSub')
                     : t('origami.servers.refreshSub')}
-                </Button>
+                </button>
               )}
-            </>
-          )}
-          {checkedAt && !checking && !narrow && (
-            <span className="o-hint">
-              {t('origami.servers.checkedAt', {
-                time: dayjs(checkedAt).format('HH:mm'),
-              })}
-            </span>
-          )}
-        </div>
-      }
-    >
-      <div className="o-srv">
-        <div className="o-srv__lead">
-          <span>
-            <b>{t('origami.servers.boardLead')}</b>{' '}
-            {t('origami.servers.boardCount', {
-              vpn: viaVpn,
-              direct: viaDirect,
-            })}
-          </span>
-          <span className="o-srv__key" aria-hidden="true">
-            <span>
-              <i className="is-vpn" />
-              {t('origami.servers.keyVpn')}
-            </span>
-            <span>
-              <i className="is-direct" />
-              {t('origami.servers.keyDirect')}
-            </span>
-          </span>
-        </div>
-
-        <nav
-          className="o-srv__board"
-          aria-label={t('origami.servers.services')}
-        >
-          {services.map((item, index) => {
-            const name = item.group.name
-            const route = routes[index]
-            const isOpen = open?.name === name
-            return (
               <button
-                key={name}
-                ref={(node) => {
-                  if (node) cardsRef.current.set(name, node)
-                  else cardsRef.current.delete(name)
-                }}
                 type="button"
-                className={`o-card${route.kind === 'direct' ? ' is-direct' : ''}${
-                  isOpen ? ' is-open' : ''
-                }`}
-                aria-haspopup="dialog"
-                aria-expanded={isOpen}
-                onClick={(event) =>
-                  setOpen({ name, anchor: event.currentTarget })
-                }
+                className="a3-btn"
+                disabled={checking}
+                aria-busy={checking}
+                onClick={() => void runCheck()}
               >
-                <span className="o-card__top">
-                  <ServiceIcon groupName={name} />
-                  <b>{serviceTitle(name).title}</b>
+                <Ic
+                  name="refresh"
+                  className={checking ? 'a3-spin' : undefined}
+                />
+                {checking
+                  ? t('origami.servers.checking')
+                  : t('origami.servers.check')}
+              </button>
+            </div>
+          </div>
+
+          <div className={`a3-servers${service ? ' is-open' : ''}`}>
+            <div
+              className="a3-frame a3-ledger"
+              role="group"
+              aria-label={t('origami.servers.services')}
+              inert={narrow && !!open}
+            >
+              <div className="a3-lrow is-head" aria-hidden="true">
+                <span>{t('origami.servers.colService')}</span>
+                <span>{t('origami.servers.colRoute')}</span>
+                <span className="a3-lrow__ping">
+                  {t('origami.servers.colPing')}
                 </span>
-                <span className="o-card__route">
-                  {route.kind === 'rules' && (
-                    <span className="o-card__quiet">
-                      {ownRoutes
-                        ? t('origami.routes.count', { count: ownRoutes })
-                        : t('origami.routes.none')}
+              </div>
+              {services.map((item, index) => {
+                const name = item.group.name
+                const route = routes[index]
+                const title = serviceTitle(name).title
+                return (
+                  <button
+                    key={name}
+                    ref={(node) => {
+                      if (node) rowsRef.current.set(name, node)
+                      else rowsRef.current.delete(name)
+                    }}
+                    type="button"
+                    className="a3-lrow"
+                    aria-expanded={open === name}
+                    aria-label={rowLabel(item, route)}
+                    onClick={() => setOpen(open === name ? null : name)}
+                  >
+                    <span className="a3-lrow__svc">
+                      <Ic name={serviceIcon(name)} />
+                      <span title={title}>{title}</span>
                     </span>
-                  )}
-                  {route.kind === 'direct' && (
-                    <span className="o-card__quiet">
-                      {t('origami.servers.direct')}
-                    </span>
-                  )}
-                  {(route.kind === 'auto' || route.kind === 'picked') && (
-                    <>
-                      <span
-                        className={`o-card__tag${route.kind === 'picked' ? ' is-picked' : ''}`}
-                      >
-                        {t(
-                          route.kind === 'auto'
-                            ? 'origami.servers.tagAuto'
-                            : 'origami.servers.tagPicked',
-                        )}
-                      </span>
-                      <span className="o-card__name">{route.label}</span>
-                      <span className="o-card__ping">
+                    <span className="a3-lrow__route">{routeCell(route)}</span>
+                    <span className="a3-lrow__ping">
+                      {'delay' in route ? (
                         <Ping
                           delay={route.delay}
                           checking={checking}
                           name={route.name}
                         />
-                      </span>
-                    </>
+                      ) : (
+                        <span className="a3-muted">-</span>
+                      )}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            {service && (
+              <>
+                <button
+                  type="button"
+                  className="a3-scrim"
+                  tabIndex={-1}
+                  aria-label={t('origami.servers.close')}
+                  onClick={close}
+                />
+                <ServicePicker
+                  onClose={close}
+                  nowLine={nowLine(service)}
+                  service={service}
+                  autoNode={autoNodeOf(proxyView, service)}
+                  checking={checking}
+                  pinned={pinned}
+                  ping={(delay, name) => (
+                    <Ping delay={delay} checking={checking} name={name} />
                   )}
-                </span>
-              </button>
-            )
-          })}
-        </nav>
+                  onChoose={(name, label) => void choose(service, name, label)}
+                />
+              </>
+            )}
+          </div>
 
-        <p className="o-srv__foot">
-          {t('origami.servers.foot')}{' '}
-          <button
-            type="button"
-            className="o-srv__link"
-            onClick={() => setReportOpen(true)}
-          >
-            {t('origami.servers.report')}
-          </button>{' '}
-          {t('origami.servers.or')}{' '}
-          <button
-            type="button"
-            className="o-srv__link"
-            onClick={() =>
-              void openSupportChat(current?.support ?? ORIGAMI_LINKS.support)
-            }
-          >
-            {t('origami.servers.support')}
-          </button>
-        </p>
+          <p className="a3-meta a3-servers-foot" inert={narrow && !!open}>
+            {t('origami.servers.foot')}{' '}
+            <button
+              type="button"
+              className="a3-link"
+              onClick={() => setReportOpen(true)}
+            >
+              {t('origami.servers.report')}
+            </button>{' '}
+            {t('origami.servers.or')}{' '}
+            <button
+              type="button"
+              className="a3-link"
+              onClick={() =>
+                void openSupportChat(current?.support ?? ORIGAMI_LINKS.support)
+              }
+            >
+              {t('origami.servers.support')}
+            </button>
+            .
+          </p>
+        </div>
       </div>
-      {service && open && (
-        <ServicePicker
-          anchor={open.anchor}
-          narrow={narrow}
-          onClose={() => setOpen(null)}
-          service={service}
-          autoNode={autoNodeOf(service)}
-          autoDelay={autoDelayOf(service)}
-          checking={checking}
-          pinned={pinned}
-          ping={(delay, name) => (
-            <Ping delay={delay} checking={checking} name={name} />
-          )}
-          onChoose={(name, label) => void choose(service, name, label)}
-        />
-      )}
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} />
-    </BasePage>
+    </BaseErrorBoundary>
   )
 }

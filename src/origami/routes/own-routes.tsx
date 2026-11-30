@@ -1,20 +1,15 @@
-import {
-  AddRounded,
-  CloseRounded,
-  FolderOpenRounded,
-} from '@mui/icons-material'
-import { Button, IconButton } from '@mui/material'
 import { open } from '@tauri-apps/plugin-dialog'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { BaseStyledTextField } from '@/components/base'
 import { useConnectionData } from '@/hooks/use-connection-data'
 import { useVerge } from '@/hooks/use-verge'
 import type { IOrigamiRoute } from '@/services/bindings'
 import { showNotice } from '@/services/notice-service'
 
+import { CraneMark } from '../home/crane-mark'
 import { useConnection } from '../home/use-connection'
+import { Gl, Ic } from '../ui/icons'
 
 import { familyOf, folderName, withProgramChoice } from './linked'
 import {
@@ -33,21 +28,28 @@ export const Seg = <T extends string>({
   options,
   onChange,
   label,
+  id,
 }: {
   value: T
   options: [T, string][]
   onChange: (value: T) => void
-  label: string
+  label?: string
+  /** Labelled by a visible caption instead of `label`. */
+  id?: string
 }) => (
-  <div className="o-seg o-routes__seg" role="radiogroup" aria-label={label}>
-    {options.map(([id, text]) => (
+  <div
+    className="a3-seg"
+    role="radiogroup"
+    aria-label={id ? undefined : label}
+    aria-labelledby={id}
+  >
+    {options.map(([option, text]) => (
       <button
-        key={id}
+        key={option}
         type="button"
         role="radio"
-        aria-checked={value === id}
-        className={value === id ? 'is-on' : undefined}
-        onClick={() => onChange(id)}
+        aria-checked={value === option}
+        onClick={() => onChange(option)}
       >
         {text}
       </button>
@@ -146,97 +148,25 @@ export const OwnRoutes = () => {
   }
 
   return (
-    <div className="o-routes">
-      <div className="o-routes__form">
-        <Seg
-          label={t('origami.routes.kind')}
-          value={kind}
-          onChange={setKind}
-          options={[
-            ['app', t('origami.routes.app')],
-            ['site', t('origami.routes.site')],
-          ]}
-        />
-        <div className="o-routes__input">
-          <BaseStyledTextField
-            value={value}
-            variant="outlined"
-            onChange={(event) => setValue(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-              event.preventDefault()
-              if (value.trim() && !saving) void add()
-            }}
-            placeholder={
-              kind === 'app'
-                ? t('origami.routes.appPlaceholder')
-                : t('origami.routes.sitePlaceholder')
-            }
-            slotProps={{
-              input: {
-                sx: { pr: 0.5 },
-                endAdornment:
-                  kind === 'app' ? (
-                    <IconButton
-                      size="small"
-                      title={t('origami.routes.pickFile')}
-                      onClick={() => void pickFile()}
-                    >
-                      <FolderOpenRounded fontSize="small" />
-                    </IconButton>
-                  ) : null,
-              },
-            }}
-          />
-        </div>
-        <Seg
-          label={t('origami.routes.via')}
-          value={via}
-          onChange={setVia}
-          options={[
-            ['direct', t('origami.routes.direct')],
-            ['vpn', t('origami.routes.vpn')],
-          ]}
-        />
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={<AddRounded fontSize="small" />}
-          disabled={!value.trim() || saving}
-          onClick={() => void add()}
-        >
-          {t('origami.routes.add')}
-        </Button>
-      </div>
-
-      {recent.length > 0 && (
-        <div className="o-routes__recent">
-          <span className="o-hint">{t('origami.routes.recent')}</span>
-          {recent.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className="o-srv__chip"
-              onClick={() => setValue(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
-
+    <div className="a3-rules">
       {routes.length === 0 ? (
-        <p className="o-hint o-routes__empty">{t('origami.routes.empty')}</p>
+        <div className="a3-empty-mini">
+          <CraneMark state="off" size="small" />
+          <p>
+            <b>{t('origami.routes.emptyTitle')}</b>{' '}
+            {t('origami.routes.emptyText')}
+          </p>
+        </div>
       ) : (
-        <ul className="o-routes__list">
+        <ul className="a3-rules__list">
           {routes.map((route) => (
             <li key={`${route.kind}:${route.value}`}>
-              <span className="o-routes__name">
+              <span className="a3-rules__name">
                 <b title={route.value}>{route.value}</b>
-                <span className="o-hint">{kindOf(route)}</span>
+                <span className="a3-meta">{kindOf(route)}</span>
               </span>
               <Seg
-                label={t('origami.routes.via')}
+                label={t('origami.routes.viaFor', { name: route.value })}
                 value={route.via as RouteVia}
                 onChange={(next) =>
                   void save((saved) =>
@@ -244,13 +174,17 @@ export const OwnRoutes = () => {
                   )
                 }
                 options={[
-                  ['direct', t('origami.routes.direct')],
                   ['vpn', t('origami.routes.vpn')],
+                  ['direct', t('origami.routes.direct')],
                 ]}
               />
-              <IconButton
-                size="small"
+              <button
+                type="button"
+                className="a3-iconbtn"
                 title={t('origami.routes.remove')}
+                aria-label={t('origami.routes.removeFor', {
+                  name: route.value,
+                })}
                 disabled={saving}
                 onClick={() =>
                   void save((saved) =>
@@ -261,16 +195,105 @@ export const OwnRoutes = () => {
                   )
                 }
               >
-                <CloseRounded fontSize="small" />
-              </IconButton>
+                <Ic name="x" />
+              </button>
             </li>
           ))}
         </ul>
       )}
 
       {hasApps && mode === 'proxy' && (
-        <p className="o-routes__warn">{t('origami.routes.proxyMode')}</p>
+        <div className="a3-hintband" role="status">
+          <Gl name="bang" />
+          <span>{t('origami.routes.proxyMode')}</span>
+        </div>
       )}
+
+      <div className="a3-form-row">
+        <span className="a3-form-row__l" id="a3-rule-kind">
+          {t('origami.routes.kind')}
+        </span>
+        <Seg
+          id="a3-rule-kind"
+          value={kind}
+          onChange={setKind}
+          options={[
+            ['app', t('origami.routes.app')],
+            ['site', t('origami.routes.site')],
+          ]}
+        />
+      </div>
+      <div className="a3-form-row">
+        <label className="a3-input">
+          <input
+            value={value}
+            aria-label={
+              kind === 'app'
+                ? t('origami.routes.app')
+                : t('origami.routes.site')
+            }
+            placeholder={
+              kind === 'app'
+                ? t('origami.routes.appPlaceholder')
+                : t('origami.routes.sitePlaceholder')
+            }
+            onChange={(event) => setValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              if (value.trim() && !saving) void add()
+            }}
+          />
+          {kind === 'app' && (
+            <button
+              type="button"
+              className="a3-btn a3-btn--quiet a3-rules__file"
+              title={t('origami.routes.pickFile')}
+              onClick={() => void pickFile()}
+            >
+              <Ic name="file" />
+              {t('origami.routes.pickFileShort')}
+            </button>
+          )}
+        </label>
+        {recent.length > 0 && (
+          <div className="a3-recent">
+            {t('origami.routes.recent')}
+            {recent.map((name) => (
+              <button
+                key={name}
+                type="button"
+                className="a3-chip"
+                onClick={() => setValue(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="a3-form-row">
+        <span className="a3-form-row__l" id="a3-rule-via">
+          {t('origami.routes.via')}
+        </span>
+        <Seg
+          id="a3-rule-via"
+          value={via}
+          onChange={setVia}
+          options={[
+            ['vpn', t('origami.routes.vpn')],
+            ['direct', t('origami.routes.direct')],
+          ]}
+        />
+      </div>
+      <button
+        type="button"
+        className="a3-btn a3-btn--primary a3-rules__add"
+        disabled={!value.trim() || saving}
+        onClick={() => void add()}
+      >
+        {t('origami.routes.add')}
+      </button>
     </div>
   )
 }

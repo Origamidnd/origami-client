@@ -566,19 +566,24 @@ export interface TranslationResources {
         badSite: string
         count: string
         direct: string
-        empty: string
+        emptyText: string
+        emptyTitle: string
         kind: string
         none: string
+        noneYet: string
         pickFile: string
+        pickFileShort: string
         programs: string
         proxyMode: string
         recent: string
         remove: string
+        removeFor: string
         server: string
         serverHint: string
         site: string
         sitePlaceholder: string
         via: string
+        viaFor: string
         vpn: string
       }
       sendDiagnostics: {
@@ -636,15 +641,23 @@ export interface TranslationResources {
         chooseFailed: string
         chosen: string
         close: string
+        colPing: string
+        colRoute: string
+        colService: string
         direct: string
+        directLong: string
         directShort: string
         foot: string
+        howAuto: string
+        howPicked: string
         keyDirect: string
         keyVpn: string
         legendShort: string
         noAddress: string
         noAddressHint: string
         noAnswer: string
+        now: string
+        nowAuto: string
         or: string
         ownCountry: string
         refreshingSub: string
@@ -660,6 +673,7 @@ export interface TranslationResources {
         variant: string
         variantHelp: string
         variantHelpLabel: string
+        viaVpn: string
       }
       settings: {
         autoLaunch: {
