@@ -79,7 +79,8 @@ const StateFrame = ({
 }) => {
   const { t } = useTranslation()
   const expert = useExpertMode()
-  const { mode, tunNeedsService, isLoading, disconnect } = useConnection()
+  const { mode, tunNeedsService, isLoading, disconnect, connected } =
+    useConnection()
   const openServers = useOpenServers()
   const needsService = !expert && mode === 'tun' && tunNeedsService
 
@@ -183,13 +184,23 @@ const StateFrame = ({
           {expert && <ModeBar />}
           <div className="a3-power-row">
             {main}
-            {(state === 'down' || state === 'expired') && (
+            {(state === 'down' || (state === 'expired' && connected)) && (
               <button
                 type="button"
                 className="a3-btn a3-btn--quiet"
                 onClick={off}
               >
                 {t('origami.home.state.turnOff')}
+              </button>
+            )}
+            {state === 'expired' && !connected && (
+              <button
+                type="button"
+                className="a3-btn a3-btn--quiet"
+                disabled={busy || isLoading}
+                onClick={onToggle}
+              >
+                {t('origami.home.state.connect')}
               </button>
             )}
           </div>

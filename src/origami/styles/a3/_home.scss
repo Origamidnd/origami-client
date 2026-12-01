@@ -19,6 +19,7 @@
   @media (max-width: $narrow) {
     grid-template-columns: 1fr;
     grid-template-rows: auto;
+    align-content: start;
     row-gap: 16px;
     height: auto;
   }

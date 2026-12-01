@@ -90,12 +90,9 @@
   border-right: 1px solid var(--o-line);
   font-size: 13px;
 
+  // A narrow window has no room for its label; the same switch is in Settings.
   @media (max-width: $narrow) {
-    padding: 0 8px;
-
-    > span {
-      display: none;
-    }
+    display: none;
   }
 }
 

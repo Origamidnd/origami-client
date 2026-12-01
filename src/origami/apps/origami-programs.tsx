@@ -33,8 +33,8 @@ import {
 } from '../routes/publishers'
 import { OWN_GROUP } from '../routes/routes'
 import { updateRoutes } from '../routes/update-routes'
+import { countryLabel } from '../servers/country'
 import { parseServerName } from '../servers/model'
-import { withoutEmoji } from '../servers/service-names'
 import { Gl, Ic } from '../ui/icons'
 import type { FocusGroupState } from '../use-focus-group'
 
@@ -92,6 +92,8 @@ export const OrigamiPrograms = () => {
   }, [pathsKey])
 
   // The way menu of one row: the button it opened from and the program.
+  // Filters the list by program name, game title or file.
+  const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<{
     anchor: HTMLElement
     stat: ProgramStat
@@ -183,7 +185,17 @@ export const OrigamiPrograms = () => {
       })
     }
   }
-  const sorted = sortPrograms(rows.values()).slice(0, MAX_ROWS)
+  const needle = query.trim().toLowerCase()
+  const sorted = sortPrograms(rows.values())
+    .filter(
+      (stat) =>
+        !needle ||
+        [stat.name, gameTitleOf(stat.path) ?? '', stat.path ?? '']
+          .join(' ')
+          .toLowerCase()
+          .includes(needle),
+    )
+    .slice(0, MAX_ROWS)
   // The busiest go first, but a row must not jump away from under the cursor: that sent a click to
   // another program. The order is held while the pointer is over the list.
   const heldOrderRef = useRef<string[] | null>(null)
@@ -220,9 +232,7 @@ export const OrigamiPrograms = () => {
   const wayOf = (stat: ProgramStat): { main: string; rest?: string } => {
     const way = programWay(stat)
     if (way === 'vpn') {
-      const server = stat.server
-        ? withoutEmoji(parseServerName(stat.server).base)
-        : ''
+      const server = stat.server ? parseServerName(stat.server).base : ''
       return { main: t('origami.programs.way.vpn'), rest: server || undefined }
     }
     if (way === 'direct') return { main: t('origami.programs.way.direct') }
@@ -257,7 +267,9 @@ export const OrigamiPrograms = () => {
     const title = game ?? (stat.name || t('origami.programs.unknown'))
     const way = wayOf(stat)
     const viaVpn = programWay(stat) === 'vpn'
-    const wayText = way.rest ? `${way.main}, ${way.rest}` : way.main
+    const wayText = way.rest
+      ? `${way.main}, ${viaVpn ? countryLabel(way.rest).name : way.rest}`
+      : way.main
     const offline =
       programWay(stat) === 'idle' && stat.direct + stat.vpn > 0
         ? t('origami.programs.way.idle')
@@ -295,7 +307,20 @@ export const OrigamiPrograms = () => {
             >
               <span className="a3-pway__t">
                 <span className="a3-pway__w">{way.main}</span>
-                {way.rest && `${viaVpn ? ': ' : ', '}${way.rest}`}
+                {way.rest &&
+                  (viaVpn ? (
+                    <>
+                      {': '}
+                      {countryLabel(way.rest).code && (
+                        <span className="a3-cc">
+                          {countryLabel(way.rest).code}
+                        </span>
+                      )}{' '}
+                      {countryLabel(way.rest).name}
+                    </>
+                  ) : (
+                    `, ${way.rest}`
+                  ))}
               </span>
               <Ic name="down" className="a3-pway__chev" />
             </button>
@@ -320,9 +345,27 @@ export const OrigamiPrograms = () => {
             <h1 className="a3-title">{t('origami.programs.title')}</h1>
             <p>{t('origami.programs.lead')}</p>
           </div>
+          {(rows.size > 0 || needle) && (
+            <div className="a3-head__actions">
+              <label className="a3-input a3-psearch">
+                <Ic name="search" />
+                <input
+                  type="search"
+                  value={query}
+                  aria-label={t('origami.programs.search')}
+                  placeholder={t('origami.programs.search')}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </label>
+            </div>
+          )}
         </div>
 
-        {list.length === 0 ? (
+        {list.length === 0 && needle ? (
+          <p className="a3-meta">
+            {t('origami.programs.notFound', { query: query.trim() })}
+          </p>
+        ) : list.length === 0 ? (
           <section className="a3-pempty">
             <CraneMark state="off" size="small" />
             <div>

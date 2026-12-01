@@ -25,7 +25,7 @@ describe('homeState', () => {
     expect(
       homeState({ ...base, connected: true, expired: true, link: 'down' }),
     ).toBe('expired')
-    expect(homeState({ ...base, expired: true })).toBe('off')
+    expect(homeState({ ...base, expired: true })).toBe('expired')
   })
 
   it('reads the link watch while connected', () => {

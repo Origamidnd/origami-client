@@ -13,7 +13,8 @@ describe('formatBytes', () => {
     ;(i18n as { language: string }).language = 'ru'
     // Russian writes a decimal comma: "13.3 ГБ" next to Russian words reads as a typo.
     expect(formatBytes(13.3 * 1024 ** 3)).toBe('13,3 ГБ')
-    expect(formatSpeed(0)).toBe('0,00 Б/с')
+    // Zero is just zero: "0,00 Б/с" looked like a measurement.
+    expect(formatSpeed(0)).toBe('0 Б/с')
   })
 
   it('keeps Latin units elsewhere', () => {

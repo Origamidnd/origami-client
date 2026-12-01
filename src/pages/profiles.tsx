@@ -39,7 +39,7 @@ import { explainSubscriptionError } from '@/origami/errors'
 import { useExpertMode } from '@/origami/expert-mode'
 import { Welcome } from '@/origami/home/welcome'
 import { OrigamiSubscription } from '@/origami/subscription/origami-subscription'
-import { Ic } from '@/origami/ui/icons'
+import { Gl, Ic } from '@/origami/ui/icons'
 import {
   createProfile,
   deleteProfile,
@@ -91,6 +91,7 @@ const ProfilePage = () => {
     string | null
   >(null)
   const [loading, setLoading] = useState(false)
+  const [emptyLink, setEmptyLink] = useState(false)
 
   const [batchMode, setBatchMode] = useState(false)
   const [selectedProfiles, setSelectedProfiles] = useState<Set<string>>(
@@ -205,7 +206,12 @@ const ProfilePage = () => {
   }
 
   const onImport = async () => {
-    if (!url) return
+    // OrigamiVPN: the button is always pressable; an empty field says what is missing.
+    if (!url) {
+      setEmptyLink(true)
+      document.getElementById('a3-add-link')?.focus()
+      return
+    }
     if (!isValidUrl(url)) {
       showNotice.error('profiles.page.feedback.errors.invalidUrl')
       return
@@ -895,12 +901,17 @@ const ProfilePage = () => {
               autoComplete="off"
               spellCheck={false}
               placeholder={t('origami.subscription.urlPlaceholder')}
-              onChange={(e) => setUrl(e.target.value)}
+              aria-invalid={emptyLink || undefined}
+              aria-describedby={emptyLink ? 'a3-add-link-err' : undefined}
+              onChange={(e) => {
+                setUrl(e.target.value)
+                setEmptyLink(false)
+              }}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
                   return
                 }
-                if (!url || disabled || loading) {
+                if (disabled || loading) {
                   return
                 }
                 event.preventDefault()
@@ -931,7 +942,7 @@ const ProfilePage = () => {
           <button
             type="button"
             className="a3-btn a3-btn--lg"
-            disabled={!url || disabled || loading}
+            disabled={disabled || loading}
             aria-busy={loading}
             onClick={() => void onImport()}
           >
@@ -949,6 +960,12 @@ const ProfilePage = () => {
             </button>
           )}
         </div>
+        {emptyLink && (
+          <div className="a3-errline" id="a3-add-link-err" role="alert">
+            <Gl name="cross" />
+            <span>{t('origami.subscription.emptyLink')}</span>
+          </div>
+        )}
 
         {expertMode && (
           <>

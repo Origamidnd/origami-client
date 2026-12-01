@@ -465,9 +465,11 @@ export interface TranslationResources {
           joined: string
           withFolder: string
         }
+        notFound: string
         off: string
         proxyHint: string
         proxyHintExpert: string
+        search: string
         set: {
           auto: string
           direct: string
@@ -750,6 +752,7 @@ export interface TranslationResources {
         autoHint: string
         autoShort: string
         drag: string
+        emptyLink: string
         every: string
         interval: string
         lead: string

@@ -462,7 +462,8 @@
     "autoShort": "auto,",
     "interval": "How often to update",
     "addByLink": "Add by link",
-    "drag": "Drag to change the order"
+    "drag": "Drag to change the order",
+    "emptyLink": "Paste the subscription link: it is in the bot, under \"Subscription\"."
   },
   "routes": {
     "kind": "What to route",
@@ -541,7 +542,9 @@
     "count": {
       "one": "{{count}} program",
       "other": "{{count}} programs"
-    }
+    },
+    "search": "Find a program",
+    "notFound": "No programs match \"{{query}}\"."
   },
   "trayHint": {
     "title": "The VPN keeps working",

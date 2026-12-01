@@ -215,3 +215,16 @@
     gap: 12px;
   }
 }
+
+.a3-psearch {
+  width: 240px;
+  height: 36px;
+
+  > input::-webkit-search-cancel-button {
+    cursor: pointer;
+  }
+
+  @media (max-width: 700px) {
+    width: 100%;
+  }
+}

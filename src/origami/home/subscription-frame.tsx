@@ -56,12 +56,6 @@ export const SubscriptionFrame = () => {
           <h2 className="a3-meta">
             {t('origami.home.subscription.titleNamed', { name })}
           </h2>
-          {ending && (
-            <span className="a3-badge a3-badge--warn">
-              <Gl name="bang" />
-              {t('origami.home.subscription.ending')}
-            </span>
-          )}
         </span>
         <button
           type="button"
@@ -81,6 +75,12 @@ export const SubscriptionFrame = () => {
               : ending
                 ? t('origami.home.subscription.until', { date })
                 : t('origami.home.subscription.paidUntil', { date })}
+          </span>
+        )}
+        {ending && (
+          <span className="a3-badge a3-badge--warn">
+            <Gl name="bang" />
+            {t('origami.home.subscription.ending')}
           </span>
         )}
         {!expired &&

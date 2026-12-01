@@ -16,7 +16,9 @@ const russian = () => (i18n.language ?? '').startsWith('ru')
 
 /** "13,3 ГБ" in Russian, "13.3 GB" elsewhere. */
 export const formatBytes = (value: number) => {
-  const [amount, unit] = parseTraffic(value)
+  const [rawAmount, unit] = parseTraffic(value)
+  // "0 Б/с", not "0,00 Б/с".
+  const amount = Number(rawAmount) === 0 ? '0' : rawAmount
   return russian()
     ? `${String(amount).replace('.', ',')} ${RU_UNITS[unit] ?? unit}`
     : `${amount} ${unit}`

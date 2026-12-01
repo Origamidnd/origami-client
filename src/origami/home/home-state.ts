@@ -27,10 +27,10 @@ export const homeState = ({
 }): HomeState => {
   if (pending === 'on') return 'connecting'
   if (pending === 'off') return 'disconnecting'
-  if (!connected) return 'off'
   // An ended subscription leaves only Telegram open, so the link check passes: say why the rest
-  // does not work before anything else.
+  // does not work before anything else. Off or on, renewing is the one thing that helps.
   if (expired) return 'expired'
+  if (!connected) return 'off'
   if (link === 'noInternet') return 'noInternet'
   if (link === 'down') return 'down'
   if (link === 'conflict') return 'conflict'

@@ -156,7 +156,7 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
     return () => window.clearInterval(timer)
   }, [noInternet, connected])
 
-  const waiting = WAITING.includes(state)
+  const waiting = WAITING.includes(state) || !connected
   const expired = state === 'expired'
   const seen = !waiting && Object.keys(delays).length > 0
   const failed = SHOWN_TARGETS.filter(
@@ -176,7 +176,7 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
             : 'fail'
 
   const summary = (() => {
-    if (state === 'off' || state === 'disconnecting')
+    if (state === 'off' || state === 'disconnecting' || !connected)
       return t('origami.check.connectFirst')
     if (state === 'connecting') return t('origami.check.afterConnect')
     if (state === 'down' || state === 'conflict')
@@ -275,17 +275,25 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
           {t('origami.check.noInternetHint')}
         </p>
       )}
-      {connected && !waiting && !running && (
+      {connected && !waiting && (
         <div className="a3-ev-actions">
           <button
             type="button"
             className="a3-btn a3-btn--sm"
-            onClick={() => void run()}
+            aria-disabled={running}
+            aria-busy={running}
+            onClick={() => {
+              if (!running) void run()
+            }}
           >
-            <Ic name="refresh" />
-            {checkedAt ? t('origami.check.again') : t('origami.check.run')}
+            <Ic name="refresh" className={running ? 'a3-spin' : undefined} />
+            {running
+              ? t('origami.check.running')
+              : checkedAt
+                ? t('origami.check.again')
+                : t('origami.check.run')}
           </button>
-          {(kind === 'fail' || kind === 'offline') && (
+          {!running && (kind === 'fail' || kind === 'offline') && (
             <button
               type="button"
               className="a3-btn a3-btn--quiet"
