@@ -387,14 +387,13 @@ $narrow: 700px;
   background: var(--o-panel);
 }
 
-// Double rule under a title band.
+// Rule under a title band: one line as thick as the frame (the double rule read as a glitch).
 .a3-dbl {
   flex: none;
-  height: 5px;
+  height: 0;
   margin: 0;
   border: 0;
   border-top: 2px solid var(--o-frame);
-  border-bottom: 1px solid var(--o-frame);
 }
 
 .a3-toggle {
