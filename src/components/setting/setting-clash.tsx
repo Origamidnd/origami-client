@@ -51,7 +51,6 @@ const SettingClash = ({ onError }: Props) => {
     ipv6,
     'allow-lan': allowLan,
     'log-level': logLevel,
-    'unified-delay': unifiedDelay,
   } = clash ?? {}
 
   const [dnsConfirmation, setDnsConfirmation] = useState<{
@@ -216,26 +215,7 @@ const SettingClash = ({ onError }: Props) => {
         </GuardState>
       </SettingItem>
 
-      <SettingItem
-        label={t('settings.sections.clash.form.fields.unifiedDelay')}
-        extra={
-          <TooltipIcon
-            title={t('settings.sections.clash.form.tooltips.unifiedDelay')}
-            sx={{ opacity: '0.7' }}
-          />
-        }
-      >
-        <GuardState
-          value={unifiedDelay ?? false}
-          valueProps="checked"
-          onCatch={onError}
-          onFormat={onSwitchFormat}
-          onChange={(e) => onChangeData({ 'unified-delay': e })}
-          onGuard={(e) => patchClash({ 'unified-delay': e })}
-        >
-          <Switch edge="end" />
-        </GuardState>
-      </SettingItem>
+      {/* OrigamiVPN: unified delay is always on (config/clash.rs), so there is no switch. */}
 
       <SettingItem
         label={t('settings.sections.clash.form.fields.logLevel')}

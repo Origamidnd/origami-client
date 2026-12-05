@@ -136,6 +136,8 @@ impl IClashTemp {
         config.insert("socks-port".into(), socks_port.into());
         config.insert("port".into(), port.into());
         config.insert("external-controller".into(), ctrl.into());
+        // OrigamiVPN: ping compares servers fairly only with unified delay (see the test below).
+        config.insert("unified-delay".into(), true.into());
 
         #[cfg(unix)]
         config.insert("external-controller-unix".into(), external_controller_unix.into());
@@ -171,6 +173,9 @@ impl IClashTemp {
                         tun.insert(tun_key.to_owned(), tun_value.to_owned());
                     }
                 }
+                continue;
+            }
+            if key.as_str() == Some("unified-delay") {
                 continue;
             }
             self.0.insert(key.to_owned(), value.to_owned());
@@ -522,4 +527,22 @@ mod strict_route_tests {
         assert!(!config.enable_strict_route());
         assert!(config.0.is_empty());
     }
+}
+
+/// OrigamiVPN: unified-delay stays on. Without it a TCP Reality server's ping includes its own
+/// handshake while xHTTP and Hysteria2 reuse an open connection, so TCP looks 2-3 times slower than
+/// it is (Finland 220-330 ms against 85 ms) and Auto passes it over.
+#[test]
+fn unified_delay_is_always_on() {
+    let unified = |clash: &IClashTemp| clash.0.get("unified-delay").and_then(Value::as_bool);
+
+    let mut saved = Mapping::new();
+    saved.insert("unified-delay".into(), false.into());
+    let mut clash = IClashTemp(IClashTemp::guard(saved));
+    assert_eq!(unified(&clash), Some(true), "a saved false is turned back on at load");
+
+    let mut patch = Mapping::new();
+    patch.insert("unified-delay".into(), false.into());
+    clash.patch_config(&patch);
+    assert_eq!(unified(&clash), Some(true), "a patch cannot turn it off");
 }

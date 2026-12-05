@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::enhance::field::use_keys;
 
-const PATCH_CONFIG_INNER: [&str; 5] = ["allow-lan", "ipv6", "log-level", "unified-delay", "tunnels"];
+// OrigamiVPN: no "unified-delay" here, it stays on (config/clash.rs).
+const PATCH_CONFIG_INNER: [&str; 4] = ["allow-lan", "ipv6", "log-level", "tunnels"];
 
 #[derive(Default, Clone)]
 pub struct IRuntime {
@@ -83,4 +84,19 @@ impl IRuntime {
             }
         }
     }
+}
+
+#[test]
+fn runtime_patch_keeps_unified_delay() {
+    let mut config = Mapping::new();
+    config.insert("unified-delay".into(), true.into());
+    let mut runtime = IRuntime {
+        config: Some(config),
+        ..IRuntime::default()
+    };
+    let mut patch = Mapping::new();
+    patch.insert("unified-delay".into(), false.into());
+    runtime.patch_config(&patch);
+    let config = runtime.config.as_ref().expect("config");
+    assert_eq!(config.get("unified-delay").and_then(Value::as_bool), Some(true));
 }
