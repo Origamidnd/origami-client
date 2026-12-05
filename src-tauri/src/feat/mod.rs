@@ -9,6 +9,7 @@ mod icon;
 mod listener;
 mod profile;
 mod proxy;
+mod rule_lists;
 mod tun;
 mod window;
 
