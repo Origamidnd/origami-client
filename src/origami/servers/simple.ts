@@ -25,7 +25,7 @@ export interface SimpleSplit {
   vpn: Service[]
   /** Groups that start with Direct: Russian sites, games, music. Simple mode leaves them alone. */
   direct: Service[]
-  /** "⭐ Свои правила": it has no Auto of its own and takes the country of the VPN groups. */
+  /** "⭐ Свои правила": it takes the country of the VPN groups, or Auto when it has one. */
   own?: Service
 }
 
@@ -98,8 +98,11 @@ export const simpleMoves = (
     : undefined
   if (!option) {
     for (const service of split.vpn) move(service, service.auto?.name)
-    // The own rules group has no Auto: it takes the server Auto uses now.
-    if (split.own) move(split.own, leader.auto?.now ?? undefined)
+    // The own rules group goes on Auto too when the template gives it one. An older template gave
+    // it servers only: then it takes the server Auto uses now.
+    if (split.own) {
+      move(split.own, split.own.auto?.name ?? leader.auto?.now ?? undefined)
+    }
     return moves
   }
 

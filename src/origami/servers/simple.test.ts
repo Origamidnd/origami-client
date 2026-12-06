@@ -47,8 +47,8 @@ const group = (
 })
 
 // The Default template: VPN groups start with Auto, direct ones with Direct, the own group has
-// servers only.
-const view = (nows: Record<string, string>) =>
+// servers only, or Auto first as in the current template.
+const view = (nows: Record<string, string>, ownAuto = false) =>
   ({
     groups: [
       group(AUTO, 'URLTest', SERVERS, '🔷 🇸🇪 Швеция'),
@@ -70,7 +70,12 @@ const view = (nows: Record<string, string>) =>
         [DIRECT, AUTO, ...SERVERS],
         nows.ru ?? DIRECT,
       ),
-      group('⭐ Свои правила', 'Selector', SERVERS, nows.own ?? SERVERS[0]),
+      group(
+        '⭐ Свои правила',
+        'Selector',
+        ownAuto ? [AUTO, ...SERVERS] : SERVERS,
+        nows.own ?? SERVERS[0],
+      ),
     ],
     records: Object.fromEntries(
       [DIRECT, ...SERVERS].map((name) => [name, node(name)]),
@@ -120,6 +125,15 @@ describe('simple mode', () => {
     expect(moves.map((move) => [move.group, move.to])).toEqual([
       ['▶️ YouTube', AUTO],
       ['⭐ Свои правила', '🔷 🇸🇪 Швеция'],
+    ])
+  })
+
+  it('puts the own group on Auto itself when it has Auto', () => {
+    // Right after a core restart Auto names its first server until it is checked: following
+    // that server would leave the own group behind once Auto moves.
+    const moves = simpleMoves(view({ own: '🔷 🇫🇮 Финляндия' }, true), '')
+    expect(moves.map((move) => [move.group, move.to])).toEqual([
+      ['⭐ Свои правила', AUTO],
     ])
   })
 
