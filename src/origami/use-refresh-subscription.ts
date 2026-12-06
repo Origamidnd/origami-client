@@ -1,5 +1,5 @@
 import { useLockFn } from 'ahooks'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useProfiles } from '@/hooks/use-profiles'
 import { useAppRefreshers } from '@/providers/app-data-context'
@@ -9,6 +9,8 @@ import { showNotice } from '@/services/notice-service'
 
 import { explainSubscriptionError } from './errors'
 
+const DONE_MS = 2000
+
 /**
  * Downloads a subscription again, the current one unless another is given; shared by Home, Servers
  * and the subscription page.
@@ -17,7 +19,12 @@ export const useRefreshSubscription = (item?: IProfileItem) => {
   const { current, mutateProfiles } = useProfiles()
   const { refreshAll } = useAppRefreshers()
   const [updating, setUpdating] = useState(false)
+  // A moment of "Обновлено" on the button itself instead of a notice.
+  const [done, setDone] = useState(false)
+  const doneTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   const target = item ?? current
+
+  useEffect(() => () => clearTimeout(doneTimerRef.current), [])
 
   const refresh = useLockFn(async () => {
     const uid = target?.uid
@@ -30,7 +37,9 @@ export const useRefreshSubscription = (item?: IProfileItem) => {
       })
       await mutateProfiles()
       await refreshAll()
-      showNotice.success('origami.home.subscription.refreshed')
+      setDone(true)
+      clearTimeout(doneTimerRef.current)
+      doneTimerRef.current = setTimeout(() => setDone(false), DONE_MS)
     } catch (error) {
       const reason = explainSubscriptionError(error)
       if (reason) showNotice.error(reason)
@@ -43,6 +52,7 @@ export const useRefreshSubscription = (item?: IProfileItem) => {
   return {
     refresh,
     updating,
+    done,
     canRefresh: target?.type === 'remote',
   }
 }

@@ -10,6 +10,7 @@ import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
 import { openExternalUrl } from '@/utils/open-external-url'
 
+import { useExpertMode } from '../expert-mode'
 import { formatBytes } from '../format-bytes'
 import { ORIGAMI_LINKS } from '../links'
 import { pluralDays } from '../plural-days'
@@ -39,7 +40,8 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
   const navigate = useNavigate()
   const { pathname, state } = useLocation()
   const { mutateProfiles } = useProfiles()
-  const { refresh, updating } = useRefreshSubscription(item)
+  const { refresh, updating, done } = useRefreshSubscription(item)
+  const expert = useExpertMode()
   const [now] = useState(() => Date.now())
   // Home links here with `{ origamiQr: true }`: the QR code opens at once, and the state is
   // dropped so that coming back to this page later does not open it again.
@@ -165,48 +167,50 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
                 time: dayjs(item.updated * 1000).fromNow(),
               })
             : t('origami.subscription.neverUpdated')}
-          .{autoUpdate && ` ${t('origami.subscription.autoHint')}`}
         </span>
-        <span className="a3-subauto a3-meta">
-          <button
-            type="button"
-            role="switch"
-            className="a3-toggle"
-            aria-checked={autoUpdate}
-            aria-label={t('origami.subscription.auto')}
-            onClick={() =>
-              void patchOption(
-                autoUpdate
-                  ? { allow_auto_update: false }
-                  : { allow_auto_update: true, update_interval: interval },
-              )
-            }
-          />
-          <span>
-            <span aria-hidden="true">
-              {t('origami.subscription.autoShort')}
-            </span>
-            <select
-              className="a3-subauto__sel"
-              aria-label={t('origami.subscription.interval')}
-              value={interval}
-              disabled={!autoUpdate}
-              onChange={(event) =>
-                void patchOption({
-                  update_interval: Number(event.target.value),
-                })
+        {/* Turned off, the list goes stale unnoticed: the switch is for experts, or to turn it back on. */}
+        {(expert || !autoUpdate) && (
+          <span className="a3-subauto a3-meta">
+            <button
+              type="button"
+              role="switch"
+              className="a3-toggle"
+              aria-checked={autoUpdate}
+              aria-label={t('origami.subscription.auto')}
+              onClick={() =>
+                void patchOption(
+                  autoUpdate
+                    ? { allow_auto_update: false }
+                    : { allow_auto_update: true, update_interval: interval },
+                )
               }
-            >
-              {intervals.map((minutes) => (
-                <option key={minutes} value={minutes}>
-                  {t('origami.subscription.every', {
-                    hours: Math.round(minutes / 60),
-                  })}
-                </option>
-              ))}
-            </select>
+            />
+            <span>
+              <span aria-hidden="true">
+                {t('origami.subscription.autoShort')}
+              </span>
+              <select
+                className="a3-subauto__sel"
+                aria-label={t('origami.subscription.interval')}
+                value={interval}
+                disabled={!autoUpdate}
+                onChange={(event) =>
+                  void patchOption({
+                    update_interval: Number(event.target.value),
+                  })
+                }
+              >
+                {intervals.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {t('origami.subscription.every', {
+                      hours: Math.round(minutes / 60),
+                    })}
+                  </option>
+                ))}
+              </select>
+            </span>
           </span>
-        </span>
+        )}
         <button
           type="button"
           className="a3-btn"
@@ -216,8 +220,10 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
         >
           <Ic name="refresh" className={updating ? 'a3-spin' : undefined} />
           {updating
-            ? t('origami.servers.refreshingSub')
-            : t('origami.servers.refreshSub')}
+            ? t('origami.subscription.refreshing')
+            : done
+              ? t('origami.subscription.refreshed')
+              : t('origami.subscription.refresh')}
         </button>
       </div>
 

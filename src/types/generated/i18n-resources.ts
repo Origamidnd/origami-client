@@ -318,8 +318,9 @@ export interface TranslationResources {
         announce: {
           dismiss: string
           label: string
+          less: string
+          more: string
           support: string
-          who: string
         }
         autostart: {
           hint: string
@@ -398,7 +399,6 @@ export interface TranslationResources {
           noExpire: string
           paidUntil: string
           refresh: string
-          refreshed: string
           renew: string
           showQr: string
           title: string
@@ -628,7 +628,6 @@ export interface TranslationResources {
         checkedSome: string
         checking: string
         chooseFailed: string
-        chosen: string
         close: string
         colPing: string
         colRoute: string
@@ -646,6 +645,7 @@ export interface TranslationResources {
         nowAuto: string
         or: string
         ownCountry: string
+        refreshedSub: string
         refreshingSub: string
         refreshSub: string
         report: string
@@ -745,11 +745,53 @@ export interface TranslationResources {
           version: string
         }
       }
+      simple: {
+        autoHint: string
+        autoNow: string
+        autoShort: string
+        autoTitle: string
+        autoVia: string
+        blocks: {
+          main: string
+          mainHint: string
+          rest: string
+          restHint: string
+        }
+        boardLead: string
+        byGroups: string
+        byGroupsHint: string
+        change: string
+        direct: string
+        flow: string
+        foot: string
+        leadAuto: string
+        leadPicked: string
+        legend: string
+        noVpn: string
+        orOwn: string
+        reset: {
+          apply: string
+          body: string
+          country: string
+          keep: string
+          lead: string
+          rest: string
+          title: string
+        }
+        settings: {
+          hint: string
+          title: string
+        }
+        sheetHint: string
+        silent: string
+        title: string
+        variantSwitched: string
+        viaVpn: string
+      }
       subscription: {
         active: string
         addByLink: string
         auto: string
-        autoHint: string
         autoShort: string
         drag: string
         emptyLink: string
@@ -761,6 +803,9 @@ export interface TranslationResources {
         neverUpdated: string
         phone: string
         phoneHint: string
+        refresh: string
+        refreshed: string
+        refreshing: string
         servers: string
         showQr: string
         split: string

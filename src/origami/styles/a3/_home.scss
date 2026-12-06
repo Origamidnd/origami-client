@@ -315,6 +315,58 @@
   &__speed {
     margin-top: 8px !important;
   }
+
+  // Simple mode: what goes through the VPN and what goes direct, under the country.
+  &__flow {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    margin: 10px 0 0;
+
+    dt,
+    dd {
+      margin: 0;
+      padding: 6px 0;
+      border-top: 1px solid var(--o-line);
+    }
+
+    dd {
+      padding-left: 10px;
+    }
+  }
+}
+
+// Reset dialog of simple mode in Settings.
+.a3-resetlist {
+  margin: 10px 0 12px;
+
+  .a3-kv {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    &:last-child {
+      border-bottom: 1px solid var(--o-line);
+    }
+  }
+
+  .a3-cc {
+    margin-right: 6px;
+  }
+}
+
+.a3-resetpick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+
+  select {
+    min-height: 34px;
+    padding: 0 8px;
+    border: 1px solid var(--o-frame);
+    border-radius: 4px;
+    background: var(--o-panel);
+    color: var(--o-ink);
+    font: inherit;
+  }
 }
 
 .a3-frow {
@@ -458,6 +510,19 @@
     b {
       font-weight: 600;
     }
+  }
+
+  &__ic {
+    flex: none;
+    color: var(--o-muted);
+  }
+
+  // A long message starts folded to two lines; "Подробнее" opens it.
+  &__fold {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   &__who {

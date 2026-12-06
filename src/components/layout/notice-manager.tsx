@@ -309,7 +309,7 @@ export const NoticeManager: React.FC<NoticeManagerProps> = ({ position }) => {
 
   return (
     <Box
-      // OrigamiVPN: a strip under the screen in design A3 (origami/styles/a3/_shell.scss).
+      // OrigamiVPN: floats at the bottom centre in design A3 (origami/styles/a3/_shell.scss).
       className="o-notices"
       sx={{
         position: 'fixed',

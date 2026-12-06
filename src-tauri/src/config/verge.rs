@@ -229,6 +229,17 @@ pub struct IVerge {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origami_routes: Option<Vec<IOrigamiRoute>>,
 
+    /// OrigamiVPN: simple mode, one country for everything that goes through the VPN. Unset until the
+    /// client decides on its first start with the subscription loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origami_simple_mode: Option<bool>,
+
+    /// OrigamiVPN: the simple mode's country as the server names spell it, e.g. "🇫🇮 Финляндия";
+    /// an empty string is Auto.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(type = Option<std::string::String>)]
+    pub origami_simple_country: Option<String>,
+
     pub enable_auto_light_weight_mode: Option<bool>,
 
     /// 自动进入轻量模式的延迟（分钟）
@@ -561,6 +572,8 @@ impl IVerge {
         patch!(origami_connect_mode);
         patch!(origami_system_titlebar);
         patch!(origami_routes);
+        patch!(origami_simple_mode);
+        patch!(origami_simple_country);
         patch!(enable_auto_light_weight_mode);
         patch!(auto_light_weight_minutes);
         patch!(enable_dns_settings);

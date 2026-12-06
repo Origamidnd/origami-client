@@ -6,6 +6,8 @@ import { useProfiles } from '@/hooks/use-profiles'
 import { openSupportChat } from '../support-chat'
 import { Ic } from '../ui/icons'
 
+import { announceText, LONG_ANNOUNCE } from './announce'
+
 const DISMISSED_KEY = 'origami.dismissedAnnounce'
 
 const readDismissed = () => {
@@ -16,12 +18,17 @@ const readDismissed = () => {
   }
 }
 
-/** Message from me, taken from the `announce` subscription header; docks into the Home strip. */
+/**
+ * Message from me, taken from the `announce` subscription header; docks into the Home strip. It needs
+ * no label: the support link and the text say who wrote it.
+ */
 export const AnnouncePlate = () => {
   const { t } = useTranslation()
   const { current } = useProfiles()
   const [dismissed, setDismissed] = useState(readDismissed)
-  const text = current?.announce
+  const [expanded, setExpanded] = useState(false)
+  const text = announceText(current?.announce)
+  const long = !!text && text.length > LONG_ANNOUNCE
 
   if (!text || text === dismissed) return null
 
@@ -40,9 +47,23 @@ export const AnnouncePlate = () => {
       role="region"
       aria-label={t('origami.home.announce.label')}
     >
-      <span className="a3-notice__who">{t('origami.home.announce.who')}</span>
+      <Ic name="send" className="a3-notice__ic" />
       <div className="a3-notice__txt">
-        {text}{' '}
+        <span className={long && !expanded ? 'a3-notice__fold' : undefined}>
+          {text}
+        </span>{' '}
+        {long && (
+          <button
+            type="button"
+            className="a3-link"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded
+              ? t('origami.home.announce.less')
+              : t('origami.home.announce.more')}
+          </button>
+        )}{' '}
         {current?.support && (
           <button
             type="button"

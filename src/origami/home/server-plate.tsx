@@ -1,15 +1,24 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useTrafficData } from '@/hooks/use-traffic-data'
 import { useVisibility } from '@/hooks/use-visibility'
 import { useProxiesData } from '@/providers/app-data-context'
+import { showNotice } from '@/services/notice-service'
 
 import { formatSpeed } from '../format-bytes'
 import { countryLabel } from '../servers/country'
 import { serviceTitle } from '../servers/model'
-import { routeOf, type ServiceRoute } from '../servers/route'
+import { autoNodeOf, routeOf, type ServiceRoute } from '../servers/route'
 import { buildServices } from '../servers/services'
+import { splitServices, type SimpleSplit } from '../servers/simple'
+import {
+  titlesLine,
+  useCheckUpdates,
+  useQuietCheck,
+} from '../servers/simple-hooks'
+import { CountrySheet } from '../servers/simple-ui'
+import { useSimpleMode } from '../simple-mode'
 import { Gl, Ic } from '../ui/icons'
 import { Ping } from '../ui/ping'
 
@@ -48,8 +57,146 @@ const Speed = () => {
   )
 }
 
-/** Home: the server blocked sites go through, its ping, and services with a country of their own. */
+/** Home: in simple mode the one country for the VPN, otherwise the server of blocked sites. */
 export const ServerFrame = ({ state }: { state: HomeState }) => {
+  const { proxyView } = useProxiesData()
+  const simple = useSimpleMode()
+  const split = useMemo(
+    () => (proxyView ? splitServices(proxyView) : null),
+    [proxyView],
+  )
+  if (simple.enabled && split?.vpn.length) {
+    return <SimpleFrame state={state} split={split} />
+  }
+  return <GroupsFrame state={state} />
+}
+
+const livePing = (
+  state: HomeState,
+  route: ServiceRoute | undefined,
+  waiting: string,
+  none: string,
+) => {
+  if (state === 'down' || state === 'conflict') {
+    return (
+      <span className="a3-srv__p a3-danger">
+        <Gl name="cross" />
+        {none}
+      </span>
+    )
+  }
+  const live = state === 'on' || state === 'expired'
+  if (!live || !route || !('delay' in route)) {
+    return (
+      <span className="a3-srv__p a3-muted">
+        {state === 'connecting' ? waiting : '-'}
+      </span>
+    )
+  }
+  return <Ping delay={route.delay} className="a3-srv__p" big />
+}
+
+/** Simple mode: the country everything through the VPN goes by, and what goes which way. */
+const SimpleFrame = ({
+  state,
+  split,
+}: {
+  state: HomeState
+  split: SimpleSplit
+}) => {
+  const { t } = useTranslation()
+  const { proxyView } = useProxiesData()
+  const simple = useSimpleMode()
+  const [open, setOpen] = useState(false)
+  const leader = split.vpn[0]
+  const { checking, runIfOld } = useQuietCheck(leader)
+  useCheckUpdates()
+  if (!proxyView || !leader) return null
+  const route = routeOf(proxyView, leader)
+  const autoNode = autoNodeOf(proxyView, leader)
+  const vpn = [...split.vpn, ...(split.own ? [split.own] : [])]
+  const silent =
+    simple.country !== '' &&
+    (state === 'on' || state === 'expired') &&
+    'delay' in route &&
+    route.delay === null
+
+  return (
+    <section
+      className="a3-frame a3-fsec a3-srv"
+      aria-label={t('origami.simple.title')}
+    >
+      <div className="a3-fsec__head">
+        <h2 className="a3-meta">{t('origami.simple.title')}</h2>
+        <button
+          type="button"
+          className="a3-btn a3-btn--quiet"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(true)
+            runIfOld()
+          }}
+        >
+          {t('origami.simple.change')}
+          <Ic name="chev" />
+        </button>
+      </div>
+      <div className="a3-srv__main a3-big">
+        {'label' in route ? (
+          <Country label={route.label} />
+        ) : (
+          <span className="a3-srv__nm a3-muted">
+            {t('origami.home.server.none')}
+          </span>
+        )}
+        {'label' in route &&
+          livePing(
+            state,
+            route,
+            t('origami.home.server.waiting'),
+            t('origami.ping.none'),
+          )}
+      </div>
+      <p className={`a3-meta a3-srv__lead${silent ? ' a3-danger' : ''}`}>
+        {silent
+          ? t('origami.simple.silent')
+          : simple.country === ''
+            ? t('origami.simple.leadAuto')
+            : t('origami.simple.leadPicked')}
+      </p>
+      <dl className="a3-srv__flow">
+        <dt className="a3-muted">{t('origami.simple.viaVpn')}</dt>
+        <dd>{titlesLine(vpn)}</dd>
+        {split.direct.length > 0 && (
+          <>
+            <dt className="a3-muted">{t('origami.simple.direct')}</dt>
+            <dd>{titlesLine(split.direct)}</dd>
+          </>
+        )}
+      </dl>
+      <Speed />
+      {open && (
+        <CountrySheet
+          leader={leader}
+          autoNode={autoNode}
+          chosen={simple.country}
+          checking={checking}
+          onClose={() => setOpen(false)}
+          onChoose={(country) => {
+            // The frame itself shows the new country once the sheet closes.
+            setOpen(false)
+            void simple.setCountry(country).catch((error) => {
+              showNotice.error(error)
+            })
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
+/** Home: the server blocked sites go through, its ping, and services with a country of their own. */
+const GroupsFrame = ({ state }: { state: HomeState }) => {
   const { t } = useTranslation()
   const { proxyView } = useProxiesData()
   const openService = useOpenService()

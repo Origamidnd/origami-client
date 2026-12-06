@@ -309,26 +309,27 @@
   }
 }
 
-// Notices: a strip under the screen, in the flow, so they cover nothing. Each one is a frame,
-// like a docked plate on Home; errors on the soft red, the glyph carries the colour.
+// Notices float at the bottom centre above the screen, so nothing under them moves: one at a time
+// (notice-service), a shadow because it floats (a frame means "lies on the sheet").
 .layout--a3 .o-notices {
-  position: static !important;
-  flex: none;
+  position: fixed !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: 16px !important;
+  left: 50% !important;
+  width: min(480px, calc(100% - 24px));
   max-width: none !important;
-  padding: 0 28px;
-  background: var(--o-sheet);
+  padding: 0;
+  transform: translateX(-50%);
   gap: 8px !important;
+  pointer-events: none;
 
-  &:not(:empty) {
-    padding-bottom: 16px;
+  > * {
+    pointer-events: auto;
   }
 
   @media (max-width: $narrow) {
-    padding: 0 16px;
-
-    &:not(:empty) {
-      padding-bottom: 12px;
-    }
+    bottom: 12px !important;
   }
 
   .MuiSnackbar-root {
@@ -341,6 +342,7 @@
     border: 2px solid var(--o-frame);
     border-radius: 3px;
     background: var(--o-panel);
+    box-shadow: var(--o-sh-pop);
     color: var(--o-ink);
     font: 14px/21px $f;
     animation: a3-rise 0.18s ease-out;

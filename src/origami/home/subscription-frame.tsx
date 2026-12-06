@@ -20,7 +20,7 @@ export const SubscriptionFrame = () => {
   const navigate = useNavigate()
   const { current } = useProfiles()
   const [now] = useState(() => Date.now())
-  const { refresh, updating } = useRefreshSubscription()
+  const { refresh, updating, done } = useRefreshSubscription()
   useUsageRefresh(current)
 
   if (!current || current.type !== 'remote') return null
@@ -137,7 +137,11 @@ export const SubscriptionFrame = () => {
             title={t('origami.home.subscription.refresh')}
             onClick={refresh}
           >
-            <Ic name="refresh" className={updating ? 'a3-spin' : undefined} />
+            {done ? (
+              <Gl name="check" />
+            ) : (
+              <Ic name="refresh" className={updating ? 'a3-spin' : undefined} />
+            )}
           </button>
         </div>
       </div>

@@ -27,6 +27,8 @@ import { Gl, Ic } from '../ui/icons'
 import { useExpertToggle } from '../use-expert-toggle'
 import { usePackageManager } from '../use-package-manager'
 
+import { SimpleModeSwitch } from './simple-mode-row'
+
 // Native names, so people find their language whatever the current one is.
 const LANGUAGE_NAMES: Record<string, string> = {
   ru: 'Русский',
@@ -218,6 +220,20 @@ export const OrigamiSettings = ({ children }: { children?: ReactNode }) => {
 
       <div className="a3-settings">
         <Group label={t('origami.settings.sections.connection')}>
+          <Row
+            title={t('origami.simple.settings.title')}
+            hint={t('origami.simple.settings.hint')}
+          >
+            <SimpleModeSwitch
+              toggle={(checked, onChange) => (
+                <Toggle
+                  label={t('origami.simple.settings.title')}
+                  checked={checked}
+                  onChange={onChange}
+                />
+              )}
+            />
+          </Row>
           <Row
             title={t('origami.settings.autoLaunch.title')}
             hint={t('origami.settings.autoLaunch.hint')}

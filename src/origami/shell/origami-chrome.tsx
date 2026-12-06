@@ -20,6 +20,7 @@ import { ORIGAMI_LINKS } from '../links'
 import { useLinkBackRefresh } from '../network-recovery'
 import { useAutoVariantWatch } from '../servers/auto-variant'
 import { useAutoWarmup } from '../servers/auto-warmup'
+import { useSimpleModeSync } from '../simple-mode'
 import { openSupportChat } from '../support-chat'
 import { Ic } from '../ui/icons'
 import { useExpertToggle } from '../use-expert-toggle'
@@ -174,6 +175,7 @@ const Tabs = () => {
 const BackgroundJobs = () => {
   useExpiryReminder()
   useAutoVariantWatch()
+  useSimpleModeSync()
   useLinkBackRefresh()
   useAutoWarmup()
   useProgramTrafficWatch()

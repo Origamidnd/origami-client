@@ -15,7 +15,7 @@ import { parseServerName } from './model'
 // separate from the stock page's groups.
 export const CHECK_KEY = 'origami-servers'
 
-const AUTO_TYPES = new Set(['URLTest', 'Fallback', 'LoadBalance'])
+export const AUTO_TYPES = new Set(['URLTest', 'Fallback', 'LoadBalance'])
 
 export interface Service {
   group: ProxyGroupView

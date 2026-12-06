@@ -56,7 +56,8 @@ const DEFAULT_DURATIONS: Readonly<Record<NoticeType, number>> = {
   success: 3000,
   info: 5000,
   warning: 6000,
-  error: 8000,
+  // OrigamiVPN: an error stays until it is closed; it is not missed while the window was elsewhere.
+  error: 0,
 }
 
 const TRANSLATION_KEY_PATTERN = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/
@@ -484,6 +485,16 @@ const baseShowNotice = (
       })
     notices = notices.filter((existing) => existing.code !== code)
   }
+
+  // OrigamiVPN: one notice at a time, a newer one takes the place of the older; an error keeps its
+  // own place, so a lighter notice never pushes it out.
+  const isError = (item: NoticeItem) => item.type === 'error'
+  notices
+    .filter((existing) => isError(existing) === isError(notice))
+    .forEach((existing) => {
+      if (existing.timerId) clearTimeout(existing.timerId)
+    })
+  notices = notices.filter((existing) => isError(existing) !== isError(notice))
 
   notices = [...notices, notice]
   notifySubscribers()

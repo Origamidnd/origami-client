@@ -67,6 +67,19 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
+// In simple mode only the leading VPN group switches variants, by itself and whatever was pinned
+// before; the other groups follow it (simple-mode.ts). null outside simple mode.
+let simpleLeader: string | null = null
+
+export const setSimpleLeader = (name: string | null) => {
+  simpleLeader = name
+}
+
+const watched = (service: Service, country: CountryOption) =>
+  simpleLeader === null
+    ? !pinned.has(country.base)
+    : service.group.name === simpleLeader
+
 export const usePinnedVariants = () =>
   useSyncExternalStore(
     subscribe,
@@ -115,7 +128,7 @@ export const pinExistingChoicesOnce = (services: Service[]) => {
 export const pendingSwitches = (services: Service[]): VariantSwitch[] =>
   services.flatMap((service) => {
     const country = chosenCountry(service)
-    if (!country || pinned.has(country.base) || !service.group.now) return []
+    if (!country || !watched(service, country) || !service.group.now) return []
     const to = variantToSwitch(country, service.group.now)
     return to ? [{ group: service.group, country, to }] : []
   })
@@ -151,10 +164,16 @@ export const useApplySwitches = () => {
   return (moves: VariantSwitch[]) => {
     for (const move of moves) {
       handleProxyGroupChange(move.group, { name: move.to.name })
-      showNotice.info('origami.servers.autoVariantSwitched', {
-        service: serviceTitle(move.group.name).title,
-        server: switchLabel(move),
-      })
+      if (simpleLeader !== null) {
+        showNotice.info('origami.simple.variantSwitched', {
+          server: switchLabel(move),
+        })
+      } else {
+        showNotice.info('origami.servers.autoVariantSwitched', {
+          service: serviceTitle(move.group.name).title,
+          server: switchLabel(move),
+        })
+      }
     }
   }
 }
@@ -184,7 +203,7 @@ export const useAutoVariantWatch = () => {
       const seen = new Set<string>()
       const members = services.flatMap((service) => {
         const country = chosenCountry(service)
-        if (!country || pinned.has(country.base)) return []
+        if (!country || !watched(service, country)) return []
         const names = new Set(country.variants.map((option) => option.name))
         return service.servers.filter((member) => {
           const name = memberName(member)

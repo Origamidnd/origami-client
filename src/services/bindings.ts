@@ -501,6 +501,16 @@ export type IVerge_Deserialize = {
   origami_system_titlebar?: boolean | null
   /**  OrigamiVPN: apps and sites the user sent direct or through the VPN, ahead of the subscription's rules. */
   origami_routes?: IOrigamiRoute[] | null
+  /**
+   *  OrigamiVPN: simple mode, one country for everything that goes through the VPN. Unset until the
+   *  client decides on its first start with the subscription loaded.
+   */
+  origami_simple_mode?: boolean | null
+  /**
+   *  OrigamiVPN: the simple mode's country as the server names spell it, e.g. "🇫🇮 Финляндия";
+   *  an empty string is Auto.
+   */
+  origami_simple_country?: string | null
   enable_auto_light_weight_mode?: boolean | null
   /**  自动进入轻量模式的延迟（分钟） */
   auto_light_weight_minutes?: number | null
@@ -599,6 +609,16 @@ export type IVerge_Serialize = {
   origami_system_titlebar?: boolean | null
   /**  OrigamiVPN: apps and sites the user sent direct or through the VPN, ahead of the subscription's rules. */
   origami_routes?: IOrigamiRoute[] | null
+  /**
+   *  OrigamiVPN: simple mode, one country for everything that goes through the VPN. Unset until the
+   *  client decides on its first start with the subscription loaded.
+   */
+  origami_simple_mode?: boolean | null
+  /**
+   *  OrigamiVPN: the simple mode's country as the server names spell it, e.g. "🇫🇮 Финляндия";
+   *  an empty string is Auto.
+   */
+  origami_simple_country?: string | null
   enable_auto_light_weight_mode: boolean | null
   /**  自动进入轻量模式的延迟（分钟） */
   auto_light_weight_minutes: number | null

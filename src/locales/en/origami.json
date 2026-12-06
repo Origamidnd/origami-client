@@ -63,7 +63,6 @@
       "renew": "Renew",
       "updated": "updated {{time}}",
       "refresh": "Update subscription",
-      "refreshed": "Subscription updated",
       "lessThanDay": "Less than a day",
       "titleNamed": "{{name}} subscription",
       "ending": "Ends soon",
@@ -95,7 +94,8 @@
       "support": "Contact support",
       "dismiss": "Hide message",
       "label": "Message",
-      "who": "From me"
+      "more": "More",
+      "less": "Less"
     },
     "service": {
       "missing": "The OrigamiVPN service is not installed. The VPN cannot start without it: it routes all of the computer's traffic through the protected connection."
@@ -289,8 +289,8 @@
     "check": "Check ping",
     "checking": "Checking…",
     "checkedAt": "checked at {{time}}",
-    "checkedAll": "Checked. All countries are reachable",
-    "checkedSome": "Checked. No answer from: {{names}}",
+    "checkedAll": "all countries answer",
+    "checkedSome": "no answer: {{names}}",
     "direct": "Without VPN",
     "auto": "Auto",
     "autoTitle": "Auto: the fastest",
@@ -310,7 +310,6 @@
     },
     "foot": "A site or a game does not work? Pick another country for the service,",
     "support": "write to support",
-    "chosen": "{{service}}: {{server}}. Other services stay as they were",
     "report": "report the block to me",
     "or": "or",
     "autoVariant": "Pick the fastest variant by myself",
@@ -319,8 +318,8 @@
     "refreshingSub": "Updating subscription",
     "noAddress": "address not found",
     "noAddressHint": "The IP address of this server could not be found: DNS is broken at your provider or in the subscription. The server itself may be fine. Try another server or refresh the subscription.",
-    "checkedNoAddress": "Checked. Address not found: {{names}}. This is a DNS problem, not the server.{{dead}}",
-    "checkedNoAddressDead": " Not answering: {{names}}",
+    "checkedNoAddress": "address not found: {{names}}, update the subscription{{dead}}",
+    "checkedNoAddressDead": "; no answer: {{names}}",
     "checkedNoInternet": "No server answered: it looks like there is no internet",
     "checkedNoneAnswer": "No server answered although the internet works. Contact support",
     "checkedMore": "{{names}} and {{count}} more",
@@ -340,7 +339,8 @@
     "nowAuto": "auto,",
     "colService": "Service",
     "colRoute": "How it goes",
-    "colPing": "Ping"
+    "colPing": "Ping",
+    "refreshedSub": "Subscription updated"
   },
   "report": {
     "title": "A site or game is not working",
@@ -442,12 +442,11 @@
     "traffic": "Traffic",
     "limit": "of {{total}}",
     "split": "down {{down}} · up {{up}}",
-    "servers": "Server list",
+    "servers": "Servers",
     "updatedAgo": "Updated {{time}}",
     "neverUpdated": "Not updated yet",
     "auto": "Update the server list automatically",
     "every": "every {{hours}} h",
-    "autoHint": "New servers and countries show up on their own.",
     "phone": "Other devices",
     "phoneHint": "Phone, tablet or TV: scan the QR code in Happ or another app.",
     "showQr": "Show QR code",
@@ -463,7 +462,10 @@
     "interval": "How often to update",
     "addByLink": "Add by link",
     "drag": "Drag to change the order",
-    "emptyLink": "Paste the subscription link: it is in the bot, under \"Subscription\"."
+    "emptyLink": "Paste the subscription link: it is in the bot, under \"Subscription\".",
+    "refresh": "Update",
+    "refreshing": "Updating",
+    "refreshed": "Updated"
   },
   "routes": {
     "kind": "What to route",
@@ -555,5 +557,48 @@
     "ms": "{{ms}} ms",
     "none": "no answer",
     "unit": "ms"
+  },
+  "simple": {
+    "title": "Country for the VPN",
+    "change": "Change country",
+    "sheetHint": "Blocked sites, YouTube, Telegram, Discord and AI services go through it. Russian sites, games and music stay direct.",
+    "autoTitle": "Auto: the fastest",
+    "autoShort": "auto",
+    "autoVia": "auto, now {{server}}",
+    "autoNow": "now {{server}}{{ping}}; if it stops answering, I switch by myself",
+    "autoHint": "the fastest country; if it stops answering, I switch by myself",
+    "orOwn": "Or a country of your own",
+    "blocks": {
+      "main": "Main",
+      "mainHint": "Powerful servers for everyday use",
+      "rest": "Other countries",
+      "restHint": "When you need exactly this country"
+    },
+    "leadAuto": "Auto: picked by itself, the fastest.",
+    "leadPicked": "Picked by you.",
+    "silent": "Not answering now. Pick another country or Auto.",
+    "viaVpn": "Through the VPN",
+    "direct": "Direct",
+    "noVpn": "no VPN",
+    "boardLead": "One country for everything that goes through the VPN.",
+    "flow": "How the traffic goes",
+    "byGroups": "Set up by group",
+    "byGroupsHint": "Turns simple mode off: each service can get its own country.",
+    "variantSwitched": "Switched to {{server}}, it is faster now",
+    "settings": {
+      "title": "Simple mode",
+      "hint": "One country for everything that goes through the VPN. Turn it off to pick a country for each service."
+    },
+    "reset": {
+      "title": "Reset to one country?",
+      "lead": "Services go through different countries now:",
+      "rest": "The rest through the VPN",
+      "body": "In simple mode everything that goes through the VPN goes through one country. Russian sites, games and music stay direct.",
+      "country": "Country",
+      "keep": "Keep as is",
+      "apply": "Reset and turn on"
+    },
+    "legend": "under 100 ms is fast",
+    "foot": "A site or a game does not work? Pick another country,"
   }
 }

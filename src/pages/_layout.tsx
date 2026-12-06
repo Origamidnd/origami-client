@@ -147,7 +147,7 @@ const Layout = () => {
             </div>
           </div>
         </div>
-        {/* OrigamiVPN: notices take a strip under the screen and cover nothing (design A3) */}
+        {/* OrigamiVPN: one notice at a time, floating at the bottom centre (design A3) */}
         <NoticeManager position={verge?.notice_position} />
       </Paper>
     </ThemeProvider>

@@ -63,7 +63,6 @@
       "renew": "Renew",
       "updated": "updated {{time}}",
       "refresh": "Update subscription",
-      "refreshed": "Subscription updated",
       "lessThanDay": "Less than a day",
       "titleNamed": "{{name}} subscription",
       "ending": "Ends soon",
@@ -94,8 +93,7 @@
     "announce": {
       "support": "Contact support",
       "dismiss": "Hide message",
-      "label": "Message",
-      "who": "From me"
+      "label": "Message"
     },
     "service": {
       "missing": "The OrigamiVPN service is not installed. The VPN cannot start without it: it routes all of the computer's traffic through the protected connection."
@@ -310,7 +308,6 @@
     },
     "foot": "A site or a game does not work? Pick another country for the service,",
     "support": "write to support",
-    "chosen": "{{service}}: {{server}}. Other services stay as they were",
     "report": "report the block to me",
     "or": "or",
     "autoVariant": "Pick the fastest variant by myself",
@@ -447,7 +444,6 @@
     "neverUpdated": "Not updated yet",
     "auto": "Update the server list automatically",
     "every": "every {{hours}} h",
-    "autoHint": "New servers and countries show up on their own.",
     "phone": "Other devices",
     "phoneHint": "Phone, tablet or TV: scan the QR code in Happ or another app.",
     "showQr": "Show QR code",
