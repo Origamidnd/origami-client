@@ -761,6 +761,17 @@ export interface TranslationResources {
         byGroups: string
         byGroupsHint: string
         change: string
+        choice: {
+          groupsText: string
+          groupsTitle: string
+          lead: string
+          note: string
+          oneTag: string
+          oneText: string
+          oneTitle: string
+          question: string
+          section: string
+        }
         direct: string
         flow: string
         foot: string
@@ -776,10 +787,6 @@ export interface TranslationResources {
           keep: string
           lead: string
           rest: string
-          title: string
-        }
-        settings: {
-          hint: string
           title: string
         }
         sheetHint: string

@@ -18,7 +18,8 @@ import {
   useQuietCheck,
 } from '../servers/simple-hooks'
 import { CountrySheet } from '../servers/simple-ui'
-import { useSimpleMode } from '../simple-mode'
+import { ModeChoice } from '../settings/mode-choice'
+import { markModeAsked, useModeAsked, useSimpleMode } from '../simple-mode'
 import { Gl, Ic } from '../ui/icons'
 import { Ping } from '../ui/ping'
 
@@ -57,14 +58,35 @@ const Speed = () => {
   )
 }
 
+/** Once, for those who came with an update: how to pick a server, in place of the frame. */
+const ModeQuestion = () => {
+  const { t } = useTranslation()
+  return (
+    <section
+      className="a3-frame a3-fsec a3-srv"
+      aria-labelledby="a3-mode-question"
+    >
+      <div className="a3-fsec__head">
+        <h2 id="a3-mode-question" className="a3-meta">
+          {t('origami.simple.choice.question')}
+        </h2>
+      </div>
+      <p className="a3-meta a3-srv__lead">{t('origami.simple.choice.lead')}</p>
+      <ModeChoice stacked note onDone={markModeAsked} />
+    </section>
+  )
+}
+
 /** Home: in simple mode the one country for the VPN, otherwise the server of blocked sites. */
 export const ServerFrame = ({ state }: { state: HomeState }) => {
   const { proxyView } = useProxiesData()
   const simple = useSimpleMode()
+  const asked = useModeAsked()
   const split = useMemo(
     () => (proxyView ? splitServices(proxyView) : null),
     [proxyView],
   )
+  if (!asked && split?.vpn.length) return <ModeQuestion />
   if (simple.enabled && split?.vpn.length) {
     return <SimpleFrame state={state} split={split} />
   }

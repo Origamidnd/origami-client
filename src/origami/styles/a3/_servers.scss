@@ -294,9 +294,38 @@
     }
   }
 
-  &[aria-pressed='true'] {
+  &[aria-pressed='true'],
+  &[aria-checked='true'] {
     border-color: var(--o-ink);
     box-shadow: inset 0 0 0 1px var(--o-ink) !important;
+  }
+}
+
+// How to pick a server: two cards with what each means, on the first launch, Home and Settings.
+.a3-modechoice {
+  align-items: stretch;
+
+  .a3-mode {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 10px 12px;
+  }
+
+  .a3-mode > .a3-mode__tag {
+    display: inline-block;
+    align-self: flex-start;
+    margin: 4px 0 2px;
+    padding: 0 6px;
+    border: 1px solid var(--o-border);
+    border-radius: 3px;
+    color: var(--o-ink);
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  &__note {
+    margin-top: 8px !important;
   }
 }
 

@@ -239,6 +239,8 @@ const profiles = {
 
 // `?service=1` previews a machine with the OrigamiVPN service installed.
 const withService = params.get('service') === '1'
+// With ?empty=1 the first launch can add a link; after that the usual subscription is there.
+let imported = false
 
 const runState = {
   mode: withService ? 'Service' : 'Sidecar',
@@ -400,10 +402,12 @@ const handlers: Record<string, (args: any) => unknown> = {
     if (status) {
       throw `failed to fetch remote profile with status ${status}`
     }
+    imported = true
     return null
   },
+  enhance_profiles: () => ({ status: 'valid' }),
   get_profiles: () =>
-    params.get('empty') ? { current: null, items: [] } : profiles,
+    params.get('empty') && !imported ? { current: null, items: [] } : profiles,
   update_profile: async ({ index }) => {
     await new Promise((resolve) => setTimeout(resolve, 800))
     const item = profiles.items.find((entry) => entry.uid === index)

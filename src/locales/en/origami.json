@@ -585,10 +585,6 @@
     "byGroups": "Set up by group",
     "byGroupsHint": "Turns simple mode off: each service can get its own country.",
     "variantSwitched": "Switched to {{server}}, it is faster now",
-    "settings": {
-      "title": "Simple mode",
-      "hint": "One country for everything that goes through the VPN. Turn it off to pick a country for each service."
-    },
     "reset": {
       "title": "Reset to one country?",
       "lead": "Services go through different countries now:",
@@ -599,6 +595,17 @@
       "apply": "Reset and turn on"
     },
     "legend": "under 100 ms is fast",
-    "foot": "A site or a game does not work? Pick another country,"
+    "foot": "A site or a game does not work? Pick another country,",
+    "choice": {
+      "section": "How to pick a server",
+      "question": "How do you want to pick a server?",
+      "lead": "One country for everything, or a country for each service.",
+      "oneTitle": "One country for everything",
+      "oneTag": "Suits most people",
+      "oneText": "Pick the country with one button on Home. YouTube, Telegram, AI and blocked sites go through it; Russian sites, games and music go direct.",
+      "groupsTitle": "A country for each service",
+      "groupsText": "For example, YouTube through Finland and AI through Germany. Set up on the Servers tab.",
+      "note": "You can change this any time in Settings, under \"How to pick a server\"."
+    }
   }
 }

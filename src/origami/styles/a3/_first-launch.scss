@@ -33,6 +33,16 @@
     margin: 10px 0 20px !important;
   }
 
+  &__mode {
+    margin: 0 0 18px;
+
+    > b {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+  }
+
   &__under {
     margin-top: 8px !important;
   }

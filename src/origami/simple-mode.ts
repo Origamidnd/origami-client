@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 
 import { useProxySelection } from '@/hooks/use-proxy-selection'
 import { useVerge } from '@/hooks/use-verge'
@@ -11,6 +11,36 @@ import {
   splitServices,
   type SimpleMove,
 } from './servers/simple'
+
+// Whether people chose how to pick a server: on the first launch, or once on Home after the update
+// that brought simple mode. Like the autostart offer, kept in the window's storage.
+const ASKED_KEY = 'origami.simpleModeAsked'
+const askedListeners = new Set<() => void>()
+
+const readAsked = () => {
+  try {
+    return localStorage.getItem(ASKED_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+
+export const markModeAsked = () => {
+  try {
+    localStorage.setItem(ASKED_KEY, '1')
+  } catch {
+    // Without storage the question may come again next time.
+  }
+  askedListeners.forEach((listener) => listener())
+}
+
+const subscribeAsked = (listener: () => void) => {
+  askedListeners.add(listener)
+  return () => askedListeners.delete(listener)
+}
+
+export const useModeAsked = () =>
+  useSyncExternalStore(subscribeAsked, readAsked, readAsked)
 
 /** Simple mode and its country as kept in verge.yaml; '' is Auto. */
 export const useSimpleMode = () => {

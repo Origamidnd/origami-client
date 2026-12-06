@@ -17,6 +17,8 @@ import { CHECK_TARGETS } from '../check/targets'
 import { explainSubscriptionError } from '../errors'
 import { ORIGAMI_LINKS } from '../links'
 import { pluralDays } from '../plural-days'
+import { ModeChoice } from '../settings/mode-choice'
+import { markModeAsked } from '../simple-mode'
 import { daysLeft } from '../subscription-status'
 import { Gl, Ic, type IconName } from '../ui/icons'
 import { setWelcomeHeld } from '../welcome-hold'
@@ -161,6 +163,8 @@ export const Welcome = () => {
   })
 
   const switchOn = useLockFn(async () => {
+    // Whatever is marked in "Как выбирать сервер" stays; Home does not ask again.
+    markModeAsked()
     setConnecting(true)
     try {
       await connect()
@@ -216,6 +220,10 @@ export const Welcome = () => {
               t('origami.welcome.steps.connect'),
             ]}
           />
+          <div className="a3-first__mode">
+            <b>{t('origami.simple.choice.question')}</b>
+            <ModeChoice note />
+          </div>
           <div className="a3-power-row">
             <button
               type="button"
