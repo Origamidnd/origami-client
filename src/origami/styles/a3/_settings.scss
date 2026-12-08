@@ -54,8 +54,10 @@
     }
   }
 
+  // On its own line: the hint after it starts below, not glued to "Не установлена".
   &__status {
-    display: inline-flex !important;
+    display: flex !important;
+    width: fit-content;
     align-items: center;
     gap: 6px;
     font-size: 13px;

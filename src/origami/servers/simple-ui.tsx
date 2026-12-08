@@ -124,16 +124,48 @@ export const CountryList = ({
   )
 }
 
-/** The country picker on Home: next to the frames, or a sheet from the bottom on a narrow window. */
+const FOCUSABLE =
+  'button:not(:disabled), [href], input, select, [tabindex]:not([tabindex="-1"])'
+
+/**
+ * The country picker on Home, over the screen. It is a modal window for the keyboard too: focus
+ * goes in, Tab stays inside, Escape closes it, and focus returns to "Сменить страну".
+ */
 export const CountrySheet = ({
   onClose,
   ...props
 }: Omit<CountryListProps, 'wide'> & { onClose: () => void }) => {
   const { t } = useTranslation()
+  const sheetRef = useRef<HTMLElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
     headingRef.current?.focus({ preventScroll: true })
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+    }
   }, [])
+
+  const keepFocusInside = (event: React.KeyboardEvent) => {
+    const sheet = sheetRef.current
+    if (event.key !== 'Tab' || !sheet) return
+    const items = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)]
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (!first || !last) return
+    const active = document.activeElement
+    if (event.shiftKey && (active === first || active === headingRef.current)) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
+
   return (
     <>
       <button
@@ -144,13 +176,18 @@ export const CountrySheet = ({
         onClick={onClose}
       />
       <aside
+        ref={sheetRef}
         className="a3-picker a3-picker--float"
+        role="dialog"
+        aria-modal="true"
         aria-labelledby="a3-simple-title"
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.stopPropagation()
             onClose()
+            return
           }
+          keepFocusInside(event)
         }}
       >
         <div className="a3-pk__head">
