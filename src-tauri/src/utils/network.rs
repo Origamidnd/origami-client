@@ -290,14 +290,7 @@ impl NetworkManager {
         if let Some(ua) = user_agent {
             headers.insert(USER_AGENT, HeaderValue::from_str(ua.as_str())?);
         } else {
-            headers.insert(
-                USER_AGENT,
-                HeaderValue::from_str(&format!(
-                    "OrigamiVPN/{} ({})",
-                    env!("CARGO_PKG_VERSION"),
-                    crate::utils::device::device_info().os
-                ))?,
-            );
+            headers.insert(USER_AGENT, HeaderValue::from_str(&default_user_agent())?);
         }
 
         self.build_client(
@@ -411,6 +404,20 @@ impl NetworkManager {
     }
 }
 
+/// Tokens after our own name for panels of other providers: without them Remnawave and
+/// similar panels do not know the client and serve a bare vless:// list or v2rayN JSON
+/// instead of Clash YAML. `OrigamiVPN/` stays first, our sub-page and panel rule match on it.
+const COMPAT_UA_TOKENS: &str = "clash-verge/v2.5.8 mihomo";
+
+/// User-Agent for subscription requests when the profile sets none.
+fn default_user_agent() -> std::string::String {
+    format!(
+        "OrigamiVPN/{} ({}) {COMPAT_UA_TOKENS}",
+        env!("CARGO_PKG_VERSION"),
+        crate::utils::device::device_info().os
+    )
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, reason = "tests assert by panicking")]
 mod device_header_tests {
@@ -434,6 +441,27 @@ mod device_header_tests {
             .await
             .expect("write");
         std::string::String::from_utf8_lossy(&head).to_ascii_lowercase()
+    }
+
+    #[tokio::test]
+    async fn default_user_agent_names_us_first_and_asks_for_clash_yaml() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let url = format!("http://{}/sub", listener.local_addr().expect("addr"));
+        let server = tokio::spawn(capture_one_request(listener));
+
+        NetworkManager::new()
+            .get(&url, ProxyType::None, Some(5), None, false)
+            .await
+            .expect("request");
+        let head = server.await.expect("server");
+        let ua = head
+            .lines()
+            .find_map(|line| line.strip_prefix("user-agent: "))
+            .expect("user-agent header");
+
+        assert!(ua.starts_with("origamivpn/"), "our token must stay first: {ua}");
+        assert!(ua.contains(" clash-verge/v"), "no clash-verge token: {ua}");
+        assert!(ua.ends_with(" mihomo"), "no mihomo token: {ua}");
     }
 
     #[tokio::test]
