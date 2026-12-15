@@ -14,6 +14,7 @@ import {
   parseServerName,
   type CountryOption,
 } from './model'
+import { hasCountryChoice } from './route'
 import { serviceIconKey } from './service-names'
 import {
   AUTO_TYPES,
@@ -63,7 +64,10 @@ const goesDirect = (service: Service) =>
   service.direct !== undefined &&
   (service.group.now ?? service.group.members[0]?.name) === service.direct.name
 
-/** What goes which way right now, for the lists on Home and the Servers tab. */
+/**
+ * What goes which way right now, for the lists on Home and the Servers tab. A group the subscription
+ * ties to one country is left out: it does not go through the country chosen here.
+ */
 export const trafficFlow = (split: SimpleSplit) => {
   const all = [
     ...split.vpn,
@@ -72,7 +76,9 @@ export const trafficFlow = (split: SimpleSplit) => {
     ...split.direct,
   ]
   return {
-    vpn: all.filter((service) => !goesDirect(service)),
+    vpn: all.filter(
+      (service) => !goesDirect(service) && hasCountryChoice(service),
+    ),
     direct: all.filter(goesDirect),
   }
 }

@@ -10,7 +10,12 @@ import { formatSpeed } from '../format-bytes'
 import { hasOtherWay } from '../servers/auto-variant'
 import { countryLabel } from '../servers/country'
 import { serviceTitle } from '../servers/model'
-import { autoNodeOf, routeOf, type ServiceRoute } from '../servers/route'
+import {
+  autoNodeOf,
+  hasCountryChoice,
+  routeOf,
+  type ServiceRoute,
+} from '../servers/route'
 import { buildServices } from '../servers/services'
 import { splitServices, trafficFlow, type SimpleSplit } from '../servers/simple'
 import {
@@ -28,7 +33,7 @@ import type { HomeState } from './home-state'
 import { useOpenService } from './use-open-servers'
 
 // The group that carries blocked sites is the one the frame is about; others show only when they
-// go through a country of their own.
+// go through a country picked for them.
 const MAIN = /заблокир|blocked/i
 const OWN_ROWS = 3
 
@@ -240,7 +245,7 @@ const GroupsFrame = ({ state }: { state: HomeState }) => {
         ? { service: mainService, route: routeOf(proxyView, mainService) }
         : null,
       own: services
-        .filter((item) => item !== mainService)
+        .filter((item) => item !== mainService && hasCountryChoice(item))
         .map((item) => ({ service: item, route: routeOf(proxyView, item) }))
         .filter(({ route }) => route.kind === 'picked')
         .slice(0, OWN_ROWS),

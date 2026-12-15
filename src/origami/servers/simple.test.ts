@@ -270,10 +270,13 @@ describe('simple mode: everything but Russian sites', () => {
   it('lists groups by the way they really go', () => {
     const off = trafficFlow(splitServices(viewWithRest()))
     expect(names(off.direct)).toEqual([OTHER, GAMES, '🇷🇺 Ру-сайты'])
-    expect(names(off.vpn)).toContain(WARFRAME)
+    expect(names(off.vpn)).not.toContain(WARFRAME)
     const on = trafficFlow(
       splitServices(viewWithRest({ other: AUTO, games: AUTO })),
     )
     expect(names(on.direct)).toEqual(['🇷🇺 Ру-сайты'])
+    expect(names(on.vpn)).toEqual(expect.arrayContaining([OTHER, GAMES]))
+    // Tied to one country by the subscription: it does not go through the chosen one.
+    expect(names(on.vpn)).not.toContain(WARFRAME)
   })
 })

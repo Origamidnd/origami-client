@@ -4,6 +4,7 @@ import { DEFAULT_DELAY_TIMEOUT } from '@/utils/delay'
 
 import { OWN_GROUP } from '../routes/routes'
 
+import { countryLabel } from './country'
 import { fastestVariant, groupCountries, parseServerName } from './model'
 import { CHECK_KEY, serverOptions, type Service } from './services'
 
@@ -70,4 +71,17 @@ export const routeOf = (view: ProxyViewV1, item: Service): ServiceRoute => {
     delay: nodeDelay(node),
     name: now,
   }
+}
+
+/**
+ * False for a group the subscription ties to one country: no Auto, no Direct and
+ * servers of a single country. Nobody picked that country, so Home does not list it as a choice.
+ */
+export const hasCountryChoice = (item: Service) => {
+  if (item.auto || item.direct) return true
+  const countries = serverOptions(item).map(({ name }) => {
+    const label = countryLabel(name)
+    return label.code ?? label.name
+  })
+  return new Set(countries).size > 1
 }
