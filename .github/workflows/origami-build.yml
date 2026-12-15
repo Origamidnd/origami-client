@@ -11,6 +11,10 @@ on:
         description: 'Что проверяем в тестовой версии (попадёт в описание)'
         type: string
         default: ''
+      with_macos:
+        description: 'Собрать и для Mac (пока выключено: проверить не на чем)'
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -32,10 +36,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS goes only into test versions until people with a Mac confirm it works: tag releases,
-        # latest.json and the update mirror stay Windows and Linux. A failed Mac build does not hold
-        # back the test version for the others (continue-on-error below).
-        include: ${{ fromJSON(format('[{0}{1}]', '{"os":"windows-latest","target":"x86_64-pc-windows-msvc"},{"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}', !startsWith(github.ref, 'refs/tags/v') && ',{"os":"macos-latest","target":"aarch64-apple-darwin"},{"os":"macos-latest","target":"x86_64-apple-darwin"}' || '')) }}
+        # macOS is built only on request (with_macos) until there is a Mac to test it on, and never
+        # for tag releases: those, latest.json and the update mirror stay Windows and Linux. A failed
+        # Mac build does not hold back the test version for the others (continue-on-error below).
+        include: ${{ fromJSON(format('[{0}{1}]', '{"os":"windows-latest","target":"x86_64-pc-windows-msvc"},{"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}', !startsWith(github.ref, 'refs/tags/v') && inputs.with_macos && ',{"os":"macos-latest","target":"aarch64-apple-darwin"},{"os":"macos-latest","target":"x86_64-apple-darwin"}' || '')) }}
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
