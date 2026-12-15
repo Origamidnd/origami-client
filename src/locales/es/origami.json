@@ -1,8 +1,8 @@
 {
   "nav": {
     "simple": "Simple mode",
-    "simpleOn": "On: one country for everything that goes through the VPN. Turn it off to pick a country for each service.",
-    "simpleOff": "Off: each service has its own country. Turn it on to send everything through one.",
+    "simpleOn": "On: everything except Russian sites goes through the VPN and one country. Turn it off to pick a country for each service.",
+    "simpleOff": "Off: each service has its own country. Turn it on to send everything except Russian sites through one.",
     "support": "Support",
     "cabinet": "Account",
     "update": "Update {{version}}",
@@ -563,7 +563,7 @@
   "simple": {
     "title": "Country for the VPN",
     "change": "Change country",
-    "sheetHint": "Blocked sites, YouTube, Telegram, Discord and AI services go through it. Russian sites, games and music stay direct.",
+    "sheetHint": "Everything except Russian sites goes through it; those stay direct.",
     "autoTitle": "Auto: the fastest",
     "autoShort": "auto",
     "autoVia": "auto, now {{server}}",
@@ -582,16 +582,16 @@
     "viaVpn": "Through the VPN",
     "direct": "Direct",
     "noVpn": "no VPN",
-    "boardLead": "One country for everything that goes through the VPN.",
+    "boardLead": "One country for everything except Russian sites.",
     "flow": "How the traffic goes",
     "byGroups": "Set up by group",
-    "byGroupsHint": "Turns simple mode off: each service can get its own country.",
+    "byGroupsHint": "Turns simple mode off: each service can get its own country, and games, music and other sites return to what they were set to.",
     "variantSwitched": "Switched to {{server}}, it is faster now",
     "reset": {
       "title": "Reset to one country?",
       "lead": "Services go through different countries now:",
       "rest": "The rest through the VPN",
-      "body": "In simple mode everything that goes through the VPN goes through one country. Russian sites, games and music stay direct.",
+      "body": "Everything, including games and music, will go through one country. Russian sites stay direct.",
       "country": "Country",
       "keep": "Keep as is",
       "apply": "Reset and turn on"
@@ -604,9 +604,9 @@
       "lead": "One country for everything, or a country for each service.",
       "oneTitle": "One country for everything",
       "oneTag": "Suits most people",
-      "oneText": "Pick the country with one button on Home. YouTube, Telegram, AI and blocked sites go through it; Russian sites, games and music go direct.",
+      "oneText": "Pick the country with one button on Home. Everything goes through the VPN, including games and music; Russian sites open directly.",
       "groupsTitle": "A country for each service",
-      "groupsText": "For example, YouTube through Finland and AI through Germany. Set up on the Servers tab.",
+      "groupsText": "For example, YouTube through Finland and AI through Germany. Games, music and other sites start direct. Set up on the Servers tab.",
       "note": "You can change it any time: with the \"Simple mode\" switch at the top of the window or in Settings."
     }
   }

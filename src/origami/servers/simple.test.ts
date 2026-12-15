@@ -4,10 +4,14 @@ import type { ProxyViewV1 } from '@/types/proxy-view'
 
 import {
   initialSimple,
+  rememberBefore,
+  returnMoves,
   simpleCountries,
   simpleMoves,
   splitServices,
+  trafficFlow,
   vpnAgree,
+  vpnRows,
 } from './simple'
 
 const AUTO = '🎲 Авто-выбор (Лучший пинг)'
@@ -45,6 +49,30 @@ const group = (
       : { kind: 'node', name: member, recordId: member },
   ),
 })
+
+const GAMES = '🎮 Игры'
+const OTHER = '🌐 Остальные незаблокированные сервисы'
+const WARFRAME = '🎮 Warframe'
+
+// The groups that are direct by default, as in the Default template. Warframe has servers only.
+const viewWithRest = (nows: Record<string, string> = {}) => {
+  const base = view({ own: AUTO, ...nows }, true)
+  const direct = (name: string, now = DIRECT, servers = SERVERS) =>
+    group(name, 'Selector', [DIRECT, AUTO, ...servers], now)
+  return {
+    ...base,
+    groups: [
+      ...base.groups,
+      direct(OTHER, nows.other),
+      // No Finland here, to see that such a group still goes through the VPN.
+      direct(GAMES, nows.games, [SERVERS[2], SERVERS[4]]),
+      group(WARFRAME, 'Selector', [SERVERS[2]], SERVERS[2]),
+    ],
+  } as unknown as ProxyViewV1
+}
+
+const names = (services: { group: { name: string } }[]) =>
+  services.map((service) => service.group.name)
 
 // The Default template: VPN groups start with Auto, direct ones with Direct, the own group has
 // servers only, or Auto first as in the current template.
@@ -161,5 +189,91 @@ describe('simple mode', () => {
     expect(vpnAgree(splitServices(view({ youtube: '🔷 🇸🇪 Швеция' })))).toBe(
       false,
     )
+  })
+})
+
+describe('simple mode: everything but Russian sites', () => {
+  it('takes direct groups through the VPN on Auto, Russian sites stay', () => {
+    const moves = simpleMoves(viewWithRest(), '')
+    expect(moves.map((move) => [move.group, move.to])).toEqual([
+      [OTHER, AUTO],
+      [GAMES, AUTO],
+    ])
+  })
+
+  it('takes them to the country, by Auto when a group has no such server', () => {
+    const moves = simpleMoves(
+      viewWithRest({
+        blocked: SERVERS[0],
+        youtube: SERVERS[0],
+        own: SERVERS[0],
+      }),
+      '🇫🇮 Финляндия',
+    )
+    expect(moves.map((move) => [move.group, move.to])).toEqual([
+      [OTHER, SERVERS[0]],
+      [GAMES, AUTO],
+    ])
+  })
+
+  it('still starts in simple mode: direct groups are not a choice by hand', () => {
+    expect(initialSimple(viewWithRest())).toEqual({ simple: true, country: '' })
+    expect(vpnAgree(splitServices(viewWithRest()))).toBe(true)
+  })
+
+  it('asks before it overrides a country picked for such a group by hand', () => {
+    const picked = viewWithRest({ other: SERVERS[2] })
+    expect(initialSimple(picked)?.simple).toBe(false)
+    expect(vpnAgree(splitServices(picked))).toBe(false)
+    expect(vpnRows(splitServices(picked)).at(-1)).toMatchObject({
+      service: { group: { name: OTHER } },
+      country: '🇸🇪 Швеция',
+    })
+  })
+
+  it('remembers what the groups were on and returns them to it', () => {
+    const before = viewWithRest({ other: SERVERS[2] })
+    const split = splitServices(before)
+    const remembered = simpleMoves(before, '', split).reduce(
+      (saved, move) => rememberBefore(split, saved, move),
+      {},
+    )
+    expect(remembered).toEqual({ [OTHER]: SERVERS[2], [GAMES]: DIRECT })
+
+    // A later change of the country does not overwrite what was remembered.
+    const on = splitServices(viewWithRest({ other: AUTO, games: AUTO }))
+    const again = { group: GAMES, fixed: null, to: SERVERS[2] }
+    expect(rememberBefore(on, remembered, again)).toEqual(remembered)
+
+    const back = returnMoves(on, remembered)
+    expect(back.moves.map((move) => [move.group, move.to])).toEqual([
+      [OTHER, SERVERS[2]],
+      [GAMES, DIRECT],
+    ])
+    expect(back.done).toEqual([])
+  })
+
+  it('returns a group to Direct when its server is gone, and then forgets it', () => {
+    const gone = returnMoves(splitServices(viewWithRest({ other: AUTO })), {
+      [OTHER]: '🔷 🇩🇪 Германия',
+    })
+    expect(gone.moves.map((move) => move.to)).toEqual([DIRECT])
+    const done = returnMoves(splitServices(viewWithRest()), { [OTHER]: DIRECT })
+    expect(done).toEqual({ moves: [], done: [OTHER] })
+  })
+
+  it('moves nothing once off when nothing was remembered', () => {
+    const own = splitServices(viewWithRest({ games: SERVERS[2] }))
+    expect(returnMoves(own, {})).toEqual({ moves: [], done: [] })
+  })
+
+  it('lists groups by the way they really go', () => {
+    const off = trafficFlow(splitServices(viewWithRest()))
+    expect(names(off.direct)).toEqual([OTHER, GAMES, '🇷🇺 Ру-сайты'])
+    expect(names(off.vpn)).toContain(WARFRAME)
+    const on = trafficFlow(
+      splitServices(viewWithRest({ other: AUTO, games: AUTO })),
+    )
+    expect(names(on.direct)).toEqual(['🇷🇺 Ру-сайты'])
   })
 })

@@ -4,7 +4,6 @@ import { useProxiesData } from '@/providers/app-data-context'
 import { showNotice } from '@/services/notice-service'
 
 import {
-  initialSimple,
   simpleCountries,
   splitServices,
   vpnAgree,
@@ -13,7 +12,7 @@ import {
 import { useSimpleMode } from '../simple-mode'
 
 /**
- * Switching between one country for everything through the VPN (simple mode) and a country for each
+ * Switching between one country for everything but Russian sites (simple mode) and a country for each
  * service: the cards and the title bar switch share it. Choosing one country over services that go
  * different ways asks first, with the country to reset them to; `question` goes to ModeResetDialog.
  */
@@ -37,7 +36,7 @@ export const useModeSwitch = (onDone?: () => void) => {
     if (one === simple.enabled) return onDone?.()
     if (!one || !split || split.vpn.length === 0) return save(one)
     if (vpnAgree(split)) {
-      return save(true, initialSimple(proxyView!, split)?.country ?? '')
+      return save(true, vpnRows(split)[0]?.country ?? '')
     }
     setAsking(true)
   }

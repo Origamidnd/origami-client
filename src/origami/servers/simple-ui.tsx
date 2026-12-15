@@ -11,7 +11,12 @@ import { fastestVariant, serviceTitle, type CountryOption } from './model'
 import { nodeDelay } from './route'
 import { serviceIcon } from './service-icons'
 import type { Service } from './services'
-import { isSilent, simpleCountries, type SimpleSplit } from './simple'
+import {
+  isSilent,
+  simpleCountries,
+  trafficFlow,
+  type SimpleSplit,
+} from './simple'
 import { autoCountry, countryName } from './simple-hooks'
 
 interface CountryListProps {
@@ -235,7 +240,7 @@ export const SimpleBoard = ({
   const { t } = useTranslation()
   const leader = split.vpn[0]
   if (!leader) return null
-  const vpn = [...split.vpn, ...(split.own ? [split.own] : [])]
+  const flow = trafficFlow(split)
   const autoNow = autoCountry(autoNode)
   const viaNow = chosen
     ? countryName(chosen)
@@ -274,20 +279,21 @@ export const SimpleBoard = ({
         <h2 id="a3-simple-flow" className="a3-meta">
           {t('origami.simple.flow')}
         </h2>
-        <div className="a3-simple__sec">
-          <b>{t('origami.simple.viaVpn')}</b>
-          <span className="a3-meta">{viaNow}</span>
-        </div>
-        <ul>{list(vpn)}</ul>
-        {split.direct.length > 0 && (
+        {/* The only exception goes first: the list through the VPN is long. */}
+        {flow.direct.length > 0 && (
           <>
             <div className="a3-simple__sec">
               <b>{t('origami.simple.direct')}</b>
               <span className="a3-meta">{t('origami.simple.noVpn')}</span>
             </div>
-            <ul>{list(split.direct)}</ul>
+            <ul>{list(flow.direct)}</ul>
           </>
         )}
+        <div className="a3-simple__sec">
+          <b>{t('origami.simple.viaVpn')}</b>
+          <span className="a3-meta">{viaNow}</span>
+        </div>
+        <ul>{list(flow.vpn)}</ul>
         <button type="button" className="a3-btn" onClick={onByGroups}>
           <Ic name="sliders" />
           {t('origami.simple.byGroups')}

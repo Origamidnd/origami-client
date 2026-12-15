@@ -23,6 +23,7 @@ import { version } from '@root/package.json'
 
 import { openSendDiagnostics } from '../check/send-diagnostics-store'
 import { ORIGAMI_LINKS } from '../links'
+import { markModeAsked } from '../simple-mode'
 import { Gl, Ic } from '../ui/icons'
 import { useExpertToggle } from '../use-expert-toggle'
 import { usePackageManager } from '../use-package-manager'
@@ -221,7 +222,7 @@ export const OrigamiSettings = ({ children }: { children?: ReactNode }) => {
 
       <div className="a3-settings">
         <Group label={t('origami.simple.choice.section')}>
-          <ModeChoice />
+          <ModeChoice onDone={markModeAsked} />
         </Group>
 
         <hr className="a3-crease" />

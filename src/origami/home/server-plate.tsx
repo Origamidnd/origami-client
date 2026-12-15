@@ -11,7 +11,7 @@ import { countryLabel } from '../servers/country'
 import { serviceTitle } from '../servers/model'
 import { autoNodeOf, routeOf, type ServiceRoute } from '../servers/route'
 import { buildServices } from '../servers/services'
-import { splitServices, type SimpleSplit } from '../servers/simple'
+import { splitServices, trafficFlow, type SimpleSplit } from '../servers/simple'
 import {
   titlesLine,
   useCheckUpdates,
@@ -136,7 +136,7 @@ const SimpleFrame = ({
   if (!proxyView || !leader) return null
   const route = routeOf(proxyView, leader)
   const autoNode = autoNodeOf(proxyView, leader)
-  const vpn = [...split.vpn, ...(split.own ? [split.own] : [])]
+  const flow = trafficFlow(split)
   const silent =
     simple.country !== '' &&
     (state === 'on' || state === 'expired') &&
@@ -188,11 +188,11 @@ const SimpleFrame = ({
       </p>
       <dl className="a3-srv__flow">
         <dt className="a3-muted">{t('origami.simple.viaVpn')}</dt>
-        <dd>{titlesLine(vpn)}</dd>
-        {split.direct.length > 0 && (
+        <dd>{titlesLine(flow.vpn)}</dd>
+        {flow.direct.length > 0 && (
           <>
             <dt className="a3-muted">{t('origami.simple.direct')}</dt>
-            <dd>{titlesLine(split.direct)}</dd>
+            <dd>{titlesLine(flow.direct)}</dd>
           </>
         )}
       </dl>

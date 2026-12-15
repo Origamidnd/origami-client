@@ -7,8 +7,11 @@ import { useAppRefreshers, useProxiesData } from '@/providers/app-data-context'
 import { setSimpleLeader } from './servers/auto-variant'
 import {
   initialSimple,
+  rememberBefore,
+  returnMoves,
   simpleMoves,
   splitServices,
+  type SimpleBefore,
   type SimpleMove,
 } from './servers/simple'
 
@@ -58,6 +61,33 @@ export const useSimpleMode = () => {
   }
 }
 
+// What games, music and other sites were on before simple mode took them through the VPN, to put
+// them back when it is switched off, from whichever screen.
+const BEFORE_KEY = 'origami.simpleBefore'
+
+const readBefore = (): SimpleBefore => {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(BEFORE_KEY) ?? '{}')
+    return saved && typeof saved === 'object' ? (saved as SimpleBefore) : {}
+  } catch {
+    return {}
+  }
+}
+
+const writeBefore = (before: SimpleBefore) => {
+  try {
+    if (Object.keys(before).length === 0) localStorage.removeItem(BEFORE_KEY)
+    else localStorage.setItem(BEFORE_KEY, JSON.stringify(before))
+  } catch {
+    // Without storage these groups stay where simple mode left them.
+  }
+}
+
+const forgetBefore = (group: string) => {
+  const { [group]: _, ...left } = readBefore()
+  writeBefore(left)
+}
+
 // The same moves again this soon mean the core did not take them; trying in a loop would only
 // close connections over and over.
 const RETRY_AFTER_MS = 30 * 1000
@@ -66,15 +96,17 @@ const movesKey = (moves: SimpleMove[]) =>
   moves.map((move) => `${move.group}>${move.to}`).join('|')
 
 /**
- * Keeps the VPN groups on the simple mode's country: after a choice, a subscription update, a core
- * reload or a variant switch of the leading group. Quietly, with a line in the log. On the first
- * start it decides whether simple mode is on. Mounted once, with the window chrome.
+ * Keeps everything but Russian sites on the simple mode's country: after a choice, a subscription
+ * update, a core reload or a variant switch of the leading group. Once it is off, returns the groups
+ * that are direct by default. Quietly, with a line in the log. On the first start it decides whether
+ * simple mode is on. Mounted once, with the window chrome.
  */
 export const useSimpleModeSync = () => {
   const { proxyView } = useProxiesData()
   const { verge, patchVerge } = useVerge()
   const { refreshProxy } = useAppRefreshers()
   const { changeProxy } = useProxySelection()
+  const asked = useModeAsked()
   const busyRef = useRef(false)
   const lastRef = useRef({ key: '', at: 0 })
   const decided = verge?.origami_simple_mode
@@ -104,8 +136,18 @@ export const useSimpleModeSync = () => {
       }
       return
     }
-    if (!enabled || busyRef.current) return
-    const moves = simpleMoves(proxyView, country, split)
+    if (busyRef.current) return
+    let moves: SimpleMove[]
+    if (enabled) {
+      // Until people answered how to pick a server, direct groups stay direct: an update must not
+      // send games through the VPN by itself.
+      const taken = asked ? split : { ...split, rest: [] }
+      moves = simpleMoves(proxyView, country, taken)
+    } else {
+      const back = returnMoves(split, readBefore())
+      back.done.forEach(forgetBefore)
+      moves = back.moves
+    }
     if (moves.length === 0) return
     const key = movesKey(moves)
     const now = Date.now()
@@ -120,7 +162,9 @@ export const useSimpleModeSync = () => {
       try {
         for (const move of moves) {
           console.info(`[simple mode] ${move.group} -> ${move.to}`)
-          await changeProxy(move.group, move.to, move.fixed)
+          if (enabled) writeBefore(rememberBefore(split, readBefore(), move))
+          const ok = await changeProxy(move.group, move.to, move.fixed)
+          if (ok && !enabled) forgetBefore(move.group)
         }
         await refreshProxy()
       } finally {
@@ -133,6 +177,7 @@ export const useSimpleModeSync = () => {
     verge,
     decided,
     enabled,
+    asked,
     country,
     patchVerge,
     changeProxy,
