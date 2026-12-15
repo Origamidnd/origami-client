@@ -610,7 +610,7 @@
       "oneText": "Pick the country with one button on Home. Everything goes through the VPN, including games and music; Russian sites open directly.",
       "groupsTitle": "A country for each service",
       "groupsText": "For example, YouTube through Finland and AI through Germany. Games, music and other sites start direct. Set up on the Servers tab.",
-      "note": "You can change it any time: with the \"Simple mode\" switch at the top of the window or in Settings."
+      "note": "You can change it any time: with the \"Simple mode\" switch at the top of the window."
     }
   }
 }

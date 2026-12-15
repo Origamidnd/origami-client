@@ -73,7 +73,7 @@ const ModeQuestion = () => {
         </h2>
       </div>
       <p className="a3-meta a3-srv__lead">{t('origami.simple.choice.lead')}</p>
-      <ModeChoice stacked note onDone={markModeAsked} />
+      <ModeChoice stacked onDone={markModeAsked} />
     </section>
   )
 }

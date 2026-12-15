@@ -23,12 +23,9 @@ import { version } from '@root/package.json'
 
 import { openSendDiagnostics } from '../check/send-diagnostics-store'
 import { ORIGAMI_LINKS } from '../links'
-import { markModeAsked } from '../simple-mode'
 import { Gl, Ic } from '../ui/icons'
 import { useExpertToggle } from '../use-expert-toggle'
 import { usePackageManager } from '../use-package-manager'
-
-import { ModeChoice } from './mode-choice'
 
 // Native names, so people find their language whatever the current one is.
 const LANGUAGE_NAMES: Record<string, string> = {
@@ -221,12 +218,6 @@ export const OrigamiSettings = ({ children }: { children?: ReactNode }) => {
       </div>
 
       <div className="a3-settings">
-        <Group label={t('origami.simple.choice.section')}>
-          <ModeChoice onDone={markModeAsked} />
-        </Group>
-
-        <hr className="a3-crease" />
-
         <Group label={t('origami.settings.sections.connection')}>
           <Row
             title={t('origami.settings.autoLaunch.title')}

@@ -222,7 +222,7 @@ export const Welcome = () => {
           />
           <div className="a3-first__mode">
             <b>{t('origami.simple.choice.question')}</b>
-            <ModeChoice note />
+            <ModeChoice />
           </div>
           <div className="a3-power-row">
             <button

@@ -90,9 +90,14 @@
   border-right: 1px solid var(--o-line);
   font-size: 13px;
 
-  // A narrow window has no room for its label; the same switch is in Settings.
+  // The only place to switch it, so it stays in a narrow window too. Next to the update link there
+  // is no room for its label; the tooltip still says what it is.
   @media (max-width: $narrow) {
-    display: none;
+    padding: 0 8px;
+
+    .a3-tlink--update ~ & > span {
+      display: none;
+    }
   }
 }
 

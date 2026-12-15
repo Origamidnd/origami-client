@@ -8,18 +8,12 @@ import { useModeSwitch } from './use-mode-switch'
 interface ModeChoiceProps {
   /** One card under the other, for a narrow place such as the server frame on Home. */
   stacked?: boolean
-  /** The line that says where to change it later: on the first launch and on Home. */
-  note?: boolean
   /** Called once the choice is made, the reset question included. */
   onDone?: () => void
 }
 
-/** How to pick a server, as two cards. */
-export const ModeChoice = ({
-  stacked = false,
-  note = false,
-  onDone,
-}: ModeChoiceProps) => {
+/** How to pick a server, as two cards, asked once; later the switch in the title bar does it. */
+export const ModeChoice = ({ stacked = false, onDone }: ModeChoiceProps) => {
   const { t } = useTranslation()
   const mode = useModeSwitch(onDone)
 
@@ -58,11 +52,9 @@ export const ModeChoice = ({
         {card(true)}
         {card(false)}
       </div>
-      {note && (
-        <p className="a3-meta a3-modechoice__note">
-          {t('origami.simple.choice.note')}
-        </p>
-      )}
+      <p className="a3-meta a3-modechoice__note">
+        {t('origami.simple.choice.note')}
+      </p>
       <ModeResetDialog {...mode.question} />
     </>
   )
