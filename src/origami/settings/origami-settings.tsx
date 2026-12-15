@@ -37,6 +37,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   de: 'Deutsch',
   es: 'Español',
   pt: 'Português',
+  vi: 'Tiếng Việt',
   tr: 'Türkçe',
   fa: 'فارسی',
   ar: 'العربية',
