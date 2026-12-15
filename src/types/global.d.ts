@@ -105,30 +105,6 @@ type IProxyGroupItem = Omit<IProxyItem, 'all'> & {
   all: IProxyItem[]
 }
 
-interface IProxyProviderItem {
-  name: string
-  type: string
-  proxies: IProxyItem[]
-  updatedAt: string
-  vehicleType: string
-  subscriptionInfo?: {
-    Upload: number
-    Download: number
-    Total: number
-    Expire: number
-  }
-}
-
-interface IRuleProviderItem {
-  name: string
-  behavior: string
-  format: string
-  ruleCount: number
-  type: string
-  updatedAt: string
-  vehicleType: string
-}
-
 interface ITrafficItem {
   up: number
   down: number
@@ -787,8 +763,9 @@ interface IProxyConfig
 
 type IVergeConfig = Omit<
   Partial<import('@/services/bindings').IVerge_Serialize>,
-  'theme_setting'
+  'theme_setting' | 'origami_routes'
 > & {
+  origami_routes?: import('@/services/bindings').IOrigamiRoute[] | null
   theme_setting?:
     | (import('@/services/bindings').IVergeTheme & {
         background_image?: string

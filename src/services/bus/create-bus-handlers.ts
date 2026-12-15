@@ -33,9 +33,7 @@ export interface BusHandlerDeps {
 /**
  * Pure per-event handler table for the bus. Handlers may trigger documented
  * side effects (SWR revalidation, notice toasts) but write store state only
- * through dispatched pure actions. Created exactly once per bus mount; the
- * throttles below live in the returned closure, mirroring the previous
- * scattered listeners.
+ * through dispatched pure actions. Created exactly once per bus mount.
  */
 export const createEventBus = (deps: BusHandlerDeps) => {
   let lastProfileId: string | null = null

@@ -5,6 +5,7 @@
 const MARKER: &str = "/usr/share/origamivpn/package-manager";
 
 /// Package manager that owns this install, e.g. `pacman`; `None` when the built-in updater applies.
+#[cfg_attr(not(target_os = "linux"), allow(clippy::missing_const_for_fn))]
 pub fn system_package_manager() -> Option<String> {
     #[cfg(target_os = "linux")]
     {

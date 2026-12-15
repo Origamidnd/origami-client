@@ -1,6 +1,6 @@
 import { usePackageManager } from '@/origami/use-package-manager'
 import { fetchCacheData, setCacheData, useQuery } from '@/services/query-client'
-import { checkUpdateSafe } from '@/services/update'
+import { checkForUpdate } from '@/services/update'
 
 import { useVerge } from './use-verge'
 
@@ -27,7 +27,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const RETRY_AFTER_FAILURE_MS = 30 * 60 * 1000
 
 const fetchUpdate = async () => {
-  const result = await checkUpdateSafe()
+  const result = await checkForUpdate()
   updateLastCheckTime()
   return result
 }

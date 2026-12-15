@@ -1,1 +1,5 @@
-export type { LinkState, NoticeStatus, VergeEventPayloads } from './bindings'
+export type {
+  LinkState,
+  NoticeStatus,
+  VergeEventPayloads_Serialize as VergeEventPayloads,
+} from './bindings'

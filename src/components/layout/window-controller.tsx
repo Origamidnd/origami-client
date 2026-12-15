@@ -1,10 +1,5 @@
 import { Box, IconButton } from '@mui/material'
-import {
-  forwardRef,
-  type PointerEvent,
-  useCallback,
-  useImperativeHandle,
-} from 'react'
+import { type PointerEvent, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useWindowControls } from '@/hooks/use-window'
@@ -16,6 +11,8 @@ import {
   RestoreGlyph,
 } from '@/origami/window-glyphs'
 import getSystem from '@/utils/get-system'
+
+const OS = getSystem()
 
 const RESIZE_HANDLES = [
   { direction: 'North', position: 'north' },
@@ -50,7 +47,7 @@ export const WindowResizeHandles = () => {
     [currentWindow],
   )
 
-  if (getSystem() !== 'linux' || maximized) return null
+  if (OS !== 'linux' || maximized) return null
 
   return (
     <div
@@ -70,39 +67,12 @@ export const WindowResizeHandles = () => {
   )
 }
 
-export const WindowControls = forwardRef(function WindowControls(props, ref) {
+export const WindowControls = () => {
   const OS = getSystem()
   // OrigamiVPN: the glyph-only buttons need a name for screen readers and a hover title.
   const { t } = useTranslation()
-  const {
-    currentWindow,
-    maximized,
-    minimize,
-    close,
-    toggleFullscreen,
-    toggleMaximize,
-  } = useWindowControls()
+  const { maximized, minimize, close, toggleMaximize } = useWindowControls()
   const { guardedClose, trayHint } = useTrayHint(close)
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      currentWindow,
-      maximized,
-      minimize,
-      close,
-      toggleFullscreen,
-      toggleMaximize,
-    }),
-    [
-      currentWindow,
-      maximized,
-      minimize,
-      close,
-      toggleFullscreen,
-      toggleMaximize,
-    ],
-  )
 
   // 通过前端对 tauri 窗口进行翻转全屏时会短暂地与系统图标重叠渲染。
   // 这可能是上游缺陷，保险起见跨平台以窗口的最大化翻转为准。
@@ -219,4 +189,4 @@ export const WindowControls = forwardRef(function WindowControls(props, ref) {
       )}
     </Box>
   )
-})
+}

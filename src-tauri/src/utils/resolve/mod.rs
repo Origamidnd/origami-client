@@ -1,8 +1,6 @@
 use crate::core::notify::NoticeStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::Result;
-
 use crate::{
     config::Config,
     core::{
@@ -14,7 +12,7 @@ use crate::{
         service::{SERVICE_MANAGER, ServiceManager},
         tray::Tray,
     },
-    core::{auto_backup::AutoBackupManager, autostart::AUTOSTART_ARG, lightweight::auto_lightweight_boot},
+    core::{auto_backup, autostart::AUTOSTART_ARG, lightweight::auto_lightweight_boot},
     feat,
     process::AsyncHandler,
     utils::{init, server, window_manager::WindowManager},
@@ -87,9 +85,7 @@ async fn resolve_setup() {
     // OrigamiVPN: on its own. The startup install waits for the person to answer its window and
     // for a working link; inside the join it held back the link watch below, so a core that came
     // up dead stayed dead until the answer (VM 18.11).
-    AsyncHandler::spawn(|| async {
-        init_silent_updater().await;
-    });
+    init_silent_updater();
 
     let _ = futures::join!(
         core_init,
@@ -107,18 +103,6 @@ async fn resolve_setup() {
     Handle::refresh_clash();
     refresh_tray_menu().await;
     resolve_done();
-}
-
-pub async fn resolve_reset_async() -> Result<(), anyhow::Error> {
-    CoreManager::global().stop_core().await?;
-
-    #[cfg(target_os = "macos")]
-    {
-        use dns::restore_public_dns;
-        restore_public_dns().await?;
-    }
-
-    Ok(())
 }
 
 fn init_scheme() {
@@ -175,25 +159,22 @@ async fn init_auto_lightweight_boot() {
 }
 
 async fn init_auto_backup() {
-    logging_error!(Type::Setup, AutoBackupManager::global().init().await);
+    auto_backup::init().await;
 }
 
-async fn init_silent_updater() {
+fn init_silent_updater() {
     use crate::core::SilentUpdater;
     use crate::core::handle::Handle;
 
     logging!(debug, Type::Setup, "Initializing silent updater...");
 
     let app_handle = Handle::app_handle();
-
-    // Install cached updates before starting background checks.
-    if SilentUpdater::global().try_install_on_startup(app_handle).await {
-        logging!(info, Type::Setup, "Update installed at startup, restarting...");
-        feat::restart_app().await;
-    }
-
     let app_handle = app_handle.clone();
     tokio::spawn(async move {
+        if SilentUpdater::global().try_install_on_startup(&app_handle).await {
+            logging!(info, Type::Setup, "Update installed at startup, restarting...");
+            feat::restart_app().await;
+        }
         SilentUpdater::global().start_background_check(app_handle).await;
     });
 

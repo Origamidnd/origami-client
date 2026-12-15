@@ -6,6 +6,7 @@ pub mod notification;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, specta::Type)]
 pub enum NoticeStatus {
+    /// OrigamiVPN: a plain message by its translation key (the link watch uses it).
     #[serde(rename = "info")]
     Info,
     #[serde(rename = "import_sub_url::ok")]

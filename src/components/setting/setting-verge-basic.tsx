@@ -48,6 +48,7 @@ const languageOptions = supportedLanguages.map((code) => {
     jp: '日本語',
     zhtw: '繁體中文',
     pt: 'Português',
+    vi: 'Tiếng Việt',
   }
   const label = labels[code] || code
   return { code, label }
@@ -74,7 +75,7 @@ const SettingVergeBasic = ({ onError, embedded = false }: Props) => {
   const backupRef = useRef<DialogRef>(null)
 
   const onChangeData = (patch: any) => {
-    mutateVerge({ ...verge, ...patch }, false)
+    mutateVerge((prev) => ({ ...prev, ...patch }))
   }
 
   const onCopyClashEnv = useCallback(async () => {
@@ -104,6 +105,7 @@ const SettingVergeBasic = ({ onError, embedded = false }: Props) => {
 
       {!embedded && (
         <SettingItem
+          data-setting-target="settings.components.verge.basic.fields.language"
           label={t('settings.components.verge.basic.fields.language')}
         >
           <GuardState
@@ -126,6 +128,7 @@ const SettingVergeBasic = ({ onError, embedded = false }: Props) => {
 
       {!embedded && (
         <SettingItem
+          data-setting-target="settings.components.verge.basic.fields.themeMode"
           label={t('settings.components.verge.basic.fields.themeMode')}
         >
           <GuardState
@@ -141,6 +144,7 @@ const SettingVergeBasic = ({ onError, embedded = false }: Props) => {
 
       {OS !== 'linux' && (
         <SettingItem
+          data-setting-target="settings.components.verge.basic.fields.trayClickEvent"
           label={t('settings.components.verge.basic.fields.trayClickEvent')}
         >
           <GuardState
@@ -174,6 +178,7 @@ const SettingVergeBasic = ({ onError, embedded = false }: Props) => {
       )}
 
       <SettingItem
+        data-setting-target="settings.components.verge.basic.fields.copyEnvType"
         label={t('settings.components.verge.basic.fields.copyEnvType')}
         extra={
           <TooltipIcon icon={ContentCopyRounded} onClick={onCopyClashEnv} />
@@ -197,6 +202,7 @@ const SettingVergeBasic = ({ onError, embedded = false }: Props) => {
       </SettingItem>
 
       <SettingItem
+        data-setting-target="settings.components.verge.basic.fields.startPage"
         label={t('settings.components.verge.basic.fields.startPage')}
       >
         <GuardState
@@ -219,6 +225,7 @@ const SettingVergeBasic = ({ onError, embedded = false }: Props) => {
       </SettingItem>
 
       <SettingItem
+        data-setting-target="settings.components.verge.basic.fields.startupScript"
         label={t('settings.components.verge.basic.fields.startupScript')}
       >
         <GuardState
@@ -236,6 +243,7 @@ const SettingVergeBasic = ({ onError, embedded = false }: Props) => {
             endAdornment={
               <>
                 <Button
+                  data-setting-target="settings.components.verge.basic.actions.browse"
                   onClick={async () => {
                     const selected = await open({
                       directory: false,
@@ -272,21 +280,25 @@ const SettingVergeBasic = ({ onError, embedded = false }: Props) => {
       </SettingItem>
 
       <SettingItem
+        data-setting-target="settings.components.verge.basic.fields.themeSetting"
         onClick={() => themeRef.current?.open()}
         label={t('settings.components.verge.basic.fields.themeSetting')}
       />
 
       <SettingItem
+        data-setting-target="settings.components.verge.basic.fields.layoutSetting"
         onClick={() => layoutRef.current?.open()}
         label={t('settings.components.verge.basic.fields.layoutSetting')}
       />
 
       <SettingItem
+        data-setting-target="settings.components.verge.basic.fields.misc"
         onClick={() => miscRef.current?.open()}
         label={t('settings.components.verge.basic.fields.misc')}
       />
 
       <SettingItem
+        data-setting-target="settings.components.verge.basic.fields.hotkeySetting"
         onClick={() => hotkeyRef.current?.open()}
         label={t('settings.components.verge.basic.fields.hotkeySetting')}
       />

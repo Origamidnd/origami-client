@@ -14,6 +14,13 @@ pub mod network {
     }
 }
 
+pub mod sysproxy {
+    /// Single source of the macOS default bypass list; both proxy backends compose from it.
+    #[cfg(target_os = "macos")]
+    pub const MACOS_DEFAULT_BYPASS: &str =
+        "127.0.0.1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,localhost,*.local,*.crashlytics.com,<local>";
+}
+
 pub mod timing {
     use super::Duration;
 
@@ -34,12 +41,6 @@ pub mod timing {
     pub const SERVICE_WAIT_MAX: Duration = Duration::from_millis(30000);
     #[cfg(target_os = "windows")]
     pub const SERVICE_WAIT_INTERVAL: Duration = Duration::from_millis(200);
-
-    // 回退 sidecar 后继续等待服务就绪并尝试交接。
-    #[cfg(target_os = "windows")]
-    pub const SERVICE_HANDOFF_WINDOW: Duration = Duration::from_secs(120);
-    #[cfg(target_os = "windows")]
-    pub const SERVICE_HANDOFF_INTERVAL: Duration = Duration::from_secs(2);
 
     // 交接时等待 sidecar 释放 ext-controller 通道。
     #[cfg(target_os = "windows")]
@@ -63,30 +64,10 @@ pub mod files {
 pub mod tun {
     pub const DEFAULT_STACK: &str = "mips";
 
-    pub const DEFAULT_MTU: u16 = 1500;
-
     pub const DNS_HIJACK: &[&str] = &["any:53"];
 
     /// OrigamiVPN: on Windows the core blocks IPv6 and port-53 DNS that try to leave past the TUN
     /// (our servers do not route IPv6, so it would go out with the real address). Elsewhere the
     /// upstream default stays until it is tested there.
     pub const DEFAULT_STRICT_ROUTE: bool = cfg!(target_os = "windows");
-
-    /// Saved dialog fields; `enable` belongs to the verge switch.
-    /// OrigamiVPN: the TUN adapter's name on Windows and Linux.
-    pub const DEVICE_NAME: &str = "OrigamiVPN";
-
-    pub const GUI_KEYS: &[&str] = &[
-        "stack",
-        "device",
-        "auto-route",
-        "route-exclude-address",
-        #[cfg(target_os = "linux")]
-        "auto-redirect",
-        "auto-detect-interface",
-        "dns-hijack",
-        "dns-mode",
-        "strict-route",
-        "mtu",
-    ];
 }

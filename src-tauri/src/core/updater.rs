@@ -1,21 +1,20 @@
 use crate::{config::Config, singleton, utils::dirs};
 use anyhow::{Context as _, Result};
-use chrono::Utc;
 use clash_verge_logging::{Type, logging};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
 use tauri_plugin_updater::{Update, UpdaterExt as _};
 use tokio_util::sync::CancellationToken;
 
 pub struct SilentUpdater {
-    update_ready: AtomicBool,
     manual_cancel: Mutex<Option<CancellationToken>>,
     background_cancel: Mutex<Option<CancellationToken>>,
+    download_lock: tokio::sync::Mutex<()>,
 }
 
 #[derive(Serialize, specta::Type)]
@@ -31,21 +30,16 @@ singleton!(SilentUpdater, SILENT_UPDATER);
 impl SilentUpdater {
     const fn new() -> Self {
         Self {
-            update_ready: AtomicBool::new(false),
             manual_cancel: Mutex::new(None),
             background_cancel: Mutex::new(None),
+            download_lock: tokio::sync::Mutex::const_new(()),
         }
-    }
-
-    pub fn is_update_ready(&self) -> bool {
-        self.update_ready.load(Ordering::Acquire)
     }
 }
 
 #[derive(Serialize, Deserialize)]
 struct UpdateCacheMeta {
     version: String,
-    downloaded_at: String,
 }
 
 impl SilentUpdater {
@@ -53,36 +47,45 @@ impl SilentUpdater {
         Ok(dirs::app_home_dir()?.join("update_cache"))
     }
 
-    fn write_cache(bytes: &[u8], version: &str) -> Result<()> {
+    /// Writes the payload through a temp file so a crash leaves no partial `pending_update.bin`;
+    /// installer-sized IO stays off the async runtime.
+    async fn write_cache(bytes: Vec<u8>, version: &str) -> Result<()> {
         let cache_dir = Self::cache_dir()?;
-        std::fs::create_dir_all(&cache_dir)
-            .with_context(|| format!("failed to create update cache directory {}", cache_dir.display()))?;
+        let version = version.to_owned();
+        tokio::task::spawn_blocking(move || -> Result<()> {
+            std::fs::create_dir_all(&cache_dir)
+                .with_context(|| format!("failed to create update cache directory {}", cache_dir.display()))?;
 
-        let bin_path = cache_dir.join("pending_update.bin");
-        std::fs::write(&bin_path, bytes)
-            .with_context(|| format!("failed to write update cache {}", bin_path.display()))?;
+            let bin_path = cache_dir.join("pending_update.bin");
+            let tmp_path = cache_dir.join("pending_update.bin.tmp");
+            std::fs::write(&tmp_path, &bytes)
+                .with_context(|| format!("failed to write update cache {}", tmp_path.display()))?;
+            std::fs::rename(&tmp_path, &bin_path)
+                .with_context(|| format!("failed to rename update cache {}", bin_path.display()))?;
 
-        let meta = UpdateCacheMeta {
-            version: version.to_string(),
-            downloaded_at: Utc::now().to_rfc3339(),
-        };
-        let meta_path = cache_dir.join("pending_update.json");
-        std::fs::write(&meta_path, serde_json::to_string_pretty(&meta)?)
-            .with_context(|| format!("failed to write update metadata {}", meta_path.display()))?;
+            let meta = UpdateCacheMeta { version };
+            let meta_path = cache_dir.join("pending_update.json");
+            std::fs::write(&meta_path, serde_json::to_string_pretty(&meta)?)
+                .with_context(|| format!("failed to write update metadata {}", meta_path.display()))?;
 
-        logging!(
-            info,
-            Type::System,
-            "Update cache written: version={}, size={} bytes",
-            version,
-            bytes.len()
-        );
-        Ok(())
+            logging!(
+                info,
+                Type::System,
+                "Update cache written: version={}, size={} bytes",
+                meta.version,
+                bytes.len()
+            );
+            Ok(())
+        })
+        .await?
     }
 
-    fn read_cache_bytes() -> Result<Vec<u8>> {
+    async fn read_cache_bytes() -> Result<Vec<u8>> {
         let bin_path = Self::cache_dir()?.join("pending_update.bin");
-        std::fs::read(&bin_path).with_context(|| format!("failed to read update cache {}", bin_path.display()))
+        tokio::task::spawn_blocking(move || {
+            std::fs::read(&bin_path).with_context(|| format!("failed to read update cache {}", bin_path.display()))
+        })
+        .await?
     }
 
     fn read_cache_meta() -> Result<UpdateCacheMeta> {
@@ -105,28 +108,31 @@ impl SilentUpdater {
         }
     }
 
-    fn delete_cache() {
+    async fn delete_cache() {
         if let Ok(cache_dir) = Self::cache_dir()
             && cache_dir.exists()
         {
-            if let Err(e) = std::fs::remove_dir_all(&cache_dir) {
-                logging!(
-                    warn,
-                    Type::System,
-                    "Failed to delete update cache {}: {e}",
-                    cache_dir.display()
-                );
-            } else {
-                logging!(info, Type::System, "Update cache deleted");
+            let display = cache_dir.display().to_string();
+            match tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&cache_dir)).await {
+                Ok(Ok(())) => logging!(info, Type::System, "Update cache deleted"),
+                Ok(Err(e)) => logging!(warn, Type::System, "Failed to delete update cache {display}: {e}"),
+                Err(e) => logging!(warn, Type::System, "Failed to delete update cache {display}: {e}"),
             }
         }
     }
 
     /// Returns the cached installer for `update`, deleting a cache that does not match it.
-    fn verified_cache(update: &Update) -> Option<Vec<u8>> {
-        let meta = Self::read_cache_meta().ok()?;
+    async fn verified_cache(update: &Update) -> Option<Vec<u8>> {
+        let meta = match Self::read_cache_meta() {
+            Ok(meta) => meta,
+            // A bin without its meta comes from an interrupted write.
+            Err(_) => {
+                Self::delete_cache().await;
+                return None;
+            }
+        };
         let bytes = if meta.version == update.version {
-            Self::read_cache_bytes().and_then(|bytes| {
+            Self::read_cache_bytes().await.and_then(|bytes| {
                 update.verify(&bytes)?;
                 Ok(bytes)
             })
@@ -142,7 +148,7 @@ impl SilentUpdater {
                     "Update cache v{} is unusable: {e:#}, cleaning up",
                     meta.version
                 );
-                Self::delete_cache();
+                Self::delete_cache().await;
                 None
             }
         }
@@ -191,11 +197,13 @@ fn nsis_language_id(app_language: &str) -> &'static str {
     match app_language {
         "zh" | "zhtw" => "2052", // SimpChinese
         "ru" => "1049",          // Russian
+        "vi" => "1066",          // Vietnamese
         _ => "1033",             // English
     }
 }
 
-/// Same wire shape as the updater plugin's JS `DownloadEvent`.
+/// Same wire shape as the updater plugin's JS `DownloadEvent`, plus `Installing` when the
+/// install starts.
 #[derive(Clone, Serialize, specta::Type)]
 #[serde(tag = "event", content = "data")]
 pub enum DownloadEvent {
@@ -208,6 +216,7 @@ pub enum DownloadEvent {
         chunk_length: usize,
     },
     Finished,
+    Installing,
 }
 
 // OrigamiVPN: GitHub first, then our own copy of the release behind the subscription host, which
@@ -218,6 +227,10 @@ const MIRROR: &str = "https://sub.origamivpn.pro/client/";
 /// A source delivering less than this per window is dropped for the next one.
 const MIN_PROGRESS: u64 = 1024 * 1024;
 const PROGRESS_WINDOW: Duration = Duration::from_secs(30);
+#[cfg(target_os = "windows")]
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(not(target_os = "windows"))]
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The manifest's URL, then the same file on the mirror (`<tag>/<file>`).
 fn download_sources(url: &tauri::Url) -> Vec<tauri::Url> {
@@ -348,11 +361,22 @@ impl SilentUpdater {
         within_check_timeout(updater_builder.build()?.check()).await
     }
 
+    /// Installs verified bytes, dropping the cache first so a failure leaves nothing to
+    /// re-trigger. A timeout abandons the await, not the detached install task; a successful
+    /// Windows install exits the process inside the plugin (#2558).
     async fn install(update: Update, bytes: Vec<u8>) -> Result<()> {
-        Ok(tokio::task::spawn_blocking(move || update.install(&bytes)).await??)
+        Self::delete_cache().await;
+        let install = tokio::task::spawn_blocking(move || update.install(&bytes));
+        match tokio::time::timeout(INSTALL_TIMEOUT, install).await {
+            Ok(result) => Ok(result??),
+            Err(_) => Err(anyhow::anyhow!(
+                "install timed out after {INSTALL_TIMEOUT:?}; it may still finish in the background"
+            )),
+        }
     }
 
-    /// Installs a newer cached update before normal startup, if the user confirms.
+    /// OrigamiVPN: installs a newer downloaded update at startup, if the user confirms. Upstream
+    /// dropped this in favour of its update dialog; here an update installs on the next launch.
     pub async fn try_install_on_startup(&self, app_handle: &tauri::AppHandle) -> bool {
         if let Some(manager) = crate::utils::package::system_package_manager() {
             logging!(
@@ -360,11 +384,11 @@ impl SilentUpdater {
                 Type::System,
                 "Updates come from {manager}, skipping the built-in updater"
             );
-            Self::delete_cache();
+            Self::delete_cache().await;
             return false;
         }
         if !Config::verge().await.latest_arc().auto_check_update.unwrap_or(true) {
-            Self::delete_cache();
+            Self::delete_cache().await;
             return false;
         }
 
@@ -385,7 +409,7 @@ impl SilentUpdater {
                 cached_version,
                 current_version
             );
-            Self::delete_cache();
+            Self::delete_cache().await;
             return false;
         }
 
@@ -415,20 +439,35 @@ impl SilentUpdater {
             return false;
         }
 
-        // OrigamiVPN: shown right after the click, so the check and the UAC prompt do not look
-        // like nothing happened.
+        // The same slot as the dialog's install, so the two cannot run together.
+        {
+            let mut slot = self.manual_cancel.lock();
+            if slot.is_some() {
+                return false;
+            }
+            *slot = Some(CancellationToken::new());
+        }
+        // Shown right after the click, so the check and the UAC prompt do not look like nothing
+        // happened.
         Self::show_update_splash(app_handle, cached_version);
+        let installed = self.install_cached(app_handle).await;
+        self.manual_cancel.lock().take();
+        if !installed {
+            Self::close_update_splash(app_handle);
+        }
+        installed
+    }
 
+    async fn install_cached(&self, app_handle: &tauri::AppHandle) -> bool {
         let update = match with_retries(STARTUP_CHECK_ATTEMPTS, STARTUP_CHECK_PAUSE, || Self::check(app_handle)).await {
-            Ok(Some(u)) => u,
+            Ok(Some(update)) => update,
             Ok(None) => {
                 logging!(
                     info,
                     Type::System,
                     "No update available from server, cache may be stale, cleaning up"
                 );
-                Self::delete_cache();
-                Self::close_update_splash(app_handle);
+                Self::delete_cache().await;
                 return false;
             }
             Err(e) => {
@@ -437,37 +476,22 @@ impl SilentUpdater {
                     Type::System,
                     "Failed to check for update at startup: {e:#}, will retry next launch"
                 );
-                Self::close_update_splash(app_handle);
                 return false; // Keep cache for next attempt
             }
         };
 
-        let Some(bytes) = Self::verified_cache(&update) else {
-            Self::close_update_splash(app_handle);
+        let Some(bytes) = Self::verified_cache(&update).await else {
             return false;
         };
-
         let version = update.version.clone();
         logging!(info, Type::System, "Installing cached update v{version} at startup...");
-
-        // `install()` may hang (#2558); on Windows NSIS can take over without returning.
-        let install = tokio::time::timeout(std::time::Duration::from_secs(30), Self::install(update, bytes));
-        match install
-            .await
-            .unwrap_or_else(|_| Err(anyhow::anyhow!("install timed out (30s)")))
-        {
+        match Self::install(update, bytes).await {
             Ok(()) => {
                 logging!(info, Type::System, "Update v{version} install triggered at startup");
-                Self::delete_cache();
                 true
             }
             Err(e) => {
-                logging!(
-                    warn,
-                    Type::System,
-                    "Startup install failed: {e:#}, will retry next launch"
-                );
-                Self::close_update_splash(app_handle);
+                logging!(warn, Type::System, "Startup install failed: {e:#}");
                 false
             }
         }
@@ -482,9 +506,13 @@ impl SilentUpdater {
         on_event: impl Fn(DownloadEvent) + Sync,
     ) -> Result<InstallUpdateOutcome> {
         let cancel = CancellationToken::new();
-        *self.manual_cancel.lock() = Some(cancel.clone());
+        {
+            let mut slot = self.manual_cancel.lock();
+            anyhow::ensure!(slot.is_none(), "an update install is already in progress");
+            *slot = Some(cancel.clone());
+        }
         let prepared = tokio::select! {
-            prepared = Self::prepare_install(app_handle, version, on_event) => Some(prepared),
+            prepared = self.prepare_install(app_handle, version, &on_event) => Some(prepared),
             () = cancel.cancelled() => None,
         };
         // `cancel_download` cancels under the lock, so once the token is taken back its state is
@@ -499,15 +527,16 @@ impl SilentUpdater {
         };
 
         logging!(info, Type::System, "Installing update v{version}...");
+        on_event(DownloadEvent::Installing);
         Self::install(update, bytes).await?;
-        Self::delete_cache();
         Ok(InstallUpdateOutcome::Installed)
     }
 
     async fn prepare_install(
+        &self,
         app_handle: &tauri::AppHandle,
         version: &str,
-        on_event: impl Fn(DownloadEvent) + Sync,
+        on_event: &(impl Fn(DownloadEvent) + Sync),
     ) -> Result<Option<(Update, Vec<u8>)>> {
         let Some(update) = Self::check(app_handle)
             .await?
@@ -515,7 +544,8 @@ impl SilentUpdater {
         else {
             return Ok(None);
         };
-        let bytes = match Self::verified_cache(&update) {
+        let _download_guard = self.download_lock.lock().await;
+        let bytes = match Self::verified_cache(&update).await {
             Some(bytes) => bytes,
             None => download(&update, on_event).await?,
         };
@@ -530,13 +560,12 @@ impl SilentUpdater {
     }
 
     /// Drops the downloaded update and aborts a background download in flight.
-    pub fn discard_pending(&self) {
+    pub async fn discard_pending(&self) {
         let cancel = self.background_cancel.lock().take();
         if let Some(cancel) = cancel {
             cancel.cancel();
         }
-        self.update_ready.store(false, Ordering::Release);
-        Self::delete_cache();
+        Self::delete_cache().await;
     }
 }
 
@@ -634,13 +663,16 @@ impl SilentUpdater {
 
         // The new webview may not accept evaluation immediately.
         std::thread::spawn(move || {
-            use crate::utils::retry::{RetryError, RetryPolicy, retry_sync};
-            let _ = retry_sync(
-                RetryPolicy::fixed(std::num::NonZeroUsize::MIN.saturating_add(9), std::time::Duration::ZERO),
-                |index| {
-                    std::thread::sleep(std::time::Duration::from_millis(100 * (index as u64 + 1)));
-                    window.eval(&js).map_err(RetryError::Retry)
-                },
+            for attempt in 1..=10 {
+                std::thread::sleep(Duration::from_millis(100 * attempt));
+                if window.eval(&js).is_ok() {
+                    return;
+                }
+            }
+            logging!(
+                warn,
+                Type::System,
+                "Update splash stayed empty: the window refused its content"
             );
         });
 
@@ -668,11 +700,6 @@ impl SilentUpdater {
             return Ok(());
         }
 
-        if self.is_update_ready() {
-            logging!(debug, Type::System, "Silent update skipped: update already pending");
-            return Ok(());
-        }
-
         logging!(info, Type::System, "Silent updater: checking for updates...");
 
         let updater = app_handle.updater_builder().timeout(ENDPOINT_TIMEOUT).build()?;
@@ -688,25 +715,16 @@ impl SilentUpdater {
             }
         };
 
-        let version = update.version.clone();
+        let version = update.version.as_str();
         logging!(info, Type::System, "Silent updater: update available: v{version}");
 
-        if let Some(body) = &update.body
-            && body.to_lowercase().contains("break change")
-        {
-            logging!(
-                info,
-                Type::System,
-                "Silent updater: breaking change detected in v{version}, notifying frontend"
-            );
-            super::handle::Handle::notice(
-                super::notify::NoticeStatus::Info,
-                format!("New version v{version} contains breaking changes. Please update manually."),
-            );
+        let download_guard = self.download_lock.lock().await;
+        // A discard that arrived while waiting for the lock must not start a doomed download.
+        if cancel.is_cancelled() {
             return Ok(());
         }
 
-        if Self::verified_cache(&update).is_some() {
+        if Self::verified_cache(&update).await.is_some() {
             logging!(info, Type::System, "Silent updater: v{version} already cached");
         } else {
             logging!(info, Type::System, "Silent updater: downloading v{version}...");
@@ -720,22 +738,25 @@ impl SilentUpdater {
             };
             let bytes = bytes?;
             logging!(info, Type::System, "Silent updater: download complete");
-            Self::write_cache(&bytes, &version)?;
+            Self::write_cache(bytes, version).await?;
         }
+        drop(download_guard);
 
-        // Serialized with `discard_pending` in the verge patch, which holds the same lock.
-        let _config_write = Config::lock_config_write().await;
-        if cancel.is_cancelled() || !Config::verge().await.latest_arc().auto_check_update.unwrap_or(true) {
+        // Serialized with `discard_pending` in the verge patch, which holds the same lock;
+        // the deletion itself is idempotent, so it runs after the lock.
+        let discard = {
+            let _config_write = Config::lock_config_write().await;
+            cancel.is_cancelled() || !Config::verge().await.latest_arc().auto_check_update.unwrap_or(true)
+        };
+        if discard {
             logging!(
                 info,
                 Type::System,
                 "Silent updater: auto check was disabled, discarding v{version}"
             );
-            Self::delete_cache();
+            Self::delete_cache().await;
             return Ok(());
         }
-
-        self.update_ready.store(true, Ordering::Release);
 
         logging!(
             info,

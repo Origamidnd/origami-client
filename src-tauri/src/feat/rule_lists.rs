@@ -73,6 +73,7 @@ pub(crate) fn recheck_after_subscription_update() {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, reason = "tests assert by panicking")]
 mod tests {
     use super::*;
 

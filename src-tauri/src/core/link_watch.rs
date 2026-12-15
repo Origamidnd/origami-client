@@ -652,7 +652,6 @@ mod real {
     use clash_verge_logging::{Type, logging};
     use network_interface::{Addr, NetworkInterface, NetworkInterfaceConfig as _};
     use std::{net::Ipv4Addr, time::SystemTime};
-    use tauri_plugin_mihomo::models::ProxyType;
     use tokio::time;
 
     pub(super) struct CoreEnv;
@@ -674,9 +673,9 @@ mod real {
         let visible = |hidden: Option<bool>| !hidden.unwrap_or(false);
         view.groups
             .iter()
-            .find(|group| visible(group.hidden) && group.proxy_type == ProxyType::Selector)
+            .find(|group| visible(group.hidden) && group.proxy_type == "Selector")
             .or_else(|| view.groups.iter().find(|group| visible(group.hidden)))
-            .map(|group| group.name.clone())
+            .map(|group| group.name.to_string())
     }
 
     // The VPN adapter's own range (Mihomo's default 198.18.0.1/30 lies in it): it comes and goes

@@ -10,18 +10,19 @@ vi.mock('@/services/query-client', () => ({
 }))
 
 const fakeSocket = () => {
-  let listener: ((msg: { type: 'Text'; data: string }) => void) | undefined
+  let listener: ((data: object) => void) | undefined
   const ws = {
     addListener: vi.fn((cb: typeof listener) => {
       listener = cb
       return () => {}
     }),
+    addErrorListener: vi.fn(),
     close: vi.fn(async () => {}),
   }
   return {
     ws: ws as unknown as MihomoWebSocket,
     close: ws.close,
-    tick: () => listener?.({ type: 'Text', data: '{"up":0,"down":0}' }),
+    tick: () => listener?.({ up: 0, down: 0 }),
   }
 }
 

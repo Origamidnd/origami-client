@@ -45,11 +45,10 @@ export const useProxySelection = (options: ProxySelectionOptions = {}) => {
     [onError, onSuccess],
   )
 
-  const handleSelectChange = useCallback(
-    (groupName: string, fixed?: string | null) =>
-      (event: { target: { value: string } }) => {
-        void changeProxy(groupName, event.target.value, fixed)
-      },
+  const select = useCallback(
+    (groupName: string, proxyName: string, fixed?: string | null) => {
+      void changeProxy(groupName, proxyName, fixed)
+    },
     [changeProxy],
   )
 
@@ -65,7 +64,7 @@ export const useProxySelection = (options: ProxySelectionOptions = {}) => {
 
   return {
     changeProxy,
-    handleSelectChange,
+    select,
     handleProxyGroupChange,
   }
 }
