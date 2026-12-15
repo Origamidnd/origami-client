@@ -7,6 +7,13 @@ const params = new URLSearchParams(location.search)
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light'
 let updateChanged = false
 
+// `mockDead = 'Швеция'` in the console: the server whose name ends so stops answering from then on,
+// while the other variants of its country still do.
+const isDead = (name: string) => {
+  const dead = (window as { mockDead?: string }).mockDead
+  return dead !== undefined && name.endsWith(dead)
+}
+
 const verge: Record<string, unknown> = {
   language: params.get('lang') ?? 'ru',
   theme_mode: theme,
@@ -105,7 +112,10 @@ const realProxyView = (fixture: GroupsFixture) => {
               ? 'Hysteria2'
               : 'Vless',
         alive: true,
-        history: type === 'direct' ? [] : history(20 + ((i * 37) % 140)),
+        history:
+          type === 'direct'
+            ? []
+            : history(isDead(name) ? 0 : 20 + ((i * 37) % 140)),
         source: { kind: 'core', proxyName: name },
       },
     ]),
@@ -470,6 +480,7 @@ const handlers: Record<string, (args: any) => unknown> = {
       0,
     )
     // alive=1 keeps every server answering, for screenshots.
+    if (isDead(String(proxyName))) return { delay: 0 }
     return hash % 8 === 0 && params.get('alive') !== '1'
       ? { delay: 0 }
       : { delay: 20 + ((hash * 7) % 160) }

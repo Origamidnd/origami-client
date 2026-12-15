@@ -217,11 +217,11 @@
     },
     "autoLaunch": {
       "title": "Start with the computer",
-      "hint": "OrigamiVPN opens on its own when the computer starts"
+      "hint": "OrigamiVPN starts in the tray by the clock, no window opens"
     },
     "silentStart": {
       "title": "Start minimized",
-      "hint": "Straight to the tray by the clock, no window"
+      "hint": "Also when you open it yourself: straight to the tray by the clock, no window"
     },
     "theme": {
       "title": "Theme",
@@ -316,6 +316,7 @@
     "or": "or",
     "autoVariant": "Pick the fastest variant by myself",
     "autoVariantSwitched": "{{service}}: switched to {{server}}, it is faster now",
+    "autoVariantLeft": "{{service}}: the server did not answer, switched to {{server}}",
     "refreshSub": "Update subscription",
     "refreshingSub": "Updating subscription",
     "noAddress": "address not found",
@@ -579,6 +580,7 @@
     "leadAuto": "Auto: picked by itself, the fastest.",
     "leadPicked": "Picked by you.",
     "silent": "Not answering now. Pick another country or Auto.",
+    "rechecking": "The server did not answer, checking another one in the same country.",
     "viaVpn": "Through the VPN",
     "direct": "Direct",
     "noVpn": "no VPN",
@@ -587,6 +589,7 @@
     "byGroups": "Set up by group",
     "byGroupsHint": "Turns simple mode off: each service can get its own country, and games, music and other sites return to what they were set to.",
     "variantSwitched": "Switched to {{server}}, it is faster now",
+    "variantLeft": "The server did not answer, switched to {{server}}",
     "reset": {
       "title": "Reset to one country?",
       "lead": "Services go through different countries now:",

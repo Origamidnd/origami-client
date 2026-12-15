@@ -30,6 +30,10 @@ const STORAGE_KEY = 'origami.variantPinned'
 const PINNED_EXISTING_KEY = 'origami.variantPinnedExisting'
 const WATCH_EVERY_MS = 10 * 60 * 1000
 const FIRST_WATCH_MS = 60 * 1000
+// The server in use missed a check while another variant of its country answers: look again at once,
+// but not more often than this, so a server that comes and goes does not cause a stream of checks.
+const SILENT_RECHECK_MS = 2 * 1000
+const SILENT_RECHECK_GAP_MS = 60 * 1000
 
 const listeners = new Set<() => void>()
 
@@ -134,6 +138,40 @@ export const pendingSwitches = (services: Service[]): VariantSwitch[] =>
   })
 
 /**
+ * Whether the chosen country may still answer through another variant this app can move to: one that
+ * answered, is being measured or was never measured.
+ */
+export const hasOtherWay = (service: Service) => {
+  const country = chosenCountry(service)
+  return (
+    country !== undefined &&
+    watched(service, country) &&
+    country.variants.some(
+      (option) => option.name !== service.group.now && option.delay !== null,
+    )
+  )
+}
+
+const wentSilent = (country: CountryOption, name?: string) =>
+  country.variants.some(
+    (option) => option.name === name && option.delay === null,
+  )
+
+/** The server in use missed its last check, and its country is worth another look right away. */
+export const needsRecheck = (service: Service) => {
+  const country = chosenCountry(service)
+  return (
+    country !== undefined &&
+    wentSilent(country, service.group.now) &&
+    hasOtherWay(service)
+  )
+}
+
+/** How long to wait before checking a silent server again, given when the last check started. */
+export const silentRecheckDelay = (lastRunAt: number, now: number) =>
+  Math.max(SILENT_RECHECK_MS, lastRunAt + SILENT_RECHECK_GAP_MS - now)
+
+/**
  * Moves that a second measurement repeats. One sample can be a ping spike or a lost probe, and a
  * switch closes every connection of the group, so a move needs the same answer twice.
  */
@@ -164,15 +202,24 @@ export const useApplySwitches = () => {
   return (moves: VariantSwitch[]) => {
     for (const move of moves) {
       handleProxyGroupChange(move.group, { name: move.to.name })
+      const left = wentSilent(move.country, move.group.now)
       if (simpleLeader !== null) {
-        showNotice.info('origami.simple.variantSwitched', {
-          server: switchLabel(move),
-        })
+        showNotice.info(
+          left
+            ? 'origami.simple.variantLeft'
+            : 'origami.simple.variantSwitched',
+          { server: switchLabel(move) },
+        )
       } else {
-        showNotice.info('origami.servers.autoVariantSwitched', {
-          service: serviceTitle(move.group.name).title,
-          server: switchLabel(move),
-        })
+        showNotice.info(
+          left
+            ? 'origami.servers.autoVariantLeft'
+            : 'origami.servers.autoVariantSwitched',
+          {
+            service: serviceTitle(move.group.name).title,
+            server: switchLabel(move),
+          },
+        )
       }
     }
   }
@@ -189,14 +236,39 @@ export const useAutoVariantWatch = () => {
   const apply = useApplySwitches()
   const latestRef = useRef({ proxyView, apply, refreshProxy, verge })
   latestRef.current = { proxyView, apply, refreshProxy, verge }
+  const runRef = useRef<() => void>(() => {})
+  const lastRunRef = useRef(0)
+  const recheckRef = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => {
     if (proxyView) pinExistingChoicesOnce(buildServices(proxyView))
   }, [proxyView])
 
+  // Armed once and left to fire: the proxies refresh more often than the gap between two checks.
+  useEffect(() => {
+    if (recheckRef.current || !proxyView) return
+    if (!buildServices(proxyView).some(needsRecheck)) return
+    recheckRef.current = setTimeout(
+      () => {
+        recheckRef.current = undefined
+        runRef.current()
+      },
+      silentRecheckDelay(lastRunRef.current, Date.now()),
+    )
+  }, [proxyView])
+
+  useEffect(
+    () => () => {
+      clearTimeout(recheckRef.current)
+      recheckRef.current = undefined
+    },
+    [],
+  )
+
   useEffect(() => {
     let stopped = false
-    const run = async () => {
+    let busy = false
+    const check = async () => {
       const { proxyView: view, verge: settings } = latestRef.current
       if (!view) return
       const services = buildServices(view)
@@ -234,6 +306,17 @@ export const useAutoVariantWatch = () => {
       if (!second) return
       latestRef.current.apply(confirmedSwitches(first, second))
     }
+    const run = async () => {
+      if (busy) return
+      busy = true
+      lastRunRef.current = Date.now()
+      try {
+        await check()
+      } finally {
+        busy = false
+      }
+    }
+    runRef.current = () => void run()
     const first = setTimeout(() => void run(), FIRST_WATCH_MS)
     const every = setInterval(() => void run(), WATCH_EVERY_MS)
     return () => {

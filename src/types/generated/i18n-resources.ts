@@ -646,6 +646,7 @@ export interface TranslationResources {
         autoNowShort: string
         autoTitle: string
         autoVariant: string
+        autoVariantLeft: string
         autoVariantSwitched: string
         blocks: {
           extra: string
@@ -821,6 +822,7 @@ export interface TranslationResources {
         legend: string
         noVpn: string
         orOwn: string
+        rechecking: string
         reset: {
           apply: string
           body: string
@@ -833,6 +835,7 @@ export interface TranslationResources {
         sheetHint: string
         silent: string
         title: string
+        variantLeft: string
         variantSwitched: string
         viaVpn: string
       }

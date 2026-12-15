@@ -7,6 +7,7 @@ import { useProxiesData } from '@/providers/app-data-context'
 import { showNotice } from '@/services/notice-service'
 
 import { formatSpeed } from '../format-bytes'
+import { hasOtherWay } from '../servers/auto-variant'
 import { countryLabel } from '../servers/country'
 import { serviceTitle } from '../servers/model'
 import { autoNodeOf, routeOf, type ServiceRoute } from '../servers/route'
@@ -142,6 +143,8 @@ const SimpleFrame = ({
     (state === 'on' || state === 'expired') &&
     'delay' in route &&
     route.delay === null
+  // Another variant of the country may answer: the background check moves there by itself.
+  const rechecking = silent && hasOtherWay(leader)
 
   return (
     <section
@@ -173,18 +176,22 @@ const SimpleFrame = ({
         )}
         {'label' in route &&
           livePing(
-            state,
+            rechecking ? 'connecting' : state,
             route,
             t('origami.home.server.waiting'),
             t('origami.ping.none'),
           )}
       </div>
-      <p className={`a3-meta a3-srv__lead${silent ? ' a3-danger' : ''}`}>
-        {silent
-          ? t('origami.simple.silent')
-          : simple.country === ''
-            ? t('origami.simple.leadAuto')
-            : t('origami.simple.leadPicked')}
+      <p
+        className={`a3-meta a3-srv__lead${silent && !rechecking ? ' a3-danger' : ''}`}
+      >
+        {rechecking
+          ? t('origami.simple.rechecking')
+          : silent
+            ? t('origami.simple.silent')
+            : simple.country === ''
+              ? t('origami.simple.leadAuto')
+              : t('origami.simple.leadPicked')}
       </p>
       <dl className="a3-srv__flow">
         <dt className="a3-muted">{t('origami.simple.viaVpn')}</dt>
