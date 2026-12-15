@@ -65,7 +65,7 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
   const [checkedAt, setCheckedAt] = useState<number | null>(null)
   const [exit, setExit] = useState<ExitInfo | null>(null)
   const [noInternet, setNoInternet] = useState(false)
-  const wasConnectedRef = useRef(connected)
+  const wasConnectedRef = useRef(false)
 
   const run = useLockFn(async (auto = false) => {
     setRunning(true)
@@ -124,7 +124,8 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
     runRef.current = run
   })
 
-  // Check once right after connecting, so people see the result without pressing anything.
+  // Check once right after connecting, and when Home opens with the VPN already on (the results do
+  // not outlive the tab), so people see the result without pressing anything.
   useEffect(() => {
     const justConnected = connected && !wasConnectedRef.current
     wasConnectedRef.current = connected

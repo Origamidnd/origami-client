@@ -44,6 +44,11 @@ const NO_INTERNET_RESTART: Duration = Duration::from_secs(30 * 60);
 const HANG_RETRY: Duration = Duration::from_secs(5 * 60);
 const HANG_RETRY_MAX: Duration = Duration::from_secs(30 * 60);
 
+// The core tries to open its TUN three times, 15 s apart, and then goes on without it (a wintun device
+// left by a killed core, VM 15.12): its servers answer, while the computer's traffic goes past the
+// VPN. This long without the TUN is a failure, and the core is restarted to get it.
+const TUN_WAIT: Duration = Duration::from_secs(35);
+
 const PROBE_URL: &str = "https://www.gstatic.com/generate_204";
 // A subscription limited to Telegram (the grace period after it ends) passes nothing else, and for
 // it the VPN works when Telegram does. Tried only after the first one failed.
@@ -179,6 +184,8 @@ pub(crate) trait Env: Send + Sync + 'static {
     /// Names resolve the way programs resolve them, through the system. True outside "whole
     /// computer" mode: there programs do not depend on our TUN for names.
     fn system_dns(&self) -> impl Future<Output = bool> + Send;
+    /// The whole computer should go through the VPN, but the core runs without its TUN.
+    fn tun_missing(&self) -> impl Future<Output = bool> + Send;
     fn diagnose(&self) -> impl Future<Output = Verdict> + Send;
     fn flush_dns(&self) -> impl Future<Output = ()> + Send;
     /// Only the connections through the VPN: the ones past it work on, games among them.
@@ -431,9 +438,18 @@ async fn until(at: Option<Instant>) {
     }
 }
 
+#[derive(Debug, Default)]
+struct TunWatch {
+    missing_since: Option<Instant>,
+    next_restart: Option<Instant>,
+    pause: Option<Duration>,
+    restarted: bool,
+}
+
 struct Watch<E> {
     env: E,
     planner: Planner,
+    tun: TunWatch,
     dns_fails: u32,
     pending: Option<Pending>,
     confirm: Option<Instant>,
@@ -484,6 +500,10 @@ impl<E: Env> Watch<E> {
     /// failed lookup waits for the next one: the state stays as it was.
     async fn servers_reached(&mut self) -> Option<LinkState> {
         self.planner.servers_reached();
+        if !self.tun_is_up().await {
+            self.dns_fails = 0;
+            return Some(LinkState::Down);
+        }
         if self.env.system_dns().await {
             self.dns_fails = 0;
             return Some(LinkState::Ok);
@@ -496,10 +516,41 @@ impl<E: Env> Watch<E> {
         Some(LinkState::Conflict)
     }
 
+    /// False when the whole computer should go through the VPN and the core has no TUN for it. Then the
+    /// core is restarted, with a growing pause between the tries.
+    async fn tun_is_up(&mut self) -> bool {
+        let now = Instant::now();
+        if !self.env.tun_missing().await {
+            if self.tun.restarted {
+                self.env.notice(Reason::Startup.restarted_notice());
+            }
+            self.tun = TunWatch::default();
+            return true;
+        }
+        let since = *self.tun.missing_since.get_or_insert(now);
+        if now.saturating_duration_since(since) < TUN_WAIT {
+            return true;
+        }
+        if self.tun.next_restart.is_none_or(|next| now >= next) {
+            let pause = self.tun.pause.unwrap_or(HANG_RETRY);
+            self.tun.next_restart = Some(now + pause);
+            self.tun.pause = Some((pause * 2).min(HANG_RETRY_MAX));
+            self.tun.restarted = true;
+            logging!(
+                warn,
+                Type::Core,
+                "link watch: the core runs without its TUN, restarting it"
+            );
+            self.env.restart_core().await;
+        }
+        false
+    }
+
     async fn check_link(&mut self) {
         self.confirm = None;
         if !self.env.connected().await {
             self.dns_fails = 0;
+            self.tun = TunWatch::default();
             self.report(LinkState::Ok).await;
             return;
         }
@@ -613,6 +664,7 @@ pub(crate) async fn watch<E: Env>(env: E) {
     Watch {
         env,
         planner: Planner::new(),
+        tun: TunWatch::default(),
         dns_fails: 0,
         pending: None,
         confirm: None,
@@ -709,6 +761,19 @@ mod real {
                     .await
                 }
             }
+        }
+
+        async fn tun_missing(&self) -> bool {
+            let verge = Config::verge().await.latest_arc();
+            let wanted =
+                verge.enable_tun_mode.unwrap_or(false) && crate::core::runstate::RUN_STATE.state().tun_capable();
+            // The core reports the TUN as off once it gave up on it. A core that does not answer is
+            // the other checks' business.
+            wanted
+                && matches!(
+                    time::timeout(API_DEADLINE, Handle::mihomo().get_base_config()).await,
+                    Ok(Ok(config)) if !config.tun.enable
+                )
         }
 
         async fn system_dns(&self) -> bool {
@@ -891,6 +956,8 @@ mod tests {
         conflict: bool,
         restart_clears_conflict: bool,
         system_dns: bool,
+        tun_missing: bool,
+        restart_fixes_tun: bool,
         connected: bool,
         // A restart brings these back.
         restart_fixes_vpn: bool,
@@ -929,6 +996,8 @@ mod tests {
                     conflict: false,
                     restart_clears_conflict: false,
                     system_dns: true,
+                    tun_missing: false,
+                    restart_fixes_tun: false,
                     connected: true,
                     restart_fixes_vpn: false,
                     restart_fixes_core: false,
@@ -974,6 +1043,10 @@ mod tests {
             self.net.lock().system_dns
         }
 
+        async fn tun_missing(&self) -> bool {
+            self.net.lock().tun_missing
+        }
+
         async fn diagnose(&self) -> Verdict {
             let net = self.net.lock();
             if !net.core {
@@ -1003,6 +1076,9 @@ mod tests {
             }
             if net.restart_fixes_core {
                 net.core = true;
+            }
+            if net.restart_fixes_tun {
+                net.tun_missing = false;
             }
             if net.restart_clears_conflict {
                 net.conflict = false;
@@ -1047,6 +1123,56 @@ mod tests {
         advance(Duration::from_secs(35)).await;
         assert_eq!(fake.restarts(), 1);
         assert_eq!(fake.calls.lock().notices, vec!["origami.recovery.restartedStartup"]);
+        task.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_core_that_gave_up_on_its_tun_is_restarted_and_never_called_fine() {
+        // The servers answer, so every probe passes, but the computer goes past the VPN.
+        let fake = Fake::new();
+        {
+            let mut net = fake.net.lock();
+            net.tun_missing = true;
+            net.restart_fixes_tun = true;
+        }
+        let task = fake.spawn();
+        advance(Duration::from_secs(50)).await;
+        assert_eq!(fake.restarts(), 0, "the core may still be opening it");
+        advance(Duration::from_secs(15)).await;
+        assert_eq!(fake.restarts(), 1);
+        assert_eq!(fake.state(), LinkState::Down);
+        advance(Duration::from_secs(40)).await;
+        assert_eq!(fake.state(), LinkState::Ok);
+        assert_eq!(fake.calls.lock().notices, vec!["origami.recovery.restartedStartup"]);
+        advance(MIN * 30).await;
+        assert_eq!(fake.restarts(), 1);
+        task.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tun_that_never_comes_back_stays_shown_and_is_retried_with_growing_pauses() {
+        let fake = Fake::new();
+        fake.net.lock().tun_missing = true;
+        let task = fake.spawn();
+        advance(MIN * 5).await;
+        assert_eq!(fake.restarts(), 1);
+        advance(MIN * 20).await;
+        assert_eq!(fake.restarts(), 3);
+        assert_eq!(fake.calls.lock().published, vec![LinkState::Down]);
+        assert!(fake.calls.lock().notices.is_empty());
+        task.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tun_that_comes_up_late_is_left_alone() {
+        let fake = Fake::new();
+        fake.net.lock().tun_missing = true;
+        let task = fake.spawn();
+        advance(Duration::from_secs(40)).await;
+        fake.net.lock().tun_missing = false;
+        advance(MIN * 5).await;
+        assert_eq!(fake.restarts(), 0);
+        assert!(fake.calls.lock().published.is_empty());
         task.abort();
     }
 
