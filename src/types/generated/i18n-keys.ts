@@ -193,7 +193,7 @@ export const translationKeys = [
   'logs.page.title',
   'logs.actions.showDescending',
   'logs.actions.showAscending',
-  'origami.nav.expert',
+  'origami.nav.oneCountry',
   'origami.nav.support',
   'origami.nav.cabinet',
   'origami.nav.update',

@@ -20,10 +20,11 @@ import { ORIGAMI_LINKS } from '../links'
 import { useLinkBackRefresh } from '../network-recovery'
 import { useAutoVariantWatch } from '../servers/auto-variant'
 import { useAutoWarmup } from '../servers/auto-warmup'
-import { useSimpleModeSync } from '../simple-mode'
+import { ModeResetDialog } from '../settings/mode-reset-dialog'
+import { useModeSwitch } from '../settings/use-mode-switch'
+import { markModeAsked, useSimpleModeSync } from '../simple-mode'
 import { openSupportChat } from '../support-chat'
 import { Ic } from '../ui/icons'
-import { useExpertToggle } from '../use-expert-toggle'
 import { useExpiryReminder } from '../use-expiry-reminder'
 
 const OS = getSystem()
@@ -72,21 +73,26 @@ const UpdateLink = () => {
   )
 }
 
-const ExpertSwitch = () => {
+// The way to pick a server, within reach on every tab; the expert screens switch in Settings.
+const OneCountrySwitch = () => {
   const { t } = useTranslation()
-  const { expert, setExpert } = useExpertToggle()
+  // Switching here answers the question Home asks once.
+  const mode = useModeSwitch(markModeAsked)
+
+  if (!mode.available) return null
 
   return (
-    <div className="a3-expert-sw">
-      <span aria-hidden="true">{t('origami.nav.expert')}</span>
+    <div className="a3-mode-sw" title={t('origami.simple.boardLead')}>
+      <span aria-hidden="true">{t('origami.nav.oneCountry')}</span>
       <button
         type="button"
         role="switch"
         className="a3-toggle"
-        aria-checked={expert}
-        aria-label={t('origami.nav.expert')}
-        onClick={() => void setExpert(!expert)}
+        aria-checked={mode.one}
+        aria-label={t('origami.nav.oneCountry')}
+        onClick={() => mode.choose(!mode.one)}
       />
+      <ModeResetDialog {...mode.question} />
     </div>
   )
 }
@@ -106,7 +112,7 @@ const TitleBar = ({ decorated }: { decorated: boolean | null }) => {
       </div>
       <div className="a3-titlebar__drag" data-tauri-drag-region="true" />
       <UpdateLink />
-      <ExpertSwitch />
+      <OneCountrySwitch />
       <nav className="a3-tlinks" aria-label={t('origami.nav.links')}>
         <button
           type="button"

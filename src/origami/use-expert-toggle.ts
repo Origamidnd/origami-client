@@ -10,7 +10,7 @@ import { showNotice } from '@/services/notice-service'
 import { EXPERT_PATHS, setExpertMode, useExpertMode } from './expert-mode'
 
 /**
- * Expert mode with what leaving it takes: the title bar switch and the one in Settings share it.
+ * Expert mode with what leaving it takes; its switch is in Settings.
  * The simple screens assume rule mode. Leaving expert mode with Global or Direct picked would hide
  * the only switch back while the home screen still says "Protected", so the mode goes back to rule.
  */

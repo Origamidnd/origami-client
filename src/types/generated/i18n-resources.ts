@@ -455,11 +455,11 @@ export interface TranslationResources {
       nav: {
         cabinet: string
         cabinetHint: string
-        expert: string
         expertModeReset: string
         expertTabs: string
         groups: string
         links: string
+        oneCountry: string
         programs: string
         support: string
         supportHint: string

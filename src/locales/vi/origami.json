@@ -1,6 +1,6 @@
 {
   "nav": {
-    "expert": "Advanced",
+    "oneCountry": "One country",
     "support": "Support",
     "cabinet": "Account",
     "update": "Update {{version}}",
@@ -605,7 +605,7 @@
       "oneText": "Pick the country with one button on Home. YouTube, Telegram, AI and blocked sites go through it; Russian sites, games and music go direct.",
       "groupsTitle": "A country for each service",
       "groupsText": "For example, YouTube through Finland and AI through Germany. Set up on the Servers tab.",
-      "note": "You can change this any time in Settings, under \"How to pick a server\"."
+      "note": "You can change it any time: with the \"One country\" switch at the top of the window or in Settings."
     }
   }
 }

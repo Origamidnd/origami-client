@@ -1,6 +1,6 @@
 {
   "nav": {
-    "expert": "Advanced",
+    "oneCountry": "One country",
     "support": "Support",
     "cabinet": "Account",
     "update": "Update {{version}}",
@@ -93,7 +93,9 @@
     "announce": {
       "support": "Contact support",
       "dismiss": "Hide message",
-      "label": "Message"
+      "label": "Message",
+      "more": "More",
+      "less": "Less"
     },
     "service": {
       "missing": "The OrigamiVPN service is not installed. The VPN cannot start without it: it routes all of the computer's traffic through the protected connection."
@@ -337,7 +339,8 @@
     "nowAuto": "auto,",
     "colService": "Service",
     "colRoute": "How it goes",
-    "colPing": "Ping"
+    "colPing": "Ping",
+    "refreshedSub": "Subscription updated"
   },
   "report": {
     "title": "A site or game is not working",
@@ -459,7 +462,10 @@
     "interval": "How often to update",
     "addByLink": "Add by link",
     "drag": "Drag to change the order",
-    "emptyLink": "Paste the subscription link: it is in the bot, under \"Subscription\"."
+    "emptyLink": "Paste the subscription link: it is in the bot, under \"Subscription\".",
+    "refresh": "Update",
+    "refreshing": "Updating",
+    "refreshed": "Updated"
   },
   "routes": {
     "kind": "What to route",
@@ -551,5 +557,55 @@
     "ms": "{{ms}} ms",
     "none": "no answer",
     "unit": "ms"
+  },
+  "simple": {
+    "title": "Country for the VPN",
+    "change": "Change country",
+    "sheetHint": "Blocked sites, YouTube, Telegram, Discord and AI services go through it. Russian sites, games and music stay direct.",
+    "autoTitle": "Auto: the fastest",
+    "autoShort": "auto",
+    "autoVia": "auto, now {{server}}",
+    "autoNow": "now {{server}}{{ping}}; if it stops answering, I switch by myself",
+    "autoHint": "the fastest country; if it stops answering, I switch by myself",
+    "orOwn": "Or a country of your own",
+    "blocks": {
+      "main": "Main",
+      "mainHint": "Powerful servers for everyday use",
+      "rest": "Other countries",
+      "restHint": "When you need exactly this country"
+    },
+    "leadAuto": "Auto: picked by itself, the fastest.",
+    "leadPicked": "Picked by you.",
+    "silent": "Not answering now. Pick another country or Auto.",
+    "viaVpn": "Through the VPN",
+    "direct": "Direct",
+    "noVpn": "no VPN",
+    "boardLead": "One country for everything that goes through the VPN.",
+    "flow": "How the traffic goes",
+    "byGroups": "Set up by group",
+    "byGroupsHint": "Turns simple mode off: each service can get its own country.",
+    "variantSwitched": "Switched to {{server}}, it is faster now",
+    "reset": {
+      "title": "Reset to one country?",
+      "lead": "Services go through different countries now:",
+      "rest": "The rest through the VPN",
+      "body": "In simple mode everything that goes through the VPN goes through one country. Russian sites, games and music stay direct.",
+      "country": "Country",
+      "keep": "Keep as is",
+      "apply": "Reset and turn on"
+    },
+    "legend": "under 100 ms is fast",
+    "foot": "A site or a game does not work? Pick another country,",
+    "choice": {
+      "section": "How to pick a server",
+      "question": "How do you want to pick a server?",
+      "lead": "One country for everything, or a country for each service.",
+      "oneTitle": "One country for everything",
+      "oneTag": "Suits most people",
+      "oneText": "Pick the country with one button on Home. YouTube, Telegram, AI and blocked sites go through it; Russian sites, games and music go direct.",
+      "groupsTitle": "A country for each service",
+      "groupsText": "For example, YouTube through Finland and AI through Germany. Set up on the Servers tab.",
+      "note": "You can change it any time: with the \"One country\" switch at the top of the window or in Settings."
+    }
   }
 }
