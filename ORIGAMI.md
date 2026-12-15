@@ -1,7 +1,7 @@
 # OrigamiVPN
 
 Десктопный клиент OrigamiVPN - форк [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev) (GPL-3.0).
-Базовая версия: upstream v2.5.8 (`4337bd85`). Основная ветка форка: `origami`.
+Базовая версия: upstream v2.6.0, ядро Mihomo 1.19.35. Основная ветка форка: `origami`.
 
 ## Что меняем
 Этап 0 - ребрендинг и собственная сборка, поведение пока стоковое:
