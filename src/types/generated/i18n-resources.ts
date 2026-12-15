@@ -459,8 +459,10 @@ export interface TranslationResources {
         expertTabs: string
         groups: string
         links: string
-        oneCountry: string
         programs: string
+        simple: string
+        simpleOff: string
+        simpleOn: string
         support: string
         supportHint: string
         tabs: string

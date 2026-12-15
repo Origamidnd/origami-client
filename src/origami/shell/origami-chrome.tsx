@@ -1,3 +1,4 @@
+import { Tooltip } from '@mui/material'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
@@ -74,7 +75,7 @@ const UpdateLink = () => {
 }
 
 // The way to pick a server, within reach on every tab; the expert screens switch in Settings.
-const OneCountrySwitch = () => {
+const SimpleModeSwitch = () => {
   const { t } = useTranslation()
   // Switching here answers the question Home asks once.
   const mode = useModeSwitch(markModeAsked)
@@ -82,18 +83,22 @@ const OneCountrySwitch = () => {
   if (!mode.available) return null
 
   return (
-    <div className="a3-mode-sw" title={t('origami.simple.boardLead')}>
-      <span aria-hidden="true">{t('origami.nav.oneCountry')}</span>
-      <button
-        type="button"
-        role="switch"
-        className="a3-toggle"
-        aria-checked={mode.one}
-        aria-label={t('origami.nav.oneCountry')}
-        onClick={() => mode.choose(!mode.one)}
-      />
+    <>
+      <Tooltip title={t(`origami.nav.${mode.one ? 'simpleOn' : 'simpleOff'}`)}>
+        <div className="a3-mode-sw">
+          <span aria-hidden="true">{t('origami.nav.simple')}</span>
+          <button
+            type="button"
+            role="switch"
+            className="a3-toggle"
+            aria-checked={mode.one}
+            aria-label={t('origami.nav.simple')}
+            onClick={() => mode.choose(!mode.one)}
+          />
+        </div>
+      </Tooltip>
       <ModeResetDialog {...mode.question} />
-    </div>
+    </>
   )
 }
 
@@ -112,7 +117,7 @@ const TitleBar = ({ decorated }: { decorated: boolean | null }) => {
       </div>
       <div className="a3-titlebar__drag" data-tauri-drag-region="true" />
       <UpdateLink />
-      <OneCountrySwitch />
+      <SimpleModeSwitch />
       <nav className="a3-tlinks" aria-label={t('origami.nav.links')}>
         <button
           type="button"
