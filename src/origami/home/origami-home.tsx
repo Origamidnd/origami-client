@@ -6,7 +6,6 @@ import { useProfiles } from '@/hooks/use-profiles'
 import { showNotice } from '@/services/notice-service'
 import { openExternalUrl } from '@/utils/open-external-url'
 
-import { useExpertMode } from '../expert-mode'
 import { useLinkState } from '../link-state'
 import { ORIGAMI_LINKS } from '../links'
 import { expiryStage, inGrace } from '../subscription-status'
@@ -24,50 +23,12 @@ import { CraneMark } from './crane-mark'
 import { bandTone, craneState, homeState, type HomeState } from './home-state'
 import { ServerFrame } from './server-plate'
 import { SubscriptionFrame } from './subscription-frame'
-import { type ConnectMode, useConnection } from './use-connection'
+import { useConnection } from './use-connection'
 import { useOpenServers } from './use-open-servers'
 import { Welcome } from './welcome'
 
 // Long words take the smaller size so the band keeps its height in every state.
 const LONG_WORD = 12
-
-const ModeBar = () => {
-  const { t } = useTranslation()
-  const { mode, changeMode, tunNeedsService } = useConnection()
-  const modes: { id: ConnectMode; label: string }[] = [
-    { id: 'proxy', label: t('origami.home.mode.proxy') },
-    { id: 'tun', label: t('origami.home.mode.tun') },
-  ]
-  return (
-    <div className="a3-modebar">
-      <span className="a3-meta" id="a3-mode-label">
-        {t('origami.home.mode.short')}
-      </span>
-      <div className="a3-seg" role="radiogroup" aria-labelledby="a3-mode-label">
-        {modes.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="radio"
-            aria-checked={mode === item.id}
-            title={
-              item.id === 'tun'
-                ? tunNeedsService
-                  ? t('origami.home.mode.tunServiceHint')
-                  : t('origami.home.mode.tunHint')
-                : t('origami.home.mode.proxyHint')
-            }
-            onClick={() =>
-              void changeMode(item.id).catch((error) => showNotice.error(error))
-            }
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 const StateFrame = ({
   state,
@@ -81,12 +42,11 @@ const StateFrame = ({
   onCancel: () => void
 }) => {
   const { t } = useTranslation()
-  const expert = useExpertMode()
   const { mode, tunNeedsService, isLoading, disconnect, connected } =
     useConnection()
   const openServers = useOpenServers()
   const backToRule = useBackToRule()
-  const needsService = !expert && mode === 'tun' && tunNeedsService
+  const needsService = mode === 'tun' && tunNeedsService
 
   const word = t(`origami.home.state.${state}`)
   const line =
@@ -199,7 +159,6 @@ const StateFrame = ({
             {word}
           </h1>
           <p className="a3-state-line">{line}</p>
-          {expert && <ModeBar />}
           <div className="a3-power-row">
             {main}
             {(state === 'down' ||

@@ -8,7 +8,6 @@ import { BaseErrorBoundary } from '@/components/base'
 import { useVerge } from '@/hooks/use-verge'
 import { showNotice } from '@/services/notice-service'
 
-import { setExpertMode, useExpertMode } from '../expert-mode'
 import { formatBytes } from '../format-bytes'
 import { CraneMark } from '../home/crane-mark'
 import { useConnection } from '../home/use-connection'
@@ -78,7 +77,6 @@ export const OrigamiPrograms = () => {
   const navigate = useNavigate()
   const { verge, patchVerge } = useVerge()
   const { connected, mode, connect } = useConnection()
-  const expert = useExpertMode()
   const { programs } = useProgramTraffic()
   const routes = verge?.origami_routes ?? []
   useSyncExternalStore(subscribePublishers, publishersVersion)
@@ -250,11 +248,7 @@ export const OrigamiPrograms = () => {
     navigate('/proxies', { state })
   }
 
-  // The mode switch lives on Home and shows in expert mode.
-  const openModeSwitch = () => {
-    if (!expert) setExpertMode(true)
-    navigate('/')
-  }
+  const openModeSwitch = () => navigate('/settings')
 
   const row = (stat: ProgramStat) => {
     const key = programKey(stat)
@@ -398,14 +392,7 @@ export const OrigamiPrograms = () => {
               <div className="a3-hintband a3-phint">
                 <Gl name="bang" />
                 <span>
-                  {withLink(
-                    t(
-                      expert
-                        ? 'origami.programs.proxyHintExpert'
-                        : 'origami.programs.proxyHint',
-                    ),
-                    openModeSwitch,
-                  )}
+                  {withLink(t('origami.programs.proxyHint'), openModeSwitch)}
                 </span>
               </div>
             )}

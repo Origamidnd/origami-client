@@ -102,19 +102,6 @@
   gap: 18px;
 }
 
-.a3-modebar {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  margin: -4px 0 14px;
-
-  .a3-seg > button {
-    padding: 0 10px;
-    font-size: 13px;
-  }
-}
-
 // The check under the double rule: one record "does the VPN work", four rows.
 .a3-evidence {
   display: flex;

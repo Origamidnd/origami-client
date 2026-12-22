@@ -27,6 +27,8 @@ import { Gl, Ic } from '../ui/icons'
 import { useExpertToggle } from '../use-expert-toggle'
 import { usePackageManager } from '../use-package-manager'
 
+import { ConnectModeRow } from './connect-mode-row'
+
 // Native names, so people find their language whatever the current one is.
 const LANGUAGE_NAMES: Record<string, string> = {
   ru: 'Русский',
@@ -219,6 +221,7 @@ export const OrigamiSettings = ({ children }: { children?: ReactNode }) => {
 
       <div className="a3-settings">
         <Group label={t('origami.settings.sections.connection')}>
+          <ConnectModeRow />
           <Row
             title={t('origami.settings.autoLaunch.title')}
             hint={t('origami.settings.autoLaunch.hint')}
