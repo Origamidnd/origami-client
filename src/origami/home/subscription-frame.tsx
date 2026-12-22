@@ -1,5 +1,4 @@
 import dayjs from 'dayjs'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
@@ -7,10 +6,12 @@ import { useProfiles } from '@/hooks/use-profiles'
 import { openExternalUrl } from '@/utils/open-external-url'
 
 import { formatBytes } from '../format-bytes'
+import { useLinkState } from '../link-state'
 import { ORIGAMI_LINKS } from '../links'
 import { pluralDays } from '../plural-days'
-import { daysLeft, expiryStage } from '../subscription-status'
+import { daysLeft, expiryStage, inGrace } from '../subscription-status'
 import { Gl, Ic } from '../ui/icons'
+import { useNow } from '../use-now'
 import { useRefreshSubscription } from '../use-refresh-subscription'
 import { useUsageRefresh } from '../use-usage-refresh'
 
@@ -19,9 +20,10 @@ export const SubscriptionFrame = () => {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { current } = useProfiles()
-  const [now] = useState(() => Date.now())
+  const now = useNow()
   const { refresh, updating, done } = useRefreshSubscription()
   useUsageRefresh(current)
+  const onlyTelegram = inGrace(useLinkState(), current?.extra?.expire, now)
 
   if (!current || current.type !== 'remote') return null
 
@@ -72,9 +74,11 @@ export const SubscriptionFrame = () => {
           <span className="a3-muted">
             {expired
               ? t('origami.home.subscription.wasUntil', { date })
-              : ending
-                ? t('origami.home.subscription.until', { date })
-                : t('origami.home.subscription.paidUntil', { date })}
+              : onlyTelegram
+                ? t('origami.home.subscription.telegramUntil', { date })
+                : ending
+                  ? t('origami.home.subscription.until', { date })
+                  : t('origami.home.subscription.paidUntil', { date })}
           </span>
         )}
         {ending && (

@@ -6,9 +6,10 @@
 //! stopped it altogether.
 
 use std::{
+    collections::HashSet,
     future::Future,
     net::Ipv4Addr,
-    sync::atomic::{AtomicU8, Ordering},
+    sync::atomic::{AtomicBool, AtomicU8, Ordering},
     time::{Duration, SystemTime},
 };
 
@@ -48,11 +49,17 @@ const HANG_RETRY_MAX: Duration = Duration::from_secs(30 * 60);
 // left by a killed core, VM 15.12): its servers answer, while the computer's traffic goes past the
 // VPN. This long without the TUN is a failure, and the core is restarted to get it.
 const TUN_WAIT: Duration = Duration::from_secs(35);
+// How often the core is asked about its TUN: while it is missing the window must not say "Protected".
+const TUN_POLL: Duration = Duration::from_secs(2);
+// How many other servers are asked before a restart for a silent one.
+const OTHER_SERVERS: usize = 6;
 
 const PROBE_URL: &str = "https://www.gstatic.com/generate_204";
 // A subscription limited to Telegram (the grace period after it ends) passes nothing else, and for
 // it the VPN works when Telegram does. Tried only after the first one failed.
-const VPN_URLS: [&str; 2] = [PROBE_URL, "https://api.telegram.org"];
+// Asked together with Telegram: trouble with Google alone is not "only Telegram".
+const NEUTRAL_URL: &str = "https://cp.cloudflare.com/generate_204";
+const TELEGRAM_URL: &str = "https://api.telegram.org";
 // Google for most of the world, Yandex for a network where Google is cut.
 const DIRECT_URLS: [&str; 2] = [PROBE_URL, "https://ya.ru"];
 const PROBE_TIMEOUT_MS: u32 = 6000;
@@ -73,6 +80,11 @@ pub enum LinkState {
     Down,
     /// Another VPN or virtual adapter takes the core's own traffic back into the TUN.
     Conflict,
+    /// The whole computer should go through the VPN, but the core has no TUN (yet): the traffic goes
+    /// past it, whatever the servers answer.
+    NoTun,
+    /// The VPN passes Telegram and nothing else: what is left after a subscription ends.
+    OnlyTelegram,
 }
 
 impl LinkState {
@@ -82,6 +94,8 @@ impl LinkState {
             Self::NoInternet => 1,
             Self::Down => 2,
             Self::Conflict => 3,
+            Self::NoTun => 4,
+            Self::OnlyTelegram => 5,
         }
     }
 
@@ -90,16 +104,49 @@ impl LinkState {
             1 => Self::NoInternet,
             2 => Self::Down,
             3 => Self::Conflict,
+            4 => Self::NoTun,
+            5 => Self::OnlyTelegram,
             _ => Self::Ok,
         }
     }
 }
 
 static STATE: AtomicU8 = AtomicU8::new(0);
+// Not ready until the core has said so.
+static TUN_READY: AtomicBool = AtomicBool::new(false);
+// The switch is being turned on: a look at it now may still see the old setting.
+static TUN_SWITCHING: AtomicBool = AtomicBool::new(false);
+
+/// What to show for the link found by the checks and the state of the TUN. Kept apart from the
+/// checks: they take long, wait and restart the core, and the TUN goes away in the middle of it.
+const fn shown(link: LinkState, tun_ready: bool) -> LinkState {
+    match link {
+        LinkState::NoInternet => link,
+        _ if tun_ready => link,
+        _ => LinkState::NoTun,
+    }
+}
 
 /// The state the tray and a newly opened window show.
 pub fn current() -> LinkState {
-    LinkState::from_u8(STATE.load(Ordering::Relaxed))
+    shown(
+        LinkState::from_u8(STATE.load(Ordering::Relaxed)),
+        TUN_READY.load(Ordering::Relaxed),
+    )
+}
+
+/// What passes through the VPN.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    Everything,
+    OnlyTelegram,
+    Nothing,
+}
+
+impl Reach {
+    const fn passes(self) -> bool {
+        !matches!(self, Self::Nothing)
+    }
 }
 
 /// Why a probe failed: the core does not answer, nothing goes even directly, or only the VPN fails.
@@ -132,11 +179,31 @@ pub(crate) fn loopback_conflict(logs: &[String]) -> bool {
 // The core's own outbounds that do not leave through a server.
 const PAST_THE_VPN: [&str; 4] = ["DIRECT", "REJECT", "REJECT-DROP", "PASS"];
 
+/// The subscription's own outbounds that do not lead to a server: its template sends direct sites
+/// through one with a name of its own.
+pub(crate) fn direct_names(config: &serde_yaml_ng::Mapping) -> HashSet<String> {
+    crate::enhance::origami_routes::outbounds(config)
+        .filter(|(_, is_server)| !is_server)
+        .map(|(name, _)| name.to_owned())
+        .collect()
+}
+
+pub(crate) async fn direct_names_now() -> HashSet<String> {
+    let runtime = crate::config::Config::runtime().await.latest_arc();
+    runtime.config.as_ref().map_or_else(HashSet::new, direct_names)
+}
+
 /// The chain starts at the outbound the connection leaves through, then the groups that chose it.
-pub(crate) fn through_vpn(chains: &[String]) -> bool {
+pub(crate) fn through_vpn(chains: &[String], direct: &HashSet<String>) -> bool {
     chains
         .first()
-        .is_some_and(|outbound| !PAST_THE_VPN.contains(&outbound.as_str()))
+        .is_some_and(|outbound| !PAST_THE_VPN.contains(&outbound.as_str()) && !direct.contains(outbound))
+}
+
+/// Up to `count` of the names, from all over the list: it goes country by country.
+fn spread<T>(names: Vec<T>, count: usize) -> Vec<T> {
+    let step = names.len().div_ceil(count).max(1);
+    names.into_iter().step_by(step).collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,12 +247,16 @@ impl Reason {
 pub(crate) trait Env: Send + Sync + 'static {
     fn connected(&self) -> impl Future<Output = bool> + Send;
     /// Through the group most traffic takes: the rules may send the probe's own site past the VPN.
-    fn probe(&self) -> impl Future<Output = bool> + Send;
+    fn probe(&self) -> impl Future<Output = Reach> + Send;
+    /// Servers other than the chosen one: when some answer, the core itself works.
+    fn other_servers_answer(&self) -> impl Future<Output = bool> + Send;
     /// Names resolve the way programs resolve them, through the system. True outside "whole
     /// computer" mode: there programs do not depend on our TUN for names.
     fn system_dns(&self) -> impl Future<Output = bool> + Send;
-    /// The whole computer should go through the VPN, but the core runs without its TUN.
-    fn tun_missing(&self) -> impl Future<Output = bool> + Send;
+    /// False: the whole computer should go through the VPN, but the core runs without its TUN.
+    /// None: the core does not answer, which is the other checks' business.
+    fn tun(&self) -> impl Future<Output = Option<bool>> + Send;
+    fn set_tun_ready(&self, ready: bool) -> impl Future<Output = ()> + Send;
     fn diagnose(&self) -> impl Future<Output = Verdict> + Send;
     fn flush_dns(&self) -> impl Future<Output = ()> + Send;
     /// Only the connections through the VPN: the ones past it work on, games among them.
@@ -213,7 +284,7 @@ async fn recover<E: Env>(env: &E, force: bool, vpn_silent_retry: bool) -> Outcom
     // Only the DNS cache: fake-ip addresses do not depend on the network, are kept across restarts
     // (store-fake-ip), and a program that remembered one could no longer reach it after a flush.
     env.flush_dns().await;
-    if env.probe().await {
+    if env.probe().await.passes() {
         return Outcome::Ok;
     }
     let verdict = env.diagnose().await;
@@ -234,7 +305,7 @@ async fn recover<E: Env>(env: &E, force: bool, vpn_silent_retry: bool) -> Outcom
         // as the regular check does.
         if !force {
             time::sleep(LINK_CONFIRM).await;
-            if env.probe().await {
+            if env.probe().await.passes() {
                 logging!(
                     info,
                     Type::Core,
@@ -250,13 +321,22 @@ async fn recover<E: Env>(env: &E, force: bool, vpn_silent_retry: bool) -> Outcom
         );
         env.close_connections().await;
         time::sleep(SETTLE).await;
-        if env.probe().await {
+        if env.probe().await.passes() {
             return Outcome::Ok;
+        }
+        // Only the chosen server is dead: a restart would not help, and it cuts what goes past the VPN.
+        if verdict == Verdict::VpnSilent && !force && env.other_servers_answer().await {
+            logging!(
+                info,
+                Type::Core,
+                "link watch: other servers answer, the core is not restarted"
+            );
+            return Outcome::Failed;
         }
     }
     env.restart_core().await;
     time::sleep(SETTLE).await;
-    if env.probe().await {
+    if env.probe().await.passes() {
         return Outcome::Restarted;
     }
     match env.diagnose().await {
@@ -417,18 +497,21 @@ impl Planner {
     }
 }
 
-/// True when any of the addresses passes, tried in order: a working first one costs no more checks.
-async fn any_passes<'a, F, Fut>(urls: &'a [&'a str], check: F) -> bool
+/// What passes. The other addresses are tried only when the first fails, so a working link costs one
+/// check, and at once, so a dead one is not found out any later.
+async fn reach<F, Fut>(check: F) -> Reach
 where
-    F: Fn(&'a str) -> Fut,
+    F: Fn(&'static str) -> Fut,
     Fut: Future<Output = bool>,
 {
-    for url in urls {
-        if check(url).await {
-            return true;
-        }
+    if check(PROBE_URL).await {
+        return Reach::Everything;
     }
-    false
+    match tokio::join!(check(NEUTRAL_URL), check(TELEGRAM_URL)) {
+        (true, _) => Reach::Everything,
+        (false, true) => Reach::OnlyTelegram,
+        (false, false) => Reach::Nothing,
+    }
 }
 
 async fn until(at: Option<Instant>) {
@@ -451,6 +534,11 @@ struct Watch<E> {
     planner: Planner,
     tun: TunWatch,
     dns_fails: u32,
+    // Checks in a row that only Telegram passed.
+    only_telegram: u32,
+    was_connected: bool,
+    // The next check comes right after switching on.
+    just_connected: bool,
     pending: Option<Pending>,
     confirm: Option<Instant>,
     last_wall: SystemTime,
@@ -502,11 +590,16 @@ impl<E: Env> Watch<E> {
         self.planner.servers_reached();
         if !self.tun_is_up().await {
             self.dns_fails = 0;
-            return Some(LinkState::Down);
+            // The servers are fine; the missing TUN is shown by watch_tun.
+            return Some(LinkState::Ok);
         }
         if self.env.system_dns().await {
             self.dns_fails = 0;
-            return Some(LinkState::Ok);
+            return Some(if self.only_telegram >= LINK_FAILS {
+                LinkState::OnlyTelegram
+            } else {
+                LinkState::Ok
+            });
         }
         self.dns_fails += 1;
         if self.dns_fails < DNS_FAILS {
@@ -520,13 +613,14 @@ impl<E: Env> Watch<E> {
     /// core is restarted, with a growing pause between the tries.
     async fn tun_is_up(&mut self) -> bool {
         let now = Instant::now();
-        if !self.env.tun_missing().await {
+        if self.env.tun().await != Some(false) {
             if self.tun.restarted {
                 self.env.notice(Reason::Startup.restarted_notice());
             }
             self.tun = TunWatch::default();
             return true;
         }
+        self.confirm = Some(now + LINK_CONFIRM);
         let since = *self.tun.missing_since.get_or_insert(now);
         if now.saturating_duration_since(since) < TUN_WAIT {
             return true;
@@ -548,13 +642,29 @@ impl<E: Env> Watch<E> {
 
     async fn check_link(&mut self) {
         self.confirm = None;
+        let just_connected = std::mem::take(&mut self.just_connected);
         if !self.env.connected().await {
             self.dns_fails = 0;
+            self.only_telegram = 0;
             self.tun = TunWatch::default();
             self.report(LinkState::Ok).await;
             return;
         }
-        if self.env.probe().await {
+        let reach = self.env.probe().await;
+        self.only_telegram = if reach == Reach::OnlyTelegram {
+            self.only_telegram + 1
+        } else {
+            0
+        };
+        if reach.passes() {
+            if self.only_telegram == 1 {
+                self.confirm = Some(Instant::now() + LINK_CONFIRM);
+            }
+            // The system may still be taking up the new DNS: a failed lookup now is no sign of another VPN.
+            if just_connected {
+                self.planner.servers_reached();
+                return;
+            }
             if let Some(state) = self.servers_reached().await {
                 self.report(state).await;
             }
@@ -634,6 +744,18 @@ impl<E: Env> Watch<E> {
             tokio::select! {
                 _ = tick.tick() => {
                     self.on_tick();
+                    let connected = self.env.connected().await;
+                    let switched_on = connected && !self.was_connected;
+                    self.was_connected = connected;
+                    if self.confirm.is_none() && connected {
+                        // The sooner a lost TUN is seen, the less goes past the VPN.
+                        if self.env.tun().await == Some(false) {
+                            self.confirm = Some(Instant::now());
+                        } else if switched_on {
+                            self.confirm = Some(Instant::now() + LINK_CONFIRM);
+                            self.just_connected = true;
+                        }
+                    }
                     continue;
                 }
                 _ = probe.tick() => {
@@ -666,6 +788,10 @@ pub(crate) async fn watch<E: Env>(env: E) {
         planner: Planner::new(),
         tun: TunWatch::default(),
         dns_fails: 0,
+        only_telegram: 0,
+        // The start has a check of its own.
+        was_connected: true,
+        just_connected: false,
         pending: None,
         confirm: None,
         last_wall,
@@ -675,12 +801,42 @@ pub(crate) async fn watch<E: Env>(env: E) {
     .await;
 }
 
-/// Started once the core is up.
+/// Keeps what is shown about the TUN true, apart from the checks and their waits.
+async fn watch_tun<E: Env>(env: E) {
+    let mut poll = time::interval(TUN_POLL);
+    poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        poll.tick().await;
+        look_at_tun(&env).await;
+    }
+}
+
+async fn look_at_tun<E: Env>(env: &E) {
+    // A core that is being restarted says nothing: what was shown stays.
+    if let Some(ready) = env.tun().await {
+        env.set_tun_ready(ready).await;
+    }
+}
+
+/// The TUN is about to be switched on: nothing is protected until the core confirms it.
+pub async fn tun_requested() {
+    TUN_SWITCHING.store(true, Ordering::Release);
+    real::CoreEnv.set_tun_ready(false).await;
+}
+
+/// The TUN switch was handled: shows what came of it without waiting for the next look.
+pub async fn tun_switched() {
+    TUN_SWITCHING.store(false, Ordering::Release);
+    look_at_tun(&real::CoreEnv).await;
+}
+
 // How often a clock warning looks whether the person has set the time right.
 const CLOCK_RECHECK: Duration = Duration::from_secs(30);
 
+/// Started once the core is up.
 pub fn start() {
     crate::process::AsyncHandler::spawn(|| watch(real::CoreEnv));
+    crate::process::AsyncHandler::spawn(|| watch_tun(real::CoreEnv));
     crate::core::net_journal::start();
     crate::process::AsyncHandler::spawn(|| async {
         let mut every = time::interval(CLOCK_RECHECK);
@@ -694,8 +850,9 @@ pub fn start() {
 
 mod real {
     use super::{
-        API_DEADLINE, DIRECT_URLS, Env, FAILED_DELAY_MS, LinkState, Ordering, PROBE_DEADLINE, PROBE_TIMEOUT_MS, STATE,
-        SYSTEM_DNS_DEADLINE, SYSTEM_DNS_HOSTS, VPN_URLS, Verdict, any_passes, loopback_conflict, through_vpn,
+        API_DEADLINE, DIRECT_URLS, Env, FAILED_DELAY_MS, LinkState, OTHER_SERVERS, Ordering, PROBE_DEADLINE,
+        PROBE_TIMEOUT_MS, PROBE_URL, Reach, STATE, SYSTEM_DNS_DEADLINE, SYSTEM_DNS_HOSTS, TUN_READY, TUN_SWITCHING,
+        Verdict, current, direct_names_now, loopback_conflict, reach, spread, through_vpn,
     };
     use crate::{
         config::Config,
@@ -707,6 +864,22 @@ mod real {
     use tokio::time;
 
     pub(super) struct CoreEnv;
+
+    static SHOWING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// Two tasks write what is shown; the tray and the window hear only about a change.
+    async fn show_after(update: impl FnOnce() + Send) {
+        let _one_at_a_time = SHOWING.lock().await;
+        let before = current();
+        update();
+        let state = current();
+        if state == before {
+            return;
+        }
+        logging!(info, Type::Core, "link watch: link is now {state:?}");
+        crate::core::tray::show_link_state().await;
+        Handle::notify_link_state(state);
+    }
 
     async fn passes(proxy: &str, url: &str) -> bool {
         matches!(
@@ -748,11 +921,11 @@ mod real {
             tun || verge.enable_system_proxy.unwrap_or(false)
         }
 
-        async fn probe(&self) -> bool {
+        async fn probe(&self) -> Reach {
             match main_group().await {
-                Some(group) => any_passes(&VPN_URLS, |url| passes(&group, url)).await,
+                Some(group) => reach(|url| passes(&group, url)).await,
                 None => {
-                    any_passes(&VPN_URLS, |url| async move {
+                    reach(|url| async move {
                         matches!(
                             crate::feat::test_delay(url.into()).await,
                             Ok(delay) if delay > 0 && delay < FAILED_DELAY_MS
@@ -763,17 +936,41 @@ mod real {
             }
         }
 
-        async fn tun_missing(&self) -> bool {
+        async fn other_servers_answer(&self) -> bool {
+            let servers: Vec<String> = {
+                let runtime = Config::runtime().await.latest_arc();
+                runtime.config.as_ref().map_or_else(Vec::new, |config| {
+                    crate::enhance::origami_routes::outbounds(config)
+                        .filter(|(_, is_server)| *is_server)
+                        .map(|(name, _)| name.to_owned())
+                        .collect()
+                })
+            };
+            let servers = spread(servers, OTHER_SERVERS);
+            futures::future::join_all(servers.iter().map(|name| passes(name, PROBE_URL)))
+                .await
+                .contains(&true)
+        }
+
+        async fn tun(&self) -> Option<bool> {
+            if TUN_SWITCHING.load(Ordering::Acquire) {
+                return None;
+            }
             let verge = Config::verge().await.latest_arc();
             let wanted =
                 verge.enable_tun_mode.unwrap_or(false) && crate::core::runstate::RUN_STATE.state().tun_capable();
-            // The core reports the TUN as off once it gave up on it. A core that does not answer is
-            // the other checks' business.
-            wanted
-                && matches!(
-                    time::timeout(API_DEADLINE, Handle::mihomo().get_base_config()).await,
-                    Ok(Ok(config)) if !config.tun.enable
-                )
+            if !wanted {
+                return Some(true);
+            }
+            // The core reports the TUN as off until it has one, and once it gave up on it.
+            match time::timeout(API_DEADLINE, Handle::mihomo().get_base_config()).await {
+                Ok(Ok(config)) => Some(config.tun.enable),
+                _ => None,
+            }
+        }
+
+        async fn set_tun_ready(&self, ready: bool) {
+            show_after(|| TUN_READY.store(ready, Ordering::Relaxed)).await;
         }
 
         async fn system_dns(&self) -> bool {
@@ -849,9 +1046,10 @@ mod real {
                     return;
                 }
             };
+            let direct = direct_names_now().await;
             let through: Vec<&str> = connections
                 .iter()
-                .filter(|connection| through_vpn(&connection.chains))
+                .filter(|connection| through_vpn(&connection.chains, &direct))
                 .map(|connection| connection.id.as_str())
                 .collect();
             let _ = time::timeout(
@@ -877,10 +1075,7 @@ mod real {
         }
 
         async fn publish(&self, state: LinkState) {
-            logging!(info, Type::Core, "link watch: link is now {state:?}");
-            STATE.store(state.to_u8(), Ordering::Relaxed);
-            crate::core::tray::show_link_state().await;
-            Handle::notify_link_state(state);
+            show_after(|| STATE.store(state.to_u8(), Ordering::Relaxed)).await;
         }
 
         fn notice(&self, key: &'static str) {
@@ -966,6 +1161,9 @@ mod tests {
         network: Vec<Ipv4Addr>,
         // The next probes that fail anyway, as on a lossy line.
         failing_probes: u32,
+        only_telegram: bool,
+        // Servers other than the chosen one.
+        others: bool,
     }
 
     #[derive(Debug, Default)]
@@ -974,6 +1172,7 @@ mod tests {
         flushes: u32,
         restarts: u32,
         closes: u32,
+        tun_ready: Vec<bool>,
         published: Vec<LinkState>,
         notices: Vec<&'static str>,
     }
@@ -1004,6 +1203,8 @@ mod tests {
                     wall_offset: Duration::ZERO,
                     network: vec![Ipv4Addr::new(192, 168, 1, 5)],
                     failing_probes: 0,
+                    only_telegram: false,
+                    others: false,
                 })),
                 calls: Arc::new(Mutex::new(Calls::default())),
                 base: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
@@ -1029,22 +1230,38 @@ mod tests {
             self.net.lock().connected
         }
 
-        async fn probe(&self) -> bool {
+        async fn probe(&self) -> Reach {
             self.calls.lock().probes += 1;
             let mut net = self.net.lock();
             if net.failing_probes > 0 {
                 net.failing_probes -= 1;
-                return false;
+                return Reach::Nothing;
             }
-            net.core && net.vpn && net.internet
+            if !(net.core && net.vpn && net.internet) {
+                Reach::Nothing
+            } else if net.only_telegram {
+                Reach::OnlyTelegram
+            } else {
+                Reach::Everything
+            }
+        }
+
+        async fn other_servers_answer(&self) -> bool {
+            let net = self.net.lock();
+            net.core && net.internet && net.others
         }
 
         async fn system_dns(&self) -> bool {
             self.net.lock().system_dns
         }
 
-        async fn tun_missing(&self) -> bool {
-            self.net.lock().tun_missing
+        async fn tun(&self) -> Option<bool> {
+            let net = self.net.lock();
+            net.core.then_some(!net.tun_missing)
+        }
+
+        async fn set_tun_ready(&self, ready: bool) {
+            self.calls.lock().tun_ready.push(ready);
         }
 
         async fn diagnose(&self) -> Verdict {
@@ -1127,7 +1344,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_core_that_gave_up_on_its_tun_is_restarted_and_never_called_fine() {
+    async fn a_core_that_gave_up_on_its_tun_is_restarted() {
         // The servers answer, so every probe passes, but the computer goes past the VPN.
         let fake = Fake::new();
         {
@@ -1138,14 +1355,96 @@ mod tests {
         let task = fake.spawn();
         advance(Duration::from_secs(50)).await;
         assert_eq!(fake.restarts(), 0, "the core may still be opening it");
-        advance(Duration::from_secs(15)).await;
+        advance(Duration::from_secs(10)).await;
         assert_eq!(fake.restarts(), 1);
-        assert_eq!(fake.state(), LinkState::Down);
         advance(Duration::from_secs(40)).await;
-        assert_eq!(fake.state(), LinkState::Ok);
         assert_eq!(fake.calls.lock().notices, vec!["origami.recovery.restartedStartup"]);
         advance(MIN * 30).await;
         assert_eq!(fake.restarts(), 1);
+        task.abort();
+    }
+
+    #[test]
+    fn a_missing_tun_never_reads_as_fine() {
+        assert_eq!(shown(LinkState::Ok, true), LinkState::Ok);
+        assert_eq!(shown(LinkState::Ok, false), LinkState::NoTun);
+        // The servers are not the trouble then, and picking another one would not help.
+        assert_eq!(shown(LinkState::Down, false), LinkState::NoTun);
+        assert_eq!(shown(LinkState::NoInternet, false), LinkState::NoInternet);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn tells_within_seconds_that_the_tun_went_away_and_that_it_is_back() {
+        let fake = Fake::new();
+        let task = tokio::spawn(watch_tun(fake.clone()));
+        advance(Duration::from_secs(1)).await;
+        assert_eq!(fake.calls.lock().tun_ready.last(), Some(&true));
+        fake.net.lock().tun_missing = true;
+        advance(Duration::from_secs(3)).await;
+        assert_eq!(fake.calls.lock().tun_ready.last(), Some(&false));
+        // A core that is being restarted says nothing, and that is not "back".
+        fake.net.lock().core = false;
+        fake.net.lock().tun_missing = false;
+        advance(Duration::from_secs(10)).await;
+        assert_eq!(fake.calls.lock().tun_ready.last(), Some(&false));
+        fake.net.lock().core = true;
+        advance(Duration::from_secs(3)).await;
+        assert_eq!(fake.calls.lock().tun_ready.last(), Some(&true));
+        task.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tun_lost_while_running_gets_the_restart_within_a_minute() {
+        // Until then the traffic goes past the VPN (VM 22.12: 88 seconds).
+        let fake = Fake::new();
+        let task = fake.spawn();
+        advance(Duration::from_secs(121)).await;
+        {
+            let mut net = fake.net.lock();
+            net.tun_missing = true;
+            net.restart_fixes_tun = true;
+        }
+        advance(MIN).await;
+        assert_eq!(fake.restarts(), 1);
+        task.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn says_when_only_telegram_passes_and_not_for_a_single_check() {
+        let fake = Fake::new();
+        let task = fake.spawn();
+        advance(Duration::from_secs(40)).await;
+        fake.net.lock().only_telegram = true;
+        advance(Duration::from_secs(25)).await;
+        assert_eq!(fake.state(), LinkState::Ok, "one check may be a lost packet");
+        advance(MIN).await;
+        assert_eq!(fake.state(), LinkState::OnlyTelegram);
+        // A network change runs the other check: the answer is the same.
+        fake.net.lock().network = vec![Ipv4Addr::new(10, 0, 0, 7)];
+        advance(MIN * 2).await;
+        assert_eq!(fake.calls.lock().published, vec![LinkState::OnlyTelegram]);
+        assert_eq!(fake.restarts(), 0);
+        fake.net.lock().only_telegram = false;
+        advance(Duration::from_secs(40)).await;
+        assert_eq!(fake.state(), LinkState::Ok);
+        task.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dead_server_does_not_restart_the_core_while_others_answer() {
+        // The core works then, and the restart would only cut what goes past the VPN.
+        let fake = Fake::new();
+        let task = fake.spawn();
+        advance(MIN).await;
+        {
+            let mut net = fake.net.lock();
+            net.vpn = false;
+            net.others = true;
+            net.wall_offset = MIN * 60;
+        }
+        advance(MIN * 30).await;
+        assert_eq!(fake.restarts(), 0);
+        assert_eq!(fake.state(), LinkState::Down);
         task.abort();
     }
 
@@ -1158,8 +1457,48 @@ mod tests {
         assert_eq!(fake.restarts(), 1);
         advance(MIN * 20).await;
         assert_eq!(fake.restarts(), 3);
-        assert_eq!(fake.calls.lock().published, vec![LinkState::Down]);
+        // The servers are fine: the missing TUN is what watch_tun says.
+        assert!(fake.calls.lock().published.is_empty());
         assert!(fake.calls.lock().notices.is_empty());
+        task.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn both_watches_together_show_the_missing_tun_and_nothing_else() {
+        let fake = Fake::new();
+        {
+            let mut net = fake.net.lock();
+            net.tun_missing = true;
+            net.restart_fixes_tun = true;
+        }
+        let tasks = [fake.spawn(), tokio::spawn(watch_tun(fake.clone()))];
+        for _ in 0..90 {
+            advance(Duration::from_secs(1)).await;
+            let state = fake.state();
+            let ready = fake.calls.lock().tun_ready.last().copied().unwrap_or(false);
+            // "The VPN does not answer, pick a server" would be wrong at any moment of it.
+            let expected = if ready { LinkState::Ok } else { LinkState::NoTun };
+            assert_eq!(shown(state, ready), expected);
+        }
+        assert_eq!(fake.restarts(), 1);
+        assert_eq!(fake.calls.lock().tun_ready.last(), Some(&true));
+        tasks.iter().for_each(tokio::task::JoinHandle::abort);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn says_only_telegram_passes_soon_after_the_start_and_after_switching_on() {
+        let fake = Fake::new();
+        fake.net.lock().only_telegram = true;
+        let task = fake.spawn();
+        advance(Duration::from_secs(45)).await;
+        assert_eq!(fake.state(), LinkState::OnlyTelegram);
+        fake.net.lock().connected = false;
+        advance(Duration::from_secs(47)).await;
+        assert_eq!(fake.state(), LinkState::Ok);
+        // Right after a regular check: the next one is 30 s away.
+        fake.net.lock().connected = true;
+        advance(Duration::from_secs(34)).await;
+        assert_eq!(fake.state(), LinkState::OnlyTelegram);
         task.abort();
     }
 
@@ -1386,11 +1725,23 @@ mod tests {
     #[test]
     fn only_connections_through_a_server_are_closed() {
         let chain = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+        let config = serde_yaml_ng::from_str(
+            r#"
+proxies:
+  - { name: "🔓 БЕЗ ПРОКСИ (Прямое соединение)", type: direct }
+  - { name: "Sweden", type: vless }
+"#,
+        )
+        .unwrap();
+        let direct = direct_names(&config);
+        let through_vpn = |chains: &[String]| through_vpn(chains, &direct);
         assert!(through_vpn(&chain(&["Sweden", "Auto", "Proxy"])));
         assert!(!through_vpn(&chain(&["DIRECT", "Games"])));
         assert!(!through_vpn(&chain(&["DIRECT"])));
         assert!(!through_vpn(&chain(&["REJECT", "Ads"])));
         assert!(!through_vpn(&[]));
+        // The subscription's own direct outbound (VM 22.12: its downloads were cut).
+        assert!(!through_vpn(&chain(&["🔓 БЕЗ ПРОКСИ (Прямое соединение)", "🎮 Игры"])));
     }
 
     #[tokio::test(start_paused = true)]
@@ -1417,31 +1768,34 @@ mod tests {
     async fn a_telegram_only_subscription_counts_as_working() {
         // The grace-period server passes Telegram and nothing else.
         let tried = Mutex::new(Vec::new());
-        let works = any_passes(&VPN_URLS, |url| {
+        let found = reach(|url| {
             tried.lock().push(url);
             async move { url.contains("telegram") }
         })
         .await;
-        assert!(works);
-        assert_eq!(*tried.lock(), VPN_URLS.to_vec());
+        assert_eq!(found, Reach::OnlyTelegram);
+        assert!(found.passes());
+        assert_eq!(*tried.lock(), vec![PROBE_URL, NEUTRAL_URL, TELEGRAM_URL]);
+        // Trouble with Google alone is not the end of a subscription.
+        let found = reach(|url| async move { url != PROBE_URL }).await;
+        assert_eq!(found, Reach::Everything);
     }
 
     #[tokio::test]
     async fn telegram_is_not_tried_while_the_main_check_passes() {
         let tried = Mutex::new(Vec::new());
-        assert!(
-            any_passes(&VPN_URLS, |url| {
-                tried.lock().push(url);
-                async { true }
-            })
-            .await
-        );
+        let found = reach(|url| {
+            tried.lock().push(url);
+            async { true }
+        })
+        .await;
+        assert_eq!(found, Reach::Everything);
         assert_eq!(*tried.lock(), vec![PROBE_URL]);
     }
 
     #[tokio::test]
     async fn nothing_passing_is_a_failure() {
-        assert!(!any_passes(&VPN_URLS, |_| async { false }).await);
+        assert_eq!(reach(|_| async { false }).await, Reach::Nothing);
     }
 
     #[test]

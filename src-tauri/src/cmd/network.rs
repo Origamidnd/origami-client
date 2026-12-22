@@ -178,6 +178,13 @@ pub fn origami_get_clock_skew() -> Option<crate::config::ClockSkew> {
     crate::config::current_clock_skew()
 }
 
+/// OrigamiVPN: true once when the VPN was on and the app had to turn it off at startup.
+#[tauri::command]
+#[specta::specta]
+pub fn origami_take_turned_off_at_start() -> bool {
+    crate::feat::take_turned_off_at_start()
+}
+
 /// OrigamiVPN: what the link watch found last, for a window that opens after the change.
 #[tauri::command]
 #[specta::specta]

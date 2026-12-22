@@ -1,13 +1,11 @@
 import { useLocation, useNavigate } from 'react-router'
 
-import {
-  useAppRefreshers,
-  useClashConfigData,
-} from '@/providers/app-data-context'
-import { patchClashMode } from '@/services/cmds'
+import { useClashConfigData } from '@/providers/app-data-context'
 import { showNotice } from '@/services/notice-service'
 
+import { needsRuleMode } from './core-mode'
 import { EXPERT_PATHS, setExpertMode, useExpertMode } from './expert-mode'
+import { useBackToRule } from './use-core-mode'
 
 /**
  * Expert mode with what leaving it takes; its switch is in Settings.
@@ -17,7 +15,7 @@ import { EXPERT_PATHS, setExpertMode, useExpertMode } from './expert-mode'
 export const useExpertToggle = () => {
   const expert = useExpertMode()
   const { clashConfig } = useClashConfigData()
-  const { refreshClashConfig } = useAppRefreshers()
+  const backToRule = useBackToRule()
   const { pathname } = useLocation()
   const navigate = useNavigate()
 
@@ -25,14 +23,14 @@ export const useExpertToggle = () => {
     setExpertMode(next)
     // An expert tab disappears with the mode: go home instead of a page without a tab.
     if (!next && EXPERT_PATHS.has(pathname)) navigate('/')
-    const mode = clashConfig?.mode?.toLowerCase()
-    if (next || !mode || mode === 'rule') return
+    const mode = clashConfig?.mode
+    if (next || !needsRuleMode(mode)) return
     try {
-      await patchClashMode('rule')
-      await refreshClashConfig()
-      showNotice.info('origami.nav.expertModeReset')
+      await backToRule()
+      if (mode) showNotice.info('origami.nav.expertModeReset')
     } catch (error) {
-      showNotice.error(error)
+      // An unknown mode means a core that is not running: nothing to say about it.
+      if (mode) showNotice.error(error)
     }
   }
 

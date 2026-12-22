@@ -11,6 +11,9 @@ export type HomeState =
   | 'down'
   | 'noInternet'
   | 'conflict'
+  | 'noTun'
+  | 'direct'
+  | 'onlyTelegram'
   | 'expired'
 
 export const homeState = ({
@@ -18,12 +21,18 @@ export const homeState = ({
   pending,
   link,
   expired,
+  direct,
+  tunGrace,
 }: {
   connected: boolean
   /** The core was asked to connect or disconnect and has not answered yet. */
   pending: 'on' | 'off' | null
   link: LinkState
   expired: boolean
+  /** The core is in direct mode: nothing goes through the VPN, whatever the link says. */
+  direct: boolean
+  /** The adapter has been missing for a moment only: the core may be opening it right now. */
+  tunGrace: boolean
 }): HomeState => {
   if (pending === 'on') return 'connecting'
   if (pending === 'off') return 'disconnecting'
@@ -32,20 +41,29 @@ export const homeState = ({
   if (expired) return 'expired'
   if (!connected) return 'off'
   if (link === 'noInternet') return 'noInternet'
-  if (link === 'down') return 'down'
-  if (link === 'conflict') return 'conflict'
-  return 'on'
+  if (direct) return 'direct'
+  if (link === 'noTun' && tunGrace) return 'connecting'
+  return link === 'ok' ? 'on' : link
+}
+
+const LOOKS: Record<
+  HomeState,
+  { tone: 'ok' | 'warn' | 'danger' | 'neutral'; crane: CraneState }
+> = {
+  off: { tone: 'neutral', crane: 'off' },
+  connecting: { tone: 'neutral', crane: 'connecting' },
+  disconnecting: { tone: 'neutral', crane: 'off' },
+  on: { tone: 'ok', crane: 'on' },
+  down: { tone: 'danger', crane: 'down' },
+  noInternet: { tone: 'warn', crane: 'noInternet' },
+  conflict: { tone: 'danger', crane: 'down' },
+  noTun: { tone: 'danger', crane: 'down' },
+  direct: { tone: 'danger', crane: 'down' },
+  onlyTelegram: { tone: 'danger', crane: 'expired' },
+  expired: { tone: 'danger', crane: 'expired' },
 }
 
 /** The band tint under the crane: green works, grey off or busy, red no link, olive no internet. */
-export const bandTone = (state: HomeState) =>
-  state === 'on'
-    ? 'ok'
-    : state === 'noInternet'
-      ? 'warn'
-      : state === 'down' || state === 'conflict' || state === 'expired'
-        ? 'danger'
-        : 'neutral'
+export const bandTone = (state: HomeState) => LOOKS[state].tone
 
-export const craneState = (state: HomeState): CraneState =>
-  state === 'disconnecting' ? 'off' : state === 'conflict' ? 'down' : state
+export const craneState = (state: HomeState) => LOOKS[state].crane

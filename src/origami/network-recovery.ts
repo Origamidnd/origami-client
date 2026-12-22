@@ -56,7 +56,8 @@ export const diagnoseLink = async (): Promise<LinkVerdict> => {
 /** Calls `onBack` each time the link works again after a failure. Returns the cleanup. */
 export const watchLinkBack = (onBack: () => void) =>
   onLinkStateChange((next, previous) => {
-    if (next === 'ok' && previous !== 'ok') onBack()
+    // Without a TUN the servers answered all the same: every connect starts that way.
+    if (next === 'ok' && previous !== 'ok' && previous !== 'noTun') onBack()
   })
 
 /** Mounted once, in the sidebar: fresh numbers on the home screen once the link is back. */

@@ -22,6 +22,13 @@ use crate::{
 /// Prevents recursive runtime disable writes.
 static DISABLING_TUN: AtomicBool = AtomicBool::new(false);
 
+/// The VPN was on, and the startup turned it off: said once a window can say it.
+static TURNED_OFF_AT_START: AtomicBool = AtomicBool::new(false);
+
+pub fn take_turned_off_at_start() -> bool {
+    TURNED_OFF_AT_START.swap(false, Ordering::AcqRel)
+}
+
 static TUN_RECONCILE: LazyLock<CoalescingJob> = LazyLock::new(|| {
     AsyncHandler::start_driver(scheduled_task::coalescing(reconcile_tun_availability, || {
         logging!(error, Type::Core, "TUN reconciliation panicked");
@@ -53,6 +60,7 @@ pub async fn reconcile_startup_tun_availability() {
     );
     // Write the preference only: a patch would reach update_config_checked, which with no Core to
     // reload starts one ahead of the rest of startup, and rolls the write back if that fails.
+    TURNED_OFF_AT_START.store(true, Ordering::Release);
     if let Err(error) = Config::disable_tun_and_persist().await {
         logging!(error, Type::Setup, "failed to turn TUN mode off at startup: {error:#}");
     }

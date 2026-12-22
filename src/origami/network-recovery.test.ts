@@ -58,3 +58,12 @@ it('asks for fresh numbers once when the link is back', () => {
   setLinkState('ok')
   expect(onBack).toHaveBeenCalledOnce()
 })
+
+it('does not take an ordinary connect for an outage', () => {
+  const onBack = vi.fn()
+  const stop = watchLinkBack(onBack)
+  setLinkState('noTun')
+  setLinkState('ok')
+  expect(onBack).not.toHaveBeenCalled()
+  stop()
+})

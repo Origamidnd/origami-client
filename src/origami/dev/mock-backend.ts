@@ -399,7 +399,10 @@ const mockConnections = () =>
 
 const handlers: Record<string, (args: any) => unknown> = {
   get_verge_config: () => verge,
-  patch_verge_config: ({ payload }) => {
+  // slow=1 answers after 3 seconds, to look at "Подключаю" and press "Отменить".
+  patch_verge_config: async ({ payload }) => {
+    if (params.get('slow') === '1')
+      await new Promise((resolve) => setTimeout(resolve, 3000))
     Object.assign(verge, payload)
     if ('enable_system_proxy' in payload) {
       sysproxy.enable = !!payload.enable_system_proxy
@@ -499,7 +502,7 @@ const handlers: Record<string, (args: any) => unknown> = {
     return null
   },
   'plugin:mihomo|get_base_config': () => ({
-    mode: 'rule',
+    mode: params.get('core') ?? 'rule',
     'mixed-port': 7897,
     mixedPort: 7897,
   }),
@@ -508,7 +511,8 @@ const handlers: Record<string, (args: any) => unknown> = {
   origami_get_link_state: () => params.get('link') ?? 'ok',
   // clock=ahead / clock=behind opens with the wrong-clock warning on the home screen.
   origami_get_clock_skew: () => params.get('clock'),
-  origami_refresh_usage: () => null,
+  origami_refresh_usage: () => false,
+  origami_take_turned_off_at_start: () => params.get('turnedoff') === '1',
   origami_open_support_chat: () => null,
   origami_game_titles: ({ paths }) =>
     Object.fromEntries(

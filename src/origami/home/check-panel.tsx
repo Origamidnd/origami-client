@@ -47,6 +47,8 @@ const WAITING: HomeState[] = [
   'down',
   'noInternet',
   'conflict',
+  'noTun',
+  'direct',
 ]
 
 const sleep = (ms: number) =>
@@ -147,6 +149,15 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
     if (cameBack && connected) void runRef.current(true)
   }, [link, connected])
 
+  // Renewed, or back from direct mode: the result on screen is about what was before.
+  const wasStateRef = useRef(state)
+  useEffect(() => {
+    const was = wasStateRef.current
+    wasStateRef.current = state
+    if (state === 'on' && (was === 'expired' || was === 'direct'))
+      void runRef.current(true)
+  }, [state])
+
   useEffect(() => {
     if (!noInternet || !connected) return
     const timer = window.setInterval(() => {
@@ -158,7 +169,7 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
   }, [noInternet, connected])
 
   const waiting = WAITING.includes(state) || !connected
-  const expired = state === 'expired'
+  const expired = state === 'expired' || state === 'onlyTelegram'
   const seen = !waiting && Object.keys(delays).length > 0
   const failed = SHOWN_TARGETS.filter(
     (target) =>
@@ -180,8 +191,9 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
     if (state === 'off' || state === 'disconnecting' || !connected)
       return t('origami.check.connectFirst')
     if (state === 'connecting') return t('origami.check.afterConnect')
-    if (state === 'down' || state === 'conflict')
+    if (state === 'down' || state === 'conflict' || state === 'noTun')
       return t('origami.check.afterLink')
+    if (state === 'direct') return t('origami.check.afterDirect')
     if (state === 'noInternet') return t('origami.check.afterNetwork')
     if (kind === 'running') return t('origami.check.running')
     if (kind === 'idle') return t('origami.check.soon')

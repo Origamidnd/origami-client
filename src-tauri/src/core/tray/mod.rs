@@ -1,5 +1,6 @@
 use crate::config::{IProfilePreview, IProfiles, IVerge};
 use crate::core::lightweight;
+use crate::core::link_watch::LinkState;
 use crate::core::tray::menu_def::TrayAction;
 use crate::process::AsyncHandler;
 use crate::singleton;
@@ -61,6 +62,7 @@ struct TrayMenuOptions<'a> {
 #[derive(Clone)]
 struct TrayState {}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum IconKind {
     Common,
     SysProxy,
@@ -84,20 +86,31 @@ pub struct Tray {
     speed_controller: speed_task::TraySpeedController,
 }
 
+/// The icon for the switches, the core's direct mode and what the link watch found.
+fn icon_kind(tun: bool, system: bool, direct: bool, link: LinkState) -> IconKind {
+    // Without the TUN, or in direct mode, nothing is protected: the same icon as with the VPN off.
+    if direct || (tun && !system && link == LinkState::NoTun) {
+        return IconKind::Common;
+    }
+    // The system proxy alone needs no TUN.
+    let fine = link == LinkState::Ok || (!tun && link == LinkState::NoTun);
+    if (tun || system) && !fine {
+        IconKind::Trouble
+    } else if tun {
+        IconKind::Tun
+    } else if system {
+        IconKind::SysProxy
+    } else {
+        IconKind::Common
+    }
+}
+
 impl TrayState {
     async fn get_tray_icon(verge: &IVerge) -> (bool, Cow<'_, [u8]>) {
         let tun_mode = verge.enable_tun_mode.unwrap_or(false) && crate::core::runstate::RUN_STATE.state().tun_capable();
         let system_mode = verge.enable_system_proxy.unwrap_or(false);
-        let link_ok = crate::core::link_watch::current() == crate::core::link_watch::LinkState::Ok;
-        let kind = if (tun_mode || system_mode) && !link_ok {
-            IconKind::Trouble
-        } else if tun_mode {
-            IconKind::Tun
-        } else if system_mode {
-            IconKind::SysProxy
-        } else {
-            IconKind::Common
-        };
+        let direct = Config::clash().await.latest_arc().get_mode().as_deref() == Some("direct");
+        let kind = icon_kind(tun_mode, system_mode, direct, crate::core::link_watch::current());
         Self::load_icon(verge, kind).await
     }
 
@@ -376,6 +389,12 @@ impl Tray {
                 if system_proxy || tun_mode =>
             {
                 format!("{}\n", clash_verge_i18n::t!("tray.tooltip.origamiDown"))
+            }
+            crate::core::link_watch::LinkState::NoTun if tun_mode => {
+                format!("{}\n", clash_verge_i18n::t!("tray.tooltip.origamiNoTun"))
+            }
+            crate::core::link_watch::LinkState::OnlyTelegram if system_proxy || tun_mode => {
+                format!("{}\n", clash_verge_i18n::t!("tray.tooltip.origamiOnlyTelegram"))
             }
             _ => std::string::String::new(),
         };
@@ -1121,4 +1140,24 @@ fn on_menu_event(_: &AppHandle, event: MenuEvent) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::{IconKind, icon_kind};
+    use crate::core::link_watch::LinkState;
+
+    #[test]
+    fn never_looks_protected_while_the_traffic_goes_past_the_vpn() {
+        assert_eq!(icon_kind(true, false, false, LinkState::Ok), IconKind::Tun);
+        assert_eq!(icon_kind(false, true, false, LinkState::Ok), IconKind::SysProxy);
+        assert_eq!(icon_kind(false, false, false, LinkState::Down), IconKind::Common);
+        assert_eq!(icon_kind(true, false, false, LinkState::Down), IconKind::Trouble);
+        assert_eq!(icon_kind(true, false, false, LinkState::NoTun), IconKind::Common);
+        // The core's direct mode.
+        assert_eq!(icon_kind(true, false, true, LinkState::Ok), IconKind::Common);
+        assert_eq!(icon_kind(false, true, true, LinkState::Ok), IconKind::Common);
+        // At start the TUN is not confirmed yet, and the system proxy does not need it.
+        assert_eq!(icon_kind(false, true, false, LinkState::NoTun), IconKind::SysProxy);
+    }
 }

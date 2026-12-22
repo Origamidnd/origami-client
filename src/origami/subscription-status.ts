@@ -1,3 +1,5 @@
+import type { LinkState } from '@/services/bindings'
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 export type ExpiryStage = 'soon' | 'lastDay' | 'expired'
@@ -29,6 +31,16 @@ export const RENEW_DAYS = 7
 /** «Продлить» shows only near the end: a year-long or endless subscription does not need it. */
 export const needsRenew = (expire: number | undefined, now: number) =>
   !!expire && msLeft(expire, now) <= RENEW_DAYS * DAY_MS
+
+/**
+ * After the end the panel moves the date a week ahead for Telegram alone. The app can only tell by what
+ * passes, so further from the end it is taken for trouble on the way, not for an unpaid subscription.
+ */
+export const inGrace = (
+  link: LinkState,
+  expire: number | undefined,
+  now: number,
+) => link === 'onlyTelegram' && needsRenew(expire, now)
 
 /** One reminder per stage for each paid period; renewing changes `expire` and resets it. */
 export const reminderKey = (uid: string, expire: number, stage: ExpiryStage) =>

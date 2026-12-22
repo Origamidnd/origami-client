@@ -12,10 +12,12 @@ import { openExternalUrl } from '@/utils/open-external-url'
 
 import { useExpertMode } from '../expert-mode'
 import { formatBytes } from '../format-bytes'
+import { useLinkState } from '../link-state'
 import { ORIGAMI_LINKS } from '../links'
 import { pluralDays } from '../plural-days'
-import { daysLeft, expiryStage } from '../subscription-status'
+import { daysLeft, expiryStage, inGrace } from '../subscription-status'
 import { Ic } from '../ui/icons'
+import { useNow } from '../use-now'
 import { useRefreshSubscription } from '../use-refresh-subscription'
 
 // Minutes, as the profile stores them.
@@ -42,7 +44,8 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
   const { mutateProfiles } = useProfiles()
   const { refresh, updating, done } = useRefreshSubscription(item)
   const expert = useExpertMode()
-  const [now] = useState(() => Date.now())
+  const now = useNow()
+  const onlyTelegram = inGrace(useLinkState(), item.extra?.expire, now)
   // Home links here with `{ origamiQr: true }`: the QR code opens at once, and the state is
   // dropped so that coming back to this page later does not open it again.
   const askedForQr = !!(state as { origamiQr?: boolean } | null)?.origamiQr
@@ -115,7 +118,9 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
             `, ${
               stage === 'expired'
                 ? t('origami.home.subscription.wasUntil', { date })
-                : t('origami.home.subscription.until', { date })
+                : onlyTelegram
+                  ? t('origami.home.subscription.telegramUntil', { date })
+                  : t('origami.home.subscription.until', { date })
             }`}
         </span>
         {isOrigami(item.url) && (

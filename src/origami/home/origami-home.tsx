@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BaseErrorBoundary } from '@/components/base'
@@ -9,14 +9,17 @@ import { openExternalUrl } from '@/utils/open-external-url'
 import { useExpertMode } from '../expert-mode'
 import { useLinkState } from '../link-state'
 import { ORIGAMI_LINKS } from '../links'
-import { expiryStage } from '../subscription-status'
+import { expiryStage, inGrace } from '../subscription-status'
 import { Ic } from '../ui/icons'
+import { useBackToRule, useDirectMode } from '../use-core-mode'
+import { useNow } from '../use-now'
 import { useWelcomeHeld } from '../welcome-hold'
 
 import { AnnouncePlate } from './announce-plate'
 import { AutostartOffer } from './autostart-offer'
 import { CheckPanel } from './check-panel'
 import { ClockPlate } from './clock-plate'
+import { connectUnlessCancelled } from './connect-flow'
 import { CraneMark } from './crane-mark'
 import { bandTone, craneState, homeState, type HomeState } from './home-state'
 import { ServerFrame } from './server-plate'
@@ -82,6 +85,7 @@ const StateFrame = ({
   const { mode, tunNeedsService, isLoading, disconnect, connected } =
     useConnection()
   const openServers = useOpenServers()
+  const backToRule = useBackToRule()
   const needsService = !expert && mode === 'tun' && tunNeedsService
 
   const word = t(`origami.home.state.${state}`)
@@ -139,6 +143,20 @@ const StateFrame = ({
             {t('origami.home.state.pickServer')}
           </button>
         )
+      case 'direct':
+        return (
+          <button
+            type="button"
+            className="a3-btn a3-btn--lg a3-btn--primary"
+            onClick={() =>
+              void backToRule().catch((error) => showNotice.error(error))
+            }
+          >
+            <Ic name="refresh" />
+            {t('origami.home.state.backToRule')}
+          </button>
+        )
+      case 'onlyTelegram':
       case 'expired':
         return (
           <button
@@ -184,7 +202,10 @@ const StateFrame = ({
           {expert && <ModeBar />}
           <div className="a3-power-row">
             {main}
-            {(state === 'down' || (state === 'expired' && connected)) && (
+            {(state === 'down' ||
+              state === 'direct' ||
+              state === 'onlyTelegram' ||
+              (state === 'expired' && connected)) && (
               <button
                 type="button"
                 className="a3-btn a3-btn--quiet"
@@ -212,6 +233,22 @@ const StateFrame = ({
   )
 }
 
+const TUN_GRACE_MS = 10 * 1000
+
+/** True for the first seconds without the network adapter. */
+const useTunGrace = (missing: boolean) => {
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (!missing) return
+    const timer = window.setTimeout(() => setOver(true), TUN_GRACE_MS)
+    return () => {
+      window.clearTimeout(timer)
+      setOver(false)
+    }
+  }, [missing])
+  return missing && !over
+}
+
 // Asked after the first connection, not above the button on the very first start.
 const AutostartGate = () => {
   const { connected } = useConnection()
@@ -219,10 +256,11 @@ const AutostartGate = () => {
 }
 
 const Home = () => {
-  const { connected, connect, disconnect } = useConnection()
+  const { connected, connect, undoConnect, disconnect } = useConnection()
+  const direct = useDirectMode()
   const link = useLinkState()
   const { current } = useProfiles()
-  const [now] = useState(() => Date.now())
+  const now = useNow()
   // The core was asked to connect or disconnect and has not answered yet.
   const [pending, setPending] = useState<'on' | 'off' | null>(null)
   const cancelRef = useRef(false)
@@ -230,16 +268,33 @@ const Home = () => {
   const expired =
     current?.type === 'remote' &&
     expiryStage(current.extra?.expire, now) === 'expired'
-  const state = homeState({ connected, pending, link, expired })
+  const tunGrace = useTunGrace(connected && link === 'noTun')
+  const expire = current?.type === 'remote' ? current.extra?.expire : undefined
+  // Without an end near, what does not pass is trouble with one address: people browse as before.
+  const unpaid = link !== 'onlyTelegram' || inGrace(link, expire, now)
+  const state = homeState({
+    connected,
+    pending,
+    link: unpaid ? link : 'ok',
+    expired,
+    direct,
+    tunGrace,
+  })
 
   const toggle = async () => {
     const turningOn = !connected
     cancelRef.current = false
     setPending(turningOn ? 'on' : 'off')
     try {
-      await (turningOn ? connect() : disconnect())
-      // "Отменить" while connecting: the core finishes its step, then goes back off.
-      if (turningOn && cancelRef.current) await disconnect()
+      if (turningOn) {
+        await connectUnlessCancelled({
+          connect,
+          cancelled: () => cancelRef.current,
+          turnOff: undoConnect,
+        })
+      } else {
+        await disconnect()
+      }
     } catch (error) {
       showNotice.error(error)
     } finally {
@@ -254,7 +309,10 @@ const Home = () => {
         busy={pending !== null}
         onToggle={() => void toggle()}
         onCancel={() => {
+          // Connected already, and the adapter is what it waits for: just off.
+          if (pending === null) return void toggle()
           cancelRef.current = true
+          setPending('off')
         }}
       />
       <div className="a3-facts">

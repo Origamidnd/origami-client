@@ -177,12 +177,13 @@ async fn run() {
         let Ok(Ok(all)) = time::timeout(API_DEADLINE, Handle::mihomo().get_connections()).await else {
             continue;
         };
+        let direct = crate::core::link_watch::direct_names_now().await;
         let open = all
             .connections
             .unwrap_or_default()
             .into_iter()
             .map(|connection| {
-                let vpn = crate::core::link_watch::through_vpn(&connection.chains);
+                let vpn = crate::core::link_watch::through_vpn(&connection.chains, &direct);
                 (connection.id, vpn)
             })
             .collect();

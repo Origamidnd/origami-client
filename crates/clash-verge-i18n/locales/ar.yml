@@ -95,6 +95,8 @@ tray:
     profile: ملف تعريفي
     origamiNoInternet: No internet
     origamiDown: VPN passes no traffic
+    origamiNoTun: Not protected yet
+    origamiOnlyTelegram: Only Telegram works
   origamiOpen: فتح OrigamiVPN
   origamiConnect: اتصال
   origamiDisconnect: قطع الاتصال

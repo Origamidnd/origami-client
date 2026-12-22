@@ -79,15 +79,19 @@ export const commands = {
   /**  OrigamiVPN: what the link watch found last, for a window that opens after the change. */
   origamiGetLinkState: () =>
     __TAURI_INVOKE<LinkState>('origami_get_link_state'),
+  /**  OrigamiVPN: true once when the VPN was on and the app had to turn it off at startup. */
+  origamiTakeTurnedOffAtStart: () =>
+    __TAURI_INVOKE<boolean>('origami_take_turned_off_at_start'),
   /**  OrigamiVPN: which way the computer's clock is off, by the last subscription answer. */
   origamiGetClockSkew: () =>
     __TAURI_INVOKE<ClockSkew | null>('origami_get_clock_skew'),
   /**
    *  OrigamiVPN: fetches the subscription only for its usage numbers. Nothing else of the profile
-   *  changes and the core is not reloaded, so this can run while someone plays or watches.
+   *  changes and the core is not reloaded, so this can run while someone plays or watches. A renewed
+   *  subscription is the exception: its servers may be new, so it is updated in full. True then.
    */
   origamiRefreshUsage: (uid: string) =>
-    __TAURI_INVOKE<null>('origami_refresh_usage', { uid }),
+    __TAURI_INVOKE<boolean>('origami_refresh_usage', { uid }),
   /**
    *  Publisher by path, for the files with a valid signature. Without one a program has no publisher and
    *  is linked by its folder alone, so any failure here only means that.
@@ -723,6 +727,13 @@ export type LinkState =
   | 'down'
   /**  Another VPN or virtual adapter takes the core's own traffic back into the TUN. */
   | 'conflict'
+  /**
+   *  The whole computer should go through the VPN, but the core has no TUN (yet): the traffic goes
+   *  past it, whatever the servers answer.
+   */
+  | 'noTun'
+  /**  The VPN passes Telegram and nothing else: what is left after a subscription ends. */
+  | 'onlyTelegram'
 
 export type ListenerProbe = {
   address: string

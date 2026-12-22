@@ -99,6 +99,9 @@ export const ServerFrame = ({ state }: { state: HomeState }) => {
   return <GroupsFrame state={state} />
 }
 
+const isLive = (state: HomeState) =>
+  state === 'on' || state === 'expired' || state === 'onlyTelegram'
+
 const livePing = (
   state: HomeState,
   route: ServiceRoute | undefined,
@@ -113,7 +116,7 @@ const livePing = (
       </span>
     )
   }
-  const live = state === 'on' || state === 'expired'
+  const live = isLive(state)
   if (!live || !route || !('delay' in route)) {
     return (
       <span className="a3-srv__p a3-muted">
@@ -145,7 +148,7 @@ const SimpleFrame = ({
   const flow = trafficFlow(split)
   const silent =
     simple.country !== '' &&
-    (state === 'on' || state === 'expired') &&
+    isLive(state) &&
     'delay' in route &&
     route.delay === null
   // Another variant of the country may answer: the background check moves there by itself.
@@ -252,7 +255,7 @@ const GroupsFrame = ({ state }: { state: HomeState }) => {
     }
   }, [proxyView])
 
-  const live = state === 'on' || state === 'expired'
+  const live = isLive(state)
   const route: ServiceRoute | undefined = main?.route
   const ping = (() => {
     if (state === 'down' || state === 'conflict') {

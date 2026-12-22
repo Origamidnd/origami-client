@@ -39,7 +39,14 @@
       "expiredLine": "Only Telegram works. Renew the subscription and everything works again: I kept your settings.",
       "cancel": "Cancel",
       "renew": "Renew in your account",
-      "turnOff": "Turn off"
+      "turnOff": "Turn off",
+      "noTun": "Not protected yet",
+      "noTunLine": "The VPN network adapter is not ready, so sites open directly for now. The app is trying to bring it up. If that takes more than a couple of minutes, restart the computer.",
+      "direct": "VPN is not used",
+      "directLine": "\"Direct\" mode is on: every site opens directly, past the VPN.",
+      "backToRule": "Back to the usual mode",
+      "onlyTelegram": "Telegram only",
+      "onlyTelegramLine": "Nothing else opens through the VPN. The subscription has probably ended: renew it and everything works again."
     },
     "mode": {
       "proxy": "Browser and apps",
@@ -78,7 +85,8 @@
       "never": "not updated yet",
       "devices": "Phone or TV: scan the QR code in Happ.",
       "showQr": "Show",
-      "expired": "Ended"
+      "expired": "Ended",
+      "telegramUntil": "Telegram is open until {{date}}"
     },
     "server": {
       "title": "Server",
@@ -196,7 +204,8 @@
     "checking": "checking…",
     "opens": "opens",
     "needsSubscription": "needs a subscription",
-    "otherServerFor": "Change server for {{name}}"
+    "otherServerFor": "Change server for {{name}}",
+    "afterDirect": "The check runs once the usual mode is back"
   },
   "settings": {
     "sections": {
@@ -612,5 +621,9 @@
       "groupsText": "For example, YouTube through Finland and AI through Germany. Games, music and other sites start direct. Set up on the Servers tab.",
       "note": "You can change it any time: with the \"Simple mode\" switch at the top of the window."
     }
+  },
+  "turnedOff": {
+    "title": "The VPN is off",
+    "body": "After the update the VPN service has to be installed again. Open the app and press \"Turn VPN on\"."
   }
 }

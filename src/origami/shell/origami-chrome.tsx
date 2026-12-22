@@ -27,6 +27,7 @@ import { markModeAsked, useSimpleModeSync } from '../simple-mode'
 import { openSupportChat } from '../support-chat'
 import { Ic } from '../ui/icons'
 import { useExpiryReminder } from '../use-expiry-reminder'
+import { useTurnedOffNotice } from '../use-turned-off-notice'
 
 const OS = getSystem()
 
@@ -185,6 +186,7 @@ const Tabs = () => {
 // Background reminders and the dialogs they open: the chrome is mounted while the window is open.
 const BackgroundJobs = () => {
   useExpiryReminder()
+  useTurnedOffNotice()
   useAutoVariantWatch()
   useSimpleModeSync()
   useLinkBackRefresh()

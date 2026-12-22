@@ -95,6 +95,8 @@ tray:
     profile: Cấu hình
     origamiNoInternet: Không có Internet
     origamiDown: VPN không truyền dữ liệu
+    origamiNoTun: Not protected yet
+    origamiOnlyTelegram: Only Telegram works
   origamiOpen: Mở OrigamiVPN
   origamiConnect: Kết nối
   origamiDisconnect: Ngắt kết nối

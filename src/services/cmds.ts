@@ -324,6 +324,11 @@ export async function origamiGetLinkState() {
   return commands.origamiGetLinkState()
 }
 
+/** OrigamiVPN: true once when the VPN was on and the app had to turn it off at startup. */
+export async function origamiTakeTurnedOffAtStart() {
+  return commands.origamiTakeTurnedOffAtStart()
+}
+
 export async function origamiRefreshUsage(uid: string) {
   return commands.origamiRefreshUsage(uid)
 }

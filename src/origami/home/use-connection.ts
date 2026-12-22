@@ -7,6 +7,8 @@ import { requestService } from '@/services/service-request'
 
 import { syncToTray } from '../tray-sync'
 
+import { turnOffFor } from './connect-flow'
+
 export type ConnectMode = 'proxy' | 'tun'
 
 // Most people need the whole computer behind the VPN, so TUN is the default.
@@ -80,6 +82,8 @@ export const useConnection = () => {
   }
 
   const connect = () => enable(mode)
+  /** Undoes connect() right after it, before the switches on screen have caught up. */
+  const undoConnect = () => turnOffFor(mode, { patchVerge, toggleSystemProxy })
 
   const changeMode = async (next: ConnectMode) => {
     if (next === mode) return
@@ -96,6 +100,7 @@ export const useConnection = () => {
     isLoading,
     tunNeedsService: !isTunModeAvailable,
     connect,
+    undoConnect,
     disconnect,
     changeMode,
   }

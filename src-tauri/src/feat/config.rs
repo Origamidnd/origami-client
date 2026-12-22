@@ -18,7 +18,15 @@ pub async fn patch_clash(patch: &Mapping) -> Result<()> {
 ///
 /// TUN patches do not always produce a Run State transition, so reconciliation is explicit.
 pub async fn patch_verge(patch: &IVerge, not_save_file: bool) -> Result<()> {
-    apply_verge_patch(patch, not_save_file).await?;
+    let was_on = Config::verge().await.latest_arc().enable_tun_mode.unwrap_or(false);
+    if patch.enable_tun_mode == Some(true) && !was_on {
+        crate::core::link_watch::tun_requested().await;
+    }
+    let applied = apply_verge_patch(patch, not_save_file).await;
+    if patch.enable_tun_mode.is_some() {
+        crate::core::link_watch::tun_switched().await;
+    }
+    applied?;
     if patch.enable_tun_mode.is_some() {
         super::reconcile_tun_availability().await;
     }

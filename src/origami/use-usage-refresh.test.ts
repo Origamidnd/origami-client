@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest'
 
-import { usageIsDue } from './use-usage-refresh'
+import { awaitsPayment, usageIsDue } from './use-usage-refresh'
 
 vi.mock('@/hooks/use-profiles', () => ({ useProfiles: vi.fn() }))
 vi.mock('@/hooks/use-visibility', () => ({ useVisibility: vi.fn() }))
+vi.mock('@/providers/app-data-context', () => ({ useAppRefreshers: vi.fn() }))
 vi.mock('@/services/cmds', () => ({ origamiRefreshUsage: vi.fn() }))
 
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0)
@@ -22,4 +23,27 @@ it('stays quiet for half an hour after asking', () => {
 
 it('stays quiet right after a full update: it brought the same numbers', () => {
   expect(usageIsDue(0, seconds(NOW - 5 * MIN), NOW)).toBe(false)
+})
+
+it('looks for a payment every minute or two near the end and after it', () => {
+  const day = 24 * 60 * MIN
+  const old = seconds(NOW - 600 * MIN)
+  const ended = seconds(NOW - day)
+  expect(usageIsDue(NOW - 3 * MIN, old, NOW, ended)).toBe(true)
+  expect(usageIsDue(NOW - 1 * MIN, old, NOW, ended)).toBe(false)
+  // The Telegram-only days after the end move the date a week ahead.
+  expect(usageIsDue(NOW - 3 * MIN, old, NOW, seconds(NOW + 6 * day))).toBe(true)
+  expect(usageIsDue(NOW - 3 * MIN, old, NOW, seconds(NOW + 60 * day))).toBe(
+    false,
+  )
+})
+
+it('waits for a payment after the end and through the Telegram-only week', () => {
+  const day = 24 * 60 * MIN
+  const at = (days: number) => seconds(NOW + days * day)
+  expect(awaitsPayment(at(-1), 'ok', NOW)).toBe(true)
+  expect(awaitsPayment(at(6), 'onlyTelegram', NOW)).toBe(true)
+  expect(awaitsPayment(at(6), 'ok', NOW)).toBe(false)
+  expect(awaitsPayment(at(200), 'onlyTelegram', NOW)).toBe(false)
+  expect(awaitsPayment(undefined, 'onlyTelegram', NOW)).toBe(false)
 })

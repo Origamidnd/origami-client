@@ -143,32 +143,57 @@ pub async fn create_profile(item: ProfileCreate, file_data: Option<std::string::
     }
 }
 
+// The panel may move the date by a little on its own.
+const RENEWED_BY: u64 = 60 * 60;
+
+/// The end of the subscription moved ahead (0 = no end): paid, or changed in the panel.
+const fn renewed(before: u64, after: u64) -> bool {
+    before != 0 && (after == 0 || after > before + RENEWED_BY)
+}
+
 /// OrigamiVPN: fetches the subscription only for its usage numbers. Nothing else of the profile
-/// changes and the core is not reloaded, so this can run while someone plays or watches.
+/// changes and the core is not reloaded, so this can run while someone plays or watches. A renewed
+/// subscription is the exception: its servers may be new, so it is updated in full. True then.
 #[tauri::command]
 #[specta::specta]
-pub async fn origami_refresh_usage(uid: std::string::String) -> CmdResult {
+pub async fn origami_refresh_usage(uid: std::string::String) -> CmdResult<bool> {
     let uid: String = uid.into();
-    let (url, option) = {
+    let (url, option, before) = {
         let profiles = Config::profiles().await;
         let profiles = profiles.latest_arc();
         let item = profiles.get_item(&uid).stringify_err()?;
-        (item.url.clone(), item.option.clone())
+        (item.url.clone(), item.option.clone(), item.extra)
     };
     let Some(url) = url else {
-        return Ok(());
+        return Ok(false);
     };
     let fresh = download_subscription(&url, option.as_ref(), subscription_proxy(option.as_ref()))
         .await
         .stringify_err()?;
     let Some(extra) = fresh.extra() else {
-        return Ok(());
+        return Ok(false);
     };
+    if before.is_some_and(|before| renewed(before.expire, extra.expire)) {
+        logging!(info, Type::Cmd, "the subscription was renewed, updating it in full");
+        let updated = feat::update_profile(&uid, option.as_ref(), true).await;
+        if updated.is_err() {
+            // The new date may be saved before the core refuses the config. With the old one back the
+            // next look sees the renewal again.
+            let patch = PrfItem {
+                extra: before,
+                ..Default::default()
+            };
+            logging_error!(Type::Cmd, patch_profile_item(&uid, &patch).await);
+        }
+        updated.stringify_err()?;
+        return Ok(true);
+    }
     let patch = PrfItem {
         extra: Some(extra),
         ..Default::default()
     };
-    patch_profile_item(&uid, &patch).await.stringify_err()
+    patch_profile_item(&uid, &patch).await.stringify_err()?;
+    Ok(false)
 }
 
 #[tauri::command]
@@ -649,5 +674,22 @@ mod tests {
         assert!(update_completed.load(Ordering::Acquire));
         assert!(!update_cancelled.load(Ordering::Acquire));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod renewal_tests {
+    use super::renewed;
+
+    #[test]
+    fn a_later_end_is_a_renewal() {
+        const DAY: u64 = 24 * 60 * 60;
+        const END: u64 = 1_800_000_000;
+        assert!(renewed(END, END + 30 * DAY));
+        assert!(renewed(END, 0), "no end any more");
+        assert!(!renewed(END, END));
+        assert!(!renewed(END, END + 60), "the panel rounds it differently");
+        assert!(!renewed(END, END - DAY));
+        assert!(!renewed(0, END), "an endless one got an end");
     }
 }

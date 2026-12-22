@@ -305,6 +305,7 @@ export interface TranslationResources {
     origami: {
       check: {
         afterConnect: string
+        afterDirect: string
         afterLink: string
         afterNetwork: string
         again: string
@@ -396,12 +397,15 @@ export interface TranslationResources {
           missing: string
         }
         state: {
+          backToRule: string
           cancel: string
           conflict: string
           conflictLine: string
           connect: string
           connecting: string
           connectingLine: string
+          direct: string
+          directLine: string
           disconnect: string
           disconnecting: string
           disconnectingLine: string
@@ -412,10 +416,14 @@ export interface TranslationResources {
           label: string
           noInternet: string
           noInternetLine: string
+          noTun: string
+          noTunLine: string
           off: string
           offLine: string
           on: string
           onLine: string
+          onlyTelegram: string
+          onlyTelegramLine: string
           pickServer: string
           renew: string
           turnOff: string
@@ -440,6 +448,7 @@ export interface TranslationResources {
           refresh: string
           renew: string
           showQr: string
+          telegramUntil: string
           title: string
           titleNamed: string
           traffic: string
@@ -872,6 +881,10 @@ export interface TranslationResources {
       trayHint: {
         ok: string
         text: string
+        title: string
+      }
+      turnedOff: {
+        body: string
         title: string
       }
       welcome: {

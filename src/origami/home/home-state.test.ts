@@ -7,6 +7,8 @@ const base = {
   pending: null,
   link: 'ok',
   expired: false,
+  direct: false,
+  tunGrace: false,
 } as const
 
 describe('homeState', () => {
@@ -39,6 +41,32 @@ describe('homeState', () => {
     )
     expect(homeState({ ...base, link: 'down' })).toBe('off')
   })
+
+  it('never says "Protected" while the computer goes past the VPN', () => {
+    // The core has no network adapter: its servers answer, the traffic goes directly.
+    expect(homeState({ ...base, connected: true, link: 'noTun' })).toBe('noTun')
+    // Direct mode of the core: the link is fine, nothing uses it.
+    expect(homeState({ ...base, connected: true, direct: true })).toBe('direct')
+    expect(
+      homeState({ ...base, connected: true, direct: true, link: 'down' }),
+    ).toBe('direct')
+    expect(
+      homeState({ ...base, connected: true, direct: true, link: 'noInternet' }),
+    ).toBe('noInternet')
+    expect(homeState({ ...base, direct: true })).toBe('off')
+  })
+
+  it('gives a missing adapter a moment before calling it trouble', () => {
+    const waiting = { ...base, connected: true, link: 'noTun' } as const
+    expect(homeState({ ...waiting, tunGrace: true })).toBe('connecting')
+    expect(homeState({ ...waiting, link: 'ok', tunGrace: true })).toBe('on')
+  })
+
+  it('says it when only Telegram passes', () => {
+    expect(homeState({ ...base, connected: true, link: 'onlyTelegram' })).toBe(
+      'onlyTelegram',
+    )
+  })
 })
 
 describe('state looks', () => {
@@ -49,5 +77,10 @@ describe('state looks', () => {
     expect(bandTone('connecting')).toBe('neutral')
     expect(craneState('conflict')).toBe('down')
     expect(craneState('disconnecting')).toBe('off')
+    expect(bandTone('noTun')).toBe('danger')
+    expect(bandTone('direct')).toBe('danger')
+    expect(craneState('noTun')).toBe('down')
+    expect(craneState('direct')).toBe('down')
+    expect(craneState('onlyTelegram')).toBe('expired')
   })
 })
