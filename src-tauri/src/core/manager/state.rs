@@ -33,6 +33,14 @@ pub(super) fn explain_core_occupancy(error: anyhow::Error) -> anyhow::Error {
     }
 }
 
+/// The core replaces a system function with its own Go code when it opens its TUN. Its first check of
+/// a certificate through Windows then loads bcrypt.dll, and the two wait for each other forever:
+/// about one start in eight on Windows 11 (MetaCubeX/mihomo#3300). With this the core checks
+/// certificates against its built-in list and loads nothing at that moment.
+/// The installer gives the same to the service, which starts the core there: see `installer.nsi`.
+#[cfg(any(windows, test))]
+const CORE_OWN_CERTIFICATES: (&str, &str) = ("DISABLE_SYSTEM_CA", "1");
+
 #[cfg(target_os = "windows")]
 fn sidecar_config_without_tun(yaml: &str) -> Result<std::string::String> {
     use crate::config::mihomo_yaml;
@@ -244,6 +252,8 @@ impl CoreManager {
             "LISTEN_NAMEDPIPE_SDDL",
             crate::core::owner_identity::current_user_pipe_sddl()?,
         );
+        #[cfg(windows)]
+        let command = command.env(CORE_OWN_CERTIFICATES.0, CORE_OWN_CERTIFICATES.1);
         let (mut rx, child) = command.spawn().map_err(|error| {
             anyhow::anyhow!(
                 "failed to start sidecar core {clash_core:?} with config {} and data directory {}: {error:#}",
@@ -674,6 +684,54 @@ fn create_and_assign_sidecar_job(child_pid: u32) -> Result<OwnedHandle> {
 #[cfg(target_os = "windows")]
 fn last_win32_error(operation: &'static str) -> anyhow::Error {
     anyhow::Error::new(std::io::Error::last_os_error()).context(operation)
+}
+
+#[cfg(test)]
+mod core_environment_tests {
+    use super::CORE_OWN_CERTIFICATES;
+
+    const INSTALLER: &str = include_str!("../../../packages/windows/installer.nsi");
+
+    fn macro_body(name: &str) -> &'static str {
+        let start = format!("!macro {name}\n");
+        INSTALLER
+            .split_once(start.as_str())
+            .and_then(|(_, rest)| rest.split_once("!macroend"))
+            .map_or("", |(body, _)| body)
+    }
+
+    #[test]
+    fn the_installer_gives_the_service_the_same_core_environment() {
+        let (name, value) = CORE_OWN_CERTIFICATES;
+        // REG_MULTI_SZ: UTF-16LE, every string ends with a zero and the list with one more.
+        let expected = format!("{name}={value}\0\0")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let body = macro_body("SetCoreEnvironment");
+        assert!(body.contains("\"Environment\""), "no Environment value: {body}");
+        assert!(body.contains(&expected), "expected {expected} in {body}");
+    }
+
+    #[test]
+    fn the_service_gets_the_environment_before_it_starts_the_core() {
+        // An existing service is restarted by its reinstall, so the value has to be there already.
+        let before_reinstall = INSTALLER
+            .split_once("${If} $ServiceExisted = 1\n")
+            .and_then(|(_, rest)| rest.split_once("!insertmacro ReinstallVergeService"))
+            .map_or("", |(body, _)| body);
+        assert!(before_reinstall.contains("!insertmacro SetCoreEnvironment"));
+        // A new one starts as it is created and reads the value only at the next start.
+        let after_creation = INSTALLER
+            .split_once("--ensure-service --install-core")
+            .and_then(|(_, rest)| rest.split_once("; Create file associations"))
+            .map_or("", |(body, _)| body);
+        let set = after_creation.find("!insertmacro SetCoreEnvironment");
+        let start = after_creation.find("SimpleSC::StartService");
+        assert!(set.is_some() && set < start, "{after_creation}");
+    }
 }
 
 #[cfg(all(test, target_os = "windows"))]

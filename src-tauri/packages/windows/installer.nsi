@@ -808,6 +808,14 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; OrigamiVPN: the service passes its environment to the core. With this the core checks certificates
+; against its built-in list: through Windows about one start in eight hung forever while the TUN came
+; up (MetaCubeX/mihomo#3300). The bytes are "DISABLE_SYSTEM_CA=1" as REG_MULTI_SZ. The value stays when
+; the service is reinstalled, goes away with the service, and is read when the service starts.
+!macro SetCoreEnvironment
+  WriteRegMultiStr /REGEDIT5 HKLM "SYSTEM\CurrentControlSet\Services\clash_verge_service" "Environment" 44,00,49,00,53,00,41,00,42,00,4c,00,45,00,5f,00,53,00,59,00,53,00,54,00,45,00,4d,00,5f,00,43,00,41,00,3d,00,31,00,00,00,00,00
+!macroend
+
 ; Reinstalls the Service with the bundled cores, then restores the recorded start type and stopped state.
 !macro ReinstallVergeService
   StrCpy $R0 '"$INSTDIR\resources\clash-verge-service-install.exe" --install-service'
@@ -1143,6 +1151,7 @@ Section Install
   !endif
 
   ${If} $ServiceExisted = 1
+    !insertmacro SetCoreEnvironment
     !insertmacro ReinstallVergeService
   ${Else}
     !insertmacro StartVergeService
@@ -1157,6 +1166,16 @@ Section Install
     nsExec::Exec '"$INSTDIR\resources\clash-verge-service-install.exe" --ensure-service --install-core "$INSTDIR\verge-mihomo.exe" --sha256 "${MIHOMO_SHA256}" --install-core "$INSTDIR\verge-mihomo-alpha.exe" --sha256 "${MIHOMO_ALPHA_SHA256}"'
     Pop $0
     ${IfThen} $0 != 0 ${|} DetailPrint "Установка службы завершилась с кодом $0" ${|}
+    ; A new service has started without the environment: set it and start the service once more.
+    ${If} $0 = 0
+    ${AndIf} $ServiceExisted = 0
+      !insertmacro SetCoreEnvironment
+      SimpleSC::StopService "clash_verge_service" 1 30
+      Pop $0
+      SimpleSC::StartService "clash_verge_service" "" 30
+      Pop $0
+      ${IfThen} $0 != 0 ${|} DetailPrint "Перезапуск службы завершился с кодом $0" ${|}
+    ${EndIf}
   !endif
   !endif
 
