@@ -166,7 +166,7 @@ fn instance_auth(token: String) -> impl warp::Filter<Extract = (), Error = warp:
         .untuple_one()
 }
 
-fn restore_window() {
+pub(crate) fn restore_window() {
     // Keep blocking UI calls off HTTP workers.
     AsyncHandler::spawn_blocking(|| {
         AsyncHandler::block_on(async {

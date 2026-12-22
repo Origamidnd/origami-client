@@ -110,6 +110,8 @@ mod app_init {
             AsyncHandler::spawn(move || async move {
                 // The core takes the network away while it starts.
                 resolve::wait_until_resolve_done(std::time::Duration::from_secs(15)).await;
+                // A silent start keeps the window hidden, but this start was asked for by a person.
+                crate::utils::server::restore_window();
                 resolve::resolve_scheme(&url).await;
             });
         });

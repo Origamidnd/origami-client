@@ -162,7 +162,7 @@ const BUSY_STEP: Duration = Duration::from_millis(250);
 
 /// OrigamiVPN: the new servers are already saved, so a busy core is waited for. Giving up at once
 /// left a renewed subscription without its servers when the update met the start of the app.
-async fn apply_when_free<F, Fut>(apply: F) -> Result<ValidationOutcome>
+pub(crate) async fn apply_when_free<F, Fut>(apply: F) -> Result<ValidationOutcome>
 where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<ValidationOutcome>>,

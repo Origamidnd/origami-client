@@ -137,7 +137,7 @@ async fn refresh_core_config() {
         Type::Config,
         "Deep link import set current profile; refreshing core config"
     );
-    match CoreManager::global().update_config_forced().await {
+    match crate::feat::apply_when_free(|| CoreManager::global().update_config_forced()).await {
         Ok(outcome) if outcome.is_valid() => handle::Handle::refresh_clash(),
         Ok(outcome) => {
             let message = outcome.to_string();
