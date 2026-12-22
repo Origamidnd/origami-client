@@ -1,5 +1,6 @@
 use crate::core::notify::NoticeStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use crate::{
     config::Config,
@@ -287,6 +288,15 @@ fn resolve_done() {
 
 pub(crate) fn is_resolve_done() -> bool {
     RESOLVE_DONE.load(Ordering::Acquire)
+}
+
+pub(crate) async fn wait_until_resolve_done(max_wait: Duration) {
+    let _ = tokio::time::timeout(max_wait, async {
+        while !is_resolve_done() {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    })
+    .await;
 }
 
 #[cfg(test)]

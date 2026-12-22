@@ -189,6 +189,9 @@ pub(crate) fn subscription_proxy(options: Option<&PrfOption>) -> ProxyType {
     }
 }
 
+/// No answer at all, as opposed to a refusal or a wrong one.
+pub(crate) const FETCH_FAILED: &str = "failed to fetch remote profile";
+
 pub(crate) async fn download_subscription(
     url: &str,
     option: Option<&PrfOption>,
@@ -207,7 +210,7 @@ pub(crate) async fn download_subscription(
         Ok(r) => r,
         Err(e) => {
             tokio::time::sleep(Duration::from_millis(100)).await;
-            return Err(e).context("failed to fetch remote profile");
+            return Err(e).context(FETCH_FAILED);
         }
     };
 

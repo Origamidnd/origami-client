@@ -1,16 +1,19 @@
 use crate::core::notify::NoticeStatus;
 use anyhow::Result;
+use std::time::Duration;
 use tauri::Url;
 use tristr::alias::String;
 
 use crate::{
-    config::{Config, PrfItem, build_remote_profile, profiles},
+    config::{Config, FETCH_FAILED, PrfItem, build_remote_profile, profiles},
     core::{CoreManager, handle, timer::Timer},
     utils::help,
 };
 use clash_verge_logging::{Type, logging, logging_error};
 use clash_verge_subscription::decode_subscription_link;
 use parking_lot::Mutex;
+
+const SECOND_TRY_AFTER: Duration = Duration::from_secs(4);
 
 /// OrigamiVPN: added by a link and not yet settled by a window, which may still be opening.
 static NEW_SUBSCRIPTION: Mutex<Option<String>> = Mutex::new(None);
@@ -46,6 +49,21 @@ pub(super) async fn resolve_scheme(param: &str) -> Result<()> {
     let name = link.name.map(String::from);
     import_subscription(&link.url, name.as_ref()).await;
     Ok(())
+}
+
+/// The core that starts or restarts takes the network away for a few seconds, and the link may come right then.
+async fn with_second_try<T, F>(attempt: impl Fn() -> F) -> Result<T>
+where
+    F: Future<Output = Result<T>>,
+{
+    match attempt().await {
+        Err(e) if e.to_string() == FETCH_FAILED => {
+            logging!(warn, Type::Config, "no answer for the link, trying once more");
+            tokio::time::sleep(SECOND_TRY_AFTER).await;
+            attempt().await
+        }
+        result => result,
+    }
 }
 
 async fn import_subscription(url: &str, name: Option<&String>) {
@@ -85,12 +103,13 @@ async fn import_subscription(url: &str, name: Option<&String>) {
 }
 
 async fn fetch_profile_item(url: &str, name: Option<&String>) -> Option<PrfItem> {
-    match build_remote_profile(url, name, None, None).await {
+    match with_second_try(|| build_remote_profile(url, name, None, None)).await {
         Ok(item) => Some(item),
         Err(e) => {
             let message = help::mask_err(&format!("{e:#}"));
             logging!(error, Type::Config, "failed to parse profile from url: {message}");
-            handle::Handle::notice(NoticeStatus::ImportSubUrlError, help::mask_err(&e.to_string()));
+            // With its causes: the window explains them in plain words.
+            handle::Handle::notice(NoticeStatus::ImportSubUrlError, message);
             None
         }
     }
@@ -134,7 +153,32 @@ async fn refresh_core_config() {
 
 #[cfg(test)]
 mod tests {
-    use super::{NEW_SUBSCRIPTION, take_new_subscription};
+    use super::{FETCH_FAILED, NEW_SUBSCRIPTION, take_new_subscription, with_second_try};
+    use anyhow::anyhow;
+    use std::cell::Cell;
+
+    #[tokio::test(start_paused = true)]
+    async fn no_answer_is_asked_once_more_and_a_refusal_is_not() {
+        let tries = Cell::new(0);
+        let late = with_second_try(|| async {
+            tries.set(tries.get() + 1);
+            if tries.get() == 1 {
+                Err(anyhow!("dns error").context(FETCH_FAILED))
+            } else {
+                Ok("profile")
+            }
+        });
+        assert_eq!(late.await.ok(), Some("profile"));
+        assert_eq!(tries.get(), 2);
+
+        tries.set(0);
+        let refused = with_second_try(|| async {
+            tries.set(tries.get() + 1);
+            Err::<(), _>(anyhow!("{FETCH_FAILED} with status 403 Forbidden"))
+        });
+        assert!(refused.await.is_err());
+        assert_eq!(tries.get(), 1);
+    }
 
     #[test]
     fn a_new_subscription_waits_for_a_window_and_is_given_once() {

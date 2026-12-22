@@ -108,6 +108,8 @@ mod app_init {
                 return;
             };
             AsyncHandler::spawn(move || async move {
+                // The core takes the network away while it starts.
+                resolve::wait_until_resolve_done(std::time::Duration::from_secs(15)).await;
                 resolve::resolve_scheme(&url).await;
             });
         });

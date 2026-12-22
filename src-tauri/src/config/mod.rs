@@ -17,7 +17,8 @@ pub(crate) use self::config::Config;
 pub(crate) use self::origami_subscription::is_device_refusal;
 pub use self::origami_subscription::{ClockSkew, current_clock_skew, recheck_clock_skew};
 pub(crate) use self::prfitem::{
-    build_remote_profile, download_subscription, prepare_remote_refresh, read_profile_item_file, subscription_proxy,
+    FETCH_FAILED, build_remote_profile, download_subscription, prepare_remote_refresh, read_profile_item_file,
+    subscription_proxy,
 };
 pub use self::{clash::*, encrypt::*, mixed_port::*, profiles::*, verge::*};
 pub use clash_verge_profile::{PrfExtra, PrfItem, PrfOption, PrfSelected};
