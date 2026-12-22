@@ -48,6 +48,7 @@ const WAITING: HomeState[] = [
   'noInternet',
   'conflict',
   'noTun',
+  'noTraffic',
   'direct',
 ]
 
@@ -191,7 +192,7 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
     if (state === 'off' || state === 'disconnecting' || !connected)
       return t('origami.check.connectFirst')
     if (state === 'connecting') return t('origami.check.afterConnect')
-    if (state === 'down' || state === 'conflict' || state === 'noTun')
+    if (['down', 'conflict', 'noTun', 'noTraffic'].includes(state))
       return t('origami.check.afterLink')
     if (state === 'direct') return t('origami.check.afterDirect')
     if (state === 'noInternet') return t('origami.check.afterNetwork')

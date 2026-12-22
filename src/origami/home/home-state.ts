@@ -14,6 +14,7 @@ export type HomeState =
   | 'noTun'
   | 'direct'
   | 'onlyTelegram'
+  | 'noTraffic'
   | 'expired'
 
 export const homeState = ({
@@ -23,6 +24,7 @@ export const homeState = ({
   expired,
   direct,
   tunGrace,
+  noTraffic,
 }: {
   connected: boolean
   /** The core was asked to connect or disconnect and has not answered yet. */
@@ -33,6 +35,8 @@ export const homeState = ({
   direct: boolean
   /** The adapter has been missing for a moment only: the core may be opening it right now. */
   tunGrace: boolean
+  /** The traffic limit is used up, so it is not the server that is silent. */
+  noTraffic: boolean
 }): HomeState => {
   if (pending === 'on') return 'connecting'
   if (pending === 'off') return 'disconnecting'
@@ -43,6 +47,7 @@ export const homeState = ({
   if (link === 'noInternet') return 'noInternet'
   if (direct) return 'direct'
   if (link === 'noTun' && tunGrace) return 'connecting'
+  if (link === 'down' && noTraffic) return 'noTraffic'
   return link === 'ok' ? 'on' : link
 }
 
@@ -60,6 +65,7 @@ const LOOKS: Record<
   noTun: { tone: 'danger', crane: 'down' },
   direct: { tone: 'danger', crane: 'down' },
   onlyTelegram: { tone: 'danger', crane: 'expired' },
+  noTraffic: { tone: 'danger', crane: 'expired' },
   expired: { tone: 'danger', crane: 'expired' },
 }
 

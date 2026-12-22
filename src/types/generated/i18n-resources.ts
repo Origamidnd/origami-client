@@ -416,6 +416,8 @@ export interface TranslationResources {
           label: string
           noInternet: string
           noInternetLine: string
+          noTraffic: string
+          noTrafficLine: string
           noTun: string
           noTunLine: string
           off: string
@@ -476,6 +478,16 @@ export interface TranslationResources {
         supportHint: string
         tabs: string
         update: string
+      }
+      newSubscription: {
+        body: string
+        keep: string
+        lead: string
+        new: string
+        old: string
+        switched: string
+        title: string
+        use: string
       }
       notices: {
         clockAhead: string

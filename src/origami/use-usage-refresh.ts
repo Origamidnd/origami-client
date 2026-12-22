@@ -14,6 +14,8 @@ import { useNow } from './use-now'
 const MIN_GAP_MS = 30 * 60 * 1000
 // Near the end and after it people pay and come back to see it work.
 const RENEW_GAP_MS = 2 * 60 * 1000
+// Less than the minute between looks, so none of them is skipped.
+const SILENT_GAP_MS = 50 * 1000
 const KEY = 'origami.usageCheckedAt'
 
 const readCheckedAt = (uid: string) => {
@@ -38,16 +40,25 @@ export const usageIsDue = (
   updatedAt: number | undefined,
   now: number,
   expire?: number,
+  silent = false,
 ) =>
   now - Math.max(checkedAt, (updatedAt ?? 0) * 1000) >=
-  (needsRenew(expire, now) ? RENEW_GAP_MS : MIN_GAP_MS)
+  (silent ? SILENT_GAP_MS : needsRenew(expire, now) ? RENEW_GAP_MS : MIN_GAP_MS)
 
 /** The subscription has ended, so a payment may come at any moment. */
 export const awaitsPayment = (
-  expire: number | undefined,
+  item: IProfileItem | undefined,
   link: LinkState,
   now: number,
-) => expiryStage(expire, now) === 'expired' || inGrace(link, expire, now)
+) =>
+  expiryStage(item?.extra?.expire, now) === 'expired' ||
+  inGrace(link, item, now)
+
+/** The VPN went silent, and only fresh numbers tell a used up limit from a dead server. */
+export const mayBeOutOfTraffic = (
+  item: IProfileItem | undefined,
+  link: LinkState,
+) => link === 'down' && (item?.extra?.total ?? 0) > 0
 
 /**
  * Keeps the traffic numbers fresh when Home is opened or the window is shown. It asks for the numbers
@@ -63,7 +74,9 @@ export const useUsageRefresh = (item: IProfileItem | undefined) => {
   const { refreshAll } = useAppRefreshers()
   const now = useNow()
   // An ended one is asked about while the window is open too: the payment is what it waits for.
-  const waiting = awaitsPayment(expire, useLinkState(), now) ? now : 0
+  const link = useLinkState()
+  const silent = mayBeOutOfTraffic(item, link)
+  const waiting = silent || awaitsPayment(item, link, now) ? now : 0
   // Back from the browser, where people pay: the window was in sight all along.
   const [looks, look] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
@@ -74,7 +87,7 @@ export const useUsageRefresh = (item: IProfileItem | undefined) => {
   useEffect(() => {
     if (!visible || !uid) return
     const at = Date.now()
-    if (!usageIsDue(readCheckedAt(uid), updated, at, expire)) return
+    if (!usageIsDue(readCheckedAt(uid), updated, at, expire, silent)) return
     // Written first, so a failing server is not asked again on every look.
     writeCheckedAt(uid, at)
     origamiRefreshUsage(uid)
@@ -91,6 +104,7 @@ export const useUsageRefresh = (item: IProfileItem | undefined) => {
     updated,
     expire,
     waiting,
+    silent,
     looks,
     mutateProfiles,
     refreshAll,

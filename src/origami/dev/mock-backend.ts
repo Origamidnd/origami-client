@@ -211,7 +211,8 @@ const profiles = {
       extra: {
         upload: 1.2e9,
         download: 13.1e9,
-        total: 0,
+        // `?spent=1`: the 15 MB of the Telegram-only days are used up.
+        total: params.get('spent') === '1' ? 15 * 1024 ** 2 : 0,
         expire:
           Math.floor(Date.now() / 1000 / DAY) * DAY +
           Number(params.get('days') ?? 23) * DAY -
@@ -512,6 +513,7 @@ const handlers: Record<string, (args: any) => unknown> = {
   // clock=ahead / clock=behind opens with the wrong-clock warning on the home screen.
   origami_get_clock_skew: () => params.get('clock'),
   origami_refresh_usage: () => false,
+  origami_take_new_subscription: () => params.get('newsub'),
   origami_take_turned_off_at_start: () => params.get('turnedoff') === '1',
   origami_open_support_chat: () => null,
   origami_game_titles: ({ paths }) =>

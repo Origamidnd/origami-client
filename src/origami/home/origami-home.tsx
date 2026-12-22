@@ -8,7 +8,7 @@ import { openExternalUrl } from '@/utils/open-external-url'
 
 import { useLinkState } from '../link-state'
 import { ORIGAMI_LINKS } from '../links'
-import { expiryStage, inGrace } from '../subscription-status'
+import { expiryStage, inGrace, outOfTraffic } from '../subscription-status'
 import { Ic } from '../ui/icons'
 import { useBackToRule, useDirectMode } from '../use-core-mode'
 import { useNow } from '../use-now'
@@ -117,6 +117,7 @@ const StateFrame = ({
           </button>
         )
       case 'onlyTelegram':
+      case 'noTraffic':
       case 'expired':
         return (
           <button
@@ -164,6 +165,7 @@ const StateFrame = ({
             {(state === 'down' ||
               state === 'direct' ||
               state === 'onlyTelegram' ||
+              state === 'noTraffic' ||
               (state === 'expired' && connected)) && (
               <button
                 type="button"
@@ -228,9 +230,8 @@ const Home = () => {
     current?.type === 'remote' &&
     expiryStage(current.extra?.expire, now) === 'expired'
   const tunGrace = useTunGrace(connected && link === 'noTun')
-  const expire = current?.type === 'remote' ? current.extra?.expire : undefined
   // Without an end near, what does not pass is trouble with one address: people browse as before.
-  const unpaid = link !== 'onlyTelegram' || inGrace(link, expire, now)
+  const unpaid = link !== 'onlyTelegram' || inGrace(link, current, now)
   const state = homeState({
     connected,
     pending,
@@ -238,6 +239,7 @@ const Home = () => {
     expired,
     direct,
     tunGrace,
+    noTraffic: outOfTraffic(current),
   })
 
   const toggle = async () => {

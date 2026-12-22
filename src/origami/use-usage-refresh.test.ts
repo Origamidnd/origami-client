@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest'
 
-import { awaitsPayment, usageIsDue } from './use-usage-refresh'
+import {
+  awaitsPayment,
+  mayBeOutOfTraffic,
+  usageIsDue,
+} from './use-usage-refresh'
 
 vi.mock('@/hooks/use-profiles', () => ({ useProfiles: vi.fn() }))
 vi.mock('@/hooks/use-visibility', () => ({ useVisibility: vi.fn() }))
@@ -40,10 +44,24 @@ it('looks for a payment every minute or two near the end and after it', () => {
 
 it('waits for a payment after the end and through the Telegram-only week', () => {
   const day = 24 * 60 * MIN
-  const at = (days: number) => seconds(NOW + days * day)
+  const at = (days: number) =>
+    ({ extra: { expire: seconds(NOW + days * day) } }) as IProfileItem
   expect(awaitsPayment(at(-1), 'ok', NOW)).toBe(true)
   expect(awaitsPayment(at(6), 'onlyTelegram', NOW)).toBe(true)
   expect(awaitsPayment(at(6), 'ok', NOW)).toBe(false)
   expect(awaitsPayment(at(200), 'onlyTelegram', NOW)).toBe(false)
   expect(awaitsPayment(undefined, 'onlyTelegram', NOW)).toBe(false)
+})
+
+it('asks soon when the VPN went silent and the traffic may have run out', () => {
+  const limited = { extra: { total: 15 } } as IProfileItem
+  const unlimited = { extra: { total: 0 } } as IProfileItem
+  expect(mayBeOutOfTraffic(limited, 'down')).toBe(true)
+  expect(mayBeOutOfTraffic(limited, 'ok')).toBe(false)
+  // Without a limit it is the server: a mass outage must not become a flood of questions.
+  expect(mayBeOutOfTraffic(unlimited, 'down')).toBe(false)
+
+  const old = seconds(NOW - 600 * MIN)
+  expect(usageIsDue(NOW - 1 * MIN, old, NOW, undefined, true)).toBe(true)
+  expect(usageIsDue(NOW - MIN / 2, old, NOW, undefined, true)).toBe(false)
 })

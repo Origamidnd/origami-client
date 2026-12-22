@@ -23,7 +23,7 @@ export const SubscriptionFrame = () => {
   const now = useNow()
   const { refresh, updating, done } = useRefreshSubscription()
   useUsageRefresh(current)
-  const onlyTelegram = inGrace(useLinkState(), current?.extra?.expire, now)
+  const onlyTelegram = inGrace(useLinkState(), current, now)
 
   if (!current || current.type !== 'remote') return null
 

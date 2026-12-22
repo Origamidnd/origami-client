@@ -32,15 +32,35 @@ export const RENEW_DAYS = 7
 export const needsRenew = (expire: number | undefined, now: number) =>
   !!expire && msLeft(expire, now) <= RENEW_DAYS * DAY_MS
 
+// Renew links lead to our cabinet and bot, so other providers' subscriptions go without them.
+export const isOrigami = (url?: string | null) => /origamivpn/i.test(url ?? '')
+
+// Plans and trials are counted in gigabytes; the Telegram-only days get a few megabytes a day.
+const SMALLEST_PLAN = 1024 ** 3
+
 /**
- * After the end the panel moves the date a week ahead for Telegram alone. The app can only tell by what
- * passes, so further from the end it is taken for trouble on the way, not for an unpaid subscription.
+ * After the end the panel moves the date a week ahead for Telegram alone. It shows in the size of the
+ * traffic limit and in what passes; further from the end the latter is taken for trouble on the way,
+ * not for an unpaid subscription.
  */
 export const inGrace = (
   link: LinkState,
-  expire: number | undefined,
+  item: IProfileItem | undefined,
   now: number,
-) => link === 'onlyTelegram' && needsRenew(expire, now)
+) => {
+  if (!needsRenew(item?.extra?.expire, now)) return false
+  const total = item?.extra?.total ?? 0
+  return (
+    link === 'onlyTelegram' ||
+    (isOrigami(item?.url) && total > 0 && total < SMALLEST_PLAN)
+  )
+}
+
+/** The limit is used up: the servers refuse everything, and another server does not help. */
+export const outOfTraffic = (item: IProfileItem | undefined) => {
+  const { upload = 0, download = 0, total = 0 } = item?.extra ?? {}
+  return total > 0 && upload + download >= total
+}
 
 /** One reminder per stage for each paid period; renewing changes `expire` and resets it. */
 export const reminderKey = (uid: string, expire: number, stage: ExpiryStage) =>

@@ -9,6 +9,7 @@ const base = {
   expired: false,
   direct: false,
   tunGrace: false,
+  noTraffic: false,
 } as const
 
 describe('homeState', () => {
@@ -66,6 +67,21 @@ describe('homeState', () => {
     expect(homeState({ ...base, connected: true, link: 'onlyTelegram' })).toBe(
       'onlyTelegram',
     )
+  })
+})
+
+describe('used up traffic', () => {
+  const spent = { ...base, connected: true, noTraffic: true } as const
+
+  it('is the reason when nothing passes', () => {
+    expect(homeState({ ...spent, link: 'down' })).toBe('noTraffic')
+    expect(homeState({ ...spent, expired: true, link: 'down' })).toBe('expired')
+  })
+
+  it('is not mentioned while the VPN works or is off', () => {
+    expect(homeState({ ...spent, link: 'ok' })).toBe('on')
+    expect(homeState({ ...spent, link: 'noInternet' })).toBe('noInternet')
+    expect(homeState({ ...spent, connected: false })).toBe('off')
   })
 })
 

@@ -15,7 +15,12 @@ import { formatBytes } from '../format-bytes'
 import { useLinkState } from '../link-state'
 import { ORIGAMI_LINKS } from '../links'
 import { pluralDays } from '../plural-days'
-import { daysLeft, expiryStage, inGrace } from '../subscription-status'
+import {
+  daysLeft,
+  expiryStage,
+  inGrace,
+  isOrigami,
+} from '../subscription-status'
 import { Ic } from '../ui/icons'
 import { useNow } from '../use-now'
 import { useRefreshSubscription } from '../use-refresh-subscription'
@@ -23,9 +28,6 @@ import { useRefreshSubscription } from '../use-refresh-subscription'
 // Minutes, as the profile stores them.
 const INTERVALS = [6 * 60, 12 * 60, 24 * 60]
 const DEFAULT_INTERVAL = 12 * 60
-
-// Renew links lead to our cabinet and bot, so other providers' subscriptions go without them.
-const isOrigami = (url?: string | null) => /origamivpn/i.test(url ?? '')
 
 /** The link a phone app reads from the QR code, with the name it should show. */
 const qrLink = (url: string, name?: string | null) =>
@@ -45,7 +47,7 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
   const { refresh, updating, done } = useRefreshSubscription(item)
   const expert = useExpertMode()
   const now = useNow()
-  const onlyTelegram = inGrace(useLinkState(), item.extra?.expire, now)
+  const onlyTelegram = inGrace(useLinkState(), item, now)
   // Home links here with `{ origamiQr: true }`: the QR code opens at once, and the state is
   // dropped so that coming back to this page later does not open it again.
   const askedForQr = !!(state as { origamiQr?: boolean } | null)?.origamiQr
