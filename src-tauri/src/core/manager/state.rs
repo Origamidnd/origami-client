@@ -36,7 +36,7 @@ pub(super) fn explain_core_occupancy(error: anyhow::Error) -> anyhow::Error {
 /// The core replaces a system function with its own Go code when it opens its TUN. Its first check of
 /// a certificate through Windows then loads bcrypt.dll, and the two wait for each other forever:
 /// about one start in eight on Windows 11 (MetaCubeX/mihomo#3300). With this the core checks
-/// certificates against its built-in list and loads nothing at that moment.
+/// certificates against its built-in list, so the ordinary checks load nothing at that moment.
 /// The installer gives the same to the service, which starts the core there: see `installer.nsi`.
 #[cfg(any(windows, test))]
 const CORE_OWN_CERTIFICATES: (&str, &str) = ("DISABLE_SYSTEM_CA", "1");
@@ -690,13 +690,14 @@ fn last_win32_error(operation: &'static str) -> anyhow::Error {
 mod core_environment_tests {
     use super::CORE_OWN_CERTIFICATES;
 
-    const INSTALLER: &str = include_str!("../../../packages/windows/installer.nsi");
+    /// A Windows checkout may have CRLF line ends.
+    fn installer() -> String {
+        include_str!("../../../packages/windows/installer.nsi").replace("\r\n", "\n")
+    }
 
-    fn macro_body(name: &str) -> &'static str {
-        let start = format!("!macro {name}\n");
-        INSTALLER
-            .split_once(start.as_str())
-            .and_then(|(_, rest)| rest.split_once("!macroend"))
+    fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+        text.split_once(start)
+            .and_then(|(_, rest)| rest.split_once(end))
             .map_or("", |(body, _)| body)
     }
 
@@ -710,7 +711,8 @@ mod core_environment_tests {
             .map(|byte| format!("{byte:02x}"))
             .collect::<Vec<_>>()
             .join(",");
-        let body = macro_body("SetCoreEnvironment");
+        let installer = installer();
+        let body = between(&installer, "!macro SetCoreEnvironment\n", "!macroend");
         assert!(body.contains("\"Environment\""), "no Environment value: {body}");
         assert!(body.contains(&expected), "expected {expected} in {body}");
     }
@@ -718,19 +720,23 @@ mod core_environment_tests {
     #[test]
     fn the_service_gets_the_environment_before_it_starts_the_core() {
         // An existing service is restarted by its reinstall, so the value has to be there already.
-        let before_reinstall = INSTALLER
-            .split_once("${If} $ServiceExisted = 1\n")
-            .and_then(|(_, rest)| rest.split_once("!insertmacro ReinstallVergeService"))
-            .map_or("", |(body, _)| body);
+        let installer = installer();
+        let before_reinstall = between(
+            &installer,
+            "${If} $ServiceExisted = 1\n",
+            "!insertmacro ReinstallVergeService",
+        );
         assert!(before_reinstall.contains("!insertmacro SetCoreEnvironment"));
         // A new one starts as it is created and reads the value only at the next start.
-        let after_creation = INSTALLER
-            .split_once("--ensure-service --install-core")
-            .and_then(|(_, rest)| rest.split_once("; Create file associations"))
-            .map_or("", |(body, _)| body);
+        let after_creation = between(
+            &installer,
+            "--ensure-service --install-core",
+            "; Create file associations",
+        );
         let set = after_creation.find("!insertmacro SetCoreEnvironment");
+        let stop = after_creation.find("SimpleSC::StopService");
         let start = after_creation.find("SimpleSC::StartService");
-        assert!(set.is_some() && set < start, "{after_creation}");
+        assert!(set.is_some() && set < stop && stop < start, "{after_creation}");
     }
 }
 
