@@ -16,6 +16,8 @@ use crate::{
 };
 use anyhow::{Result, bail};
 use clash_verge_logging::{Type, logging};
+use std::time::Duration;
+use tokio::time::{Instant, sleep};
 use tristr::alias::String;
 
 async fn should_update_profile(uid: &str, ignore_auto_update: bool) -> Result<Option<(String, Option<PrfOption>)>> {
@@ -154,6 +156,27 @@ async fn perform_profile_update(
     bail!(last_err)
 }
 
+// A core start holds the config, on Windows 10 for more than 15 s.
+const BUSY_WAIT: Duration = Duration::from_secs(45);
+const BUSY_STEP: Duration = Duration::from_millis(250);
+
+/// OrigamiVPN: the new servers are already saved, so a busy core is waited for. Giving up at once
+/// left a renewed subscription without its servers when the update met the start of the app.
+async fn apply_when_free<F, Fut>(apply: F) -> Result<ValidationOutcome>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = Result<ValidationOutcome>>,
+{
+    let give_up_at = Instant::now() + BUSY_WAIT;
+    loop {
+        let outcome = apply().await?;
+        if !matches!(outcome, ValidationOutcome::Busy) || Instant::now() >= give_up_at {
+            return Ok(outcome);
+        }
+        sleep(BUSY_STEP).await;
+    }
+}
+
 /// OrigamiVPN: the current profile's file before an update, so a subscription the core rejects
 /// (a broken template or a panel error page) cannot replace the last working one.
 async fn snapshot_profile_file(uid: &str) -> Option<(std::path::PathBuf, Vec<u8>)> {
@@ -186,7 +209,7 @@ pub async fn update_profile(uid: &str, option: Option<&PrfOption>, is_manual_tri
 
     if should_refresh {
         logging!(debug, Type::Config, "[订阅更新] 更新内核配置");
-        match CoreManager::global().update_config_with_force(is_manual_trigger).await {
+        match apply_when_free(|| CoreManager::global().update_config_with_force(is_manual_trigger)).await {
             Ok(outcome) if outcome.is_valid() => {
                 announce(Refresh::Clash);
                 if profile_persisted {
@@ -227,17 +250,62 @@ pub async fn update_profile(uid: &str, option: Option<&PrfOption>, is_manual_tri
                     Err(err) => err.to_string(),
                 };
                 let message = mask_err(&message);
-                let message = if profile_persisted {
-                    format!("订阅已保存，但未能确认已应用到内核: {message}")
-                } else {
+                logging!(
+                    error,
+                    Type::Config,
+                    "[订阅更新] 更新失败, saved: {}: {}",
+                    profile_persisted,
                     message
-                };
-                logging!(error, Type::Config, "[订阅更新] 更新失败: {}", message);
-                handle::Handle::notice(NoticeStatus::UpdateFailed, message.as_str());
+                );
+                if profile_persisted {
+                    let notice = clash_verge_i18n::t!("subscription.savedNotApplied");
+                    handle::Handle::notice(NoticeStatus::UpdateFailed, notice.as_ref());
+                } else {
+                    handle::Handle::notice(NoticeStatus::UpdateFailed, message.as_str());
+                }
                 bail!(message);
             }
         }
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test(start_paused = true)]
+    async fn an_update_waits_for_the_core_that_is_still_starting() -> Result<()> {
+        let asked = AtomicUsize::new(0);
+        let outcome = apply_when_free(|| async {
+            Ok(if asked.fetch_add(1, Ordering::Relaxed) < 20 {
+                ValidationOutcome::Busy
+            } else {
+                ValidationOutcome::Valid
+            })
+        })
+        .await?;
+        assert!(outcome.is_valid());
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_update_does_not_wait_forever() -> Result<()> {
+        let started = Instant::now();
+        let outcome = apply_when_free(|| async { Ok(ValidationOutcome::Busy) }).await?;
+        assert!(matches!(outcome, ValidationOutcome::Busy));
+        assert!(started.elapsed() >= BUSY_WAIT);
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_config_is_reported_at_once() -> Result<()> {
+        let started = Instant::now();
+        let outcome = apply_when_free(|| async { Ok(ValidationOutcome::invalid_from_message("bad config")) }).await?;
+        assert!(matches!(outcome, ValidationOutcome::Invalid { .. }));
+        assert!(started.elapsed().is_zero());
+        Ok(())
+    }
 }

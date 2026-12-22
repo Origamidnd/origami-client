@@ -40,6 +40,8 @@ notifications:
 service:
   adminInstallPrompt: A instalação do serviço do OrigamiVPN requer privilégios de administrador.
   adminUninstallPrompt: A desinstalação do serviço do OrigamiVPN requer privilégios de administrador.
+subscription:
+  savedNotApplied: The subscription is updated, but its new servers are not in use yet. Press Update once more.
 core:
   alreadyRunning: 'Não é possível iniciar o núcleo: já há um processo do núcleo em execução. Feche o aplicativo correspondente ou encerre o processo remanescente e tente novamente. Se o problema persistir, reinicie o computador.'
 launchGuard:

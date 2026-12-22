@@ -40,6 +40,8 @@ notifications:
 service:
   adminInstallPrompt: Menginstal layanan OrigamiVPN memerlukan hak administrator.
   adminUninstallPrompt: Menghapus instalasi layanan OrigamiVPN memerlukan hak administrator.
+subscription:
+  savedNotApplied: The subscription is updated, but its new servers are not in use yet. Press Update once more.
 core:
   alreadyRunning: 'Tidak dapat memulai inti: proses inti sudah berjalan. Tutup aplikasi terkait atau hentikan proses yang tersisa, lalu coba lagi. Jika masalah berlanjut, mulai ulang komputer.'
 launchGuard:

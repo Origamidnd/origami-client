@@ -518,7 +518,6 @@ export interface TranslationResources {
         notFound: string
         off: string
         proxyHint: string
-        proxyHintExpert: string
         search: string
         set: {
           auto: string

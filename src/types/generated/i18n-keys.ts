@@ -639,7 +639,6 @@ export const translationKeys = [
   'origami.programs.emptyFoot',
   'origami.programs.turnOn',
   'origami.programs.proxyHint',
-  'origami.programs.proxyHintExpert',
   'origami.programs.change',
   'origami.programs.cols.name',
   'origami.programs.cols.way',

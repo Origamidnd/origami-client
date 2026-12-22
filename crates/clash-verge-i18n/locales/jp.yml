@@ -40,6 +40,8 @@ notifications:
 service:
   adminInstallPrompt: OrigamiVPN サービスのインストールには管理者権限が必要です。
   adminUninstallPrompt: OrigamiVPN サービスのアンインストールには管理者権限が必要です。
+subscription:
+  savedNotApplied: The subscription is updated, but its new servers are not in use yet. Press Update once more.
 core:
   alreadyRunning: コアを起動できません：コアプロセスが実行中です。関連アプリまたは残存プロセスを終了して再試行してください。解決しない場合は、コンピューターを再起動してください。
 launchGuard:

@@ -40,6 +40,8 @@ notifications:
 service:
   adminInstallPrompt: يتطلب تثبيت خدمة OrigamiVPN صلاحيات المسؤول.
   adminUninstallPrompt: يتطلب إلغاء تثبيت خدمة OrigamiVPN صلاحيات المسؤول.
+subscription:
+  savedNotApplied: The subscription is updated, but its new servers are not in use yet. Press Update once more.
 core:
   alreadyRunning: 'تعذّر بدء النواة: توجد عملية نواة قيد التشغيل بالفعل. أغلق التطبيق المعني أو أنهِ العملية المتبقية، ثم أعد المحاولة. إذا استمرت المشكلة، فأعد تشغيل الكمبيوتر.'
 launchGuard:

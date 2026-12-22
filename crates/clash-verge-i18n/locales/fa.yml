@@ -40,6 +40,8 @@ notifications:
 service:
   adminInstallPrompt: نصب سرویس OrigamiVPN به دسترسی مدیر نیاز دارد.
   adminUninstallPrompt: حذف سرویس OrigamiVPN به دسترسی مدیر نیاز دارد.
+subscription:
+  savedNotApplied: The subscription is updated, but its new servers are not in use yet. Press Update once more.
 core:
   alreadyRunning: 'هسته شروع نمی‌شود: یک فرایند هسته از قبل در حال اجراست. برنامه مرتبط را ببندید یا فرایند باقی‌مانده را متوقف کنید و دوباره تلاش کنید. اگر مشکل ادامه داشت، رایانه را راه‌اندازی مجدد کنید.'
 launchGuard:

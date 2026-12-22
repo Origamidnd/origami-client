@@ -40,6 +40,8 @@ notifications:
 service:
   adminInstallPrompt: Cài dịch vụ OrigamiVPN cần quyền quản trị viên.
   adminUninstallPrompt: Gỡ dịch vụ OrigamiVPN cần quyền quản trị viên.
+subscription:
+  savedNotApplied: The subscription is updated, but its new servers are not in use yet. Press Update once more.
 core:
   alreadyRunning: 'Không thể khởi động core: đã có một tiến trình core đang chạy. Hãy đóng ứng dụng liên quan hoặc dừng tiến trình còn sót lại rồi thử lại. Nếu lỗi vẫn tiếp diễn, hãy khởi động lại máy tính.'
 launchGuard:

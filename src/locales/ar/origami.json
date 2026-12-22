@@ -54,7 +54,7 @@
       "proxyHint": "Browsers and programs that use the system proxy go through VPN. Calls on websites (WebRTC) may show your real IP to the other side - if that matters, choose \"Whole computer\".",
       "tunHint": "All traffic of the computer goes through the VPN, including games and messengers.",
       "tunServiceHint": "This mode needs the OrigamiVPN service; you will be offered to install it when connecting.",
-      "short": "Mode"
+      "short": "Connection mode"
     },
     "subscription": {
       "title": "Subscription",
@@ -264,7 +264,7 @@
     },
     "expert": {
       "title": "Advanced screens",
-      "hint": "Shows the connection mode, rules, logs, connections and all core settings"
+      "hint": "Shows rules, logs, connections and all core settings"
     },
     "footer": "OrigamiVPN {{version}} · made by me, questions go to support",
     "exit": "Quit OrigamiVPN",
@@ -541,8 +541,7 @@
     "emptyTitle": "Nothing here yet",
     "emptyFoot": "Still no program you need? Add it in \"<link>Own rules</link>\".",
     "turnOn": "Turn on VPN",
-    "proxyHint": "Right now the VPN works only for the browser and programs that ask for it: many games go around it. For a game to go through the VPN, the \"Whole computer\" mode is needed - it is in \"<link>Advanced</link>\".",
-    "proxyHintExpert": "Right now the VPN works only for the browser and programs that ask for it: many games go around it. For a game to go through the VPN, the \"Whole computer\" mode is needed - it is on <link>Home</link>.",
+    "proxyHint": "Right now the VPN works only for the browser and programs that ask for it: many games go around it. For a game to go through the VPN, the \"Whole computer\" mode is needed - it is in <link>Settings</link>.",
     "change": "{{name}}: {{way}}. Change",
     "cols": {
       "name": "Program",

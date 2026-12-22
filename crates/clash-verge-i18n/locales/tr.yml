@@ -40,6 +40,8 @@ notifications:
 service:
   adminInstallPrompt: OrigamiVPN hizmetini kurmak için yönetici ayrıcalıkları gerekir.
   adminUninstallPrompt: OrigamiVPN hizmetini kaldırmak için yönetici ayrıcalıkları gerekir.
+subscription:
+  savedNotApplied: The subscription is updated, but its new servers are not in use yet. Press Update once more.
 core:
   alreadyRunning: 'Çekirdek başlatılamıyor: bir çekirdek işlemi zaten çalışıyor. İlgili uygulamayı kapatın veya kalan işlemi sonlandırıp yeniden deneyin. Sorun devam ederse bilgisayarı yeniden başlatın.'
 launchGuard:

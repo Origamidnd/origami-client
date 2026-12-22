@@ -40,6 +40,8 @@ notifications:
 service:
   adminInstallPrompt: 安裝 OrigamiVPN 服務需要管理員權限
   adminUninstallPrompt: 解除安裝 OrigamiVPN 服務需要管理員權限
+subscription:
+  savedNotApplied: The subscription is updated, but its new servers are not in use yet. Press Update once more.
 core:
   alreadyRunning: 無法啟動核心：已有核心程序正在執行。請結束相關應用程式或清理殘留程序後重試。若仍無法解決，請重新啟動電腦。
 launchGuard:
