@@ -508,8 +508,12 @@ export interface TranslationResources {
           way: string
         }
         count: {
+          few: string
+          many: string
           one: string
           other: string
+          two: string
+          zero: string
         }
         empty: string
         emptyFoot: string

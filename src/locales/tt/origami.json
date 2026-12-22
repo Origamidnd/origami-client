@@ -555,7 +555,11 @@
       "other": "Other"
     },
     "count": {
+      "zero": "{{count}} programs",
       "one": "{{count}} program",
+      "two": "{{count}} programs",
+      "few": "{{count}} programs",
+      "many": "{{count}} programs",
       "other": "{{count}} programs"
     },
     "search": "Find a program",
