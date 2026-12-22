@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { bandTone, craneState, homeState } from './home-state'
+import { bandTone, checkIsOutdated, craneState, homeState } from './home-state'
 
 const base = {
   connected: false,
@@ -82,5 +82,37 @@ describe('state looks', () => {
     expect(craneState('noTun')).toBe('down')
     expect(craneState('direct')).toBe('down')
     expect(craneState('onlyTelegram')).toBe('expired')
+  })
+})
+
+describe('site check on screen', () => {
+  const on = { state: 'on', link: 'ok' } as const
+  const ended = { state: 'expired', link: 'ok' } as const
+
+  it('is outdated once the subscription ends', () => {
+    expect(checkIsOutdated(on, ended)).toBe(true)
+    expect(
+      checkIsOutdated(on, { state: 'onlyTelegram', link: 'onlyTelegram' }),
+    ).toBe(true)
+  })
+
+  it('is outdated when the servers close a little after the date', () => {
+    expect(checkIsOutdated(ended, { state: 'expired', link: 'down' })).toBe(
+      true,
+    )
+    expect(checkIsOutdated(ended, ended)).toBe(false)
+  })
+
+  it('is outdated after a renewal and after direct mode', () => {
+    expect(checkIsOutdated(ended, on)).toBe(true)
+    expect(checkIsOutdated({ state: 'direct', link: 'ok' }, on)).toBe(true)
+    expect(checkIsOutdated(on, on)).toBe(false)
+  })
+
+  it('leaves connecting to the check that follows it', () => {
+    expect(checkIsOutdated({ state: 'connecting', link: 'ok' }, ended)).toBe(
+      false,
+    )
+    expect(checkIsOutdated({ state: 'connecting', link: 'ok' }, on)).toBe(false)
   })
 })

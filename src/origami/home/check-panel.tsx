@@ -14,7 +14,7 @@ import { useLinkState } from '../link-state'
 import { diagnoseLink } from '../network-recovery'
 import { Gl, Ic, type IconName } from '../ui/icons'
 
-import type { HomeState } from './home-state'
+import { checkIsOutdated, type HomeState } from './home-state'
 import { useConnection } from './use-connection'
 import { useOpenService } from './use-open-servers'
 
@@ -149,14 +149,14 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
     if (cameBack && connected) void runRef.current(true)
   }, [link, connected])
 
-  // Renewed, or back from direct mode: the result on screen is about what was before.
-  const wasStateRef = useRef(state)
+  // The subscription ended or was renewed, or direct mode went away.
+  const seenRef = useRef({ state, link })
   useEffect(() => {
-    const was = wasStateRef.current
-    wasStateRef.current = state
-    if (state === 'on' && (was === 'expired' || was === 'direct'))
+    const was = seenRef.current
+    seenRef.current = { state, link }
+    if (connected && checkIsOutdated(was, seenRef.current))
       void runRef.current(true)
-  }, [state])
+  }, [state, link, connected])
 
   useEffect(() => {
     if (!noInternet || !connected) return

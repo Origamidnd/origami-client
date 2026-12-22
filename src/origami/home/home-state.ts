@@ -67,3 +67,19 @@ const LOOKS: Record<
 export const bandTone = (state: HomeState) => LOOKS[state].tone
 
 export const craneState = (state: HomeState) => LOOKS[state].crane
+
+type Seen = { state: HomeState; link: LinkState }
+
+const hasEnded = (state: HomeState) =>
+  state === 'expired' || state === 'onlyTelegram'
+
+/**
+ * Whether the site check on screen is about what was before: the subscription ended, was renewed, or
+ * direct mode went away. The servers close a little after the date, so an ended one is looked at again
+ * when the link changes. Right after connecting another check runs anyway.
+ */
+export const checkIsOutdated = (was: Seen, is: Seen) => {
+  if (is.state === 'on') return hasEnded(was.state) || was.state === 'direct'
+  if (!hasEnded(is.state) || was.state === 'connecting') return false
+  return was.state !== is.state || was.link !== is.link
+}
