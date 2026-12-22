@@ -80,7 +80,7 @@ pub fn use_origami_routes(mut config: Mapping, routes: &[IOrigamiRoute]) -> Mapp
     if ours.is_empty() {
         return config;
     }
-    let through_vpn = ours.iter().any(|line| line.ends_with(&format!(",{OWN_GROUP}")));
+    let through_vpn = ours.iter().any(|line| line.contains(&format!(",{OWN_GROUP}")));
     let lines: Sequence = LAN_LINES
         .iter()
         .filter(|_| through_vpn)
@@ -173,7 +173,7 @@ fn rule_line(route: &IOrigamiRoute, has_group: bool) -> Option<String> {
         "app" => clean_process(&route.value)
             .filter(|name| !(is_generic_name(name) && route.folder.as_deref().and_then(folder_pattern).is_some()))
             .map(|name| format!("PROCESS-NAME,{name},{target}")),
-        "site" => clean_domain(&route.value).map(|domain| format!("DOMAIN-SUFFIX,{domain},{target}")),
+        "site" => site_line(&route.value, target),
         _ => None,
     }
 }
@@ -183,6 +183,39 @@ fn clean_process(value: &str) -> Option<String> {
     let name = value.trim().rsplit(['/', '\\']).next().unwrap_or_default().trim();
     // Windows names may hold spaces ("League of Legends.exe"); the core splits a rule on commas only.
     valid_field(name, true).then(|| name.to_owned())
+}
+
+/// The core compares names in the form they have on the wire, so a Russian domain goes in as `xn--...`,
+/// and an address needs a rule of its own kind.
+fn site_line(value: &str, target: &str) -> Option<String> {
+    if let Some(address) = clean_address(value) {
+        let (kind, bits) = if address.is_ipv4() {
+            ("IP-CIDR", 32)
+        } else {
+            ("IP-CIDR6", 128)
+        };
+        return Some(format!("{kind},{address}/{bits},{target},no-resolve"));
+    }
+    let url = tauri::Url::parse(&format!("http://{}/", clean_domain(value)?)).ok()?;
+    // "1.2.3" and the like: an address to a browser, not a name.
+    let domain = url.domain()?;
+    Some(format!("DOMAIN-SUFFIX,{domain},{target}"))
+}
+
+fn clean_address(value: &str) -> Option<std::net::IpAddr> {
+    let value = value.trim();
+    let rest = value.split_once("://").map_or(value, |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    let bracketed = host.strip_prefix('[').and_then(|host| host.split(']').next());
+    let host = bracketed.unwrap_or(host);
+    host.parse().ok().or_else(|| {
+        host.rsplit_once(':')?
+            .0
+            .parse::<std::net::Ipv4Addr>()
+            .ok()
+            .map(Into::into)
+    })
 }
 
 /// `https://www.Example.com/path` -> `example.com`; `*.example.com` -> `example.com`.
@@ -251,19 +284,27 @@ fn ensure_own_group(config: &mut Mapping) -> bool {
     true
 }
 
-fn vpn_members(config: &Mapping, groups: &Sequence) -> Vec<String> {
-    let not_servers: Vec<&str> = config
+/// The outbounds the subscription lists, and whether each one leads to a server.
+pub fn outbounds(config: &Mapping) -> impl Iterator<Item = (&str, bool)> {
+    config
         .get("proxies")
         .and_then(Value::as_sequence)
         .into_iter()
         .flatten()
-        .filter(|proxy| {
-            proxy
+        .filter_map(|proxy| {
+            let name = proxy.get("name").and_then(Value::as_str)?;
+            let direct = proxy
                 .get("type")
                 .and_then(Value::as_str)
-                .is_some_and(|kind| NOT_SERVER_TYPES.contains(&kind.to_lowercase().as_str()))
+                .is_some_and(|kind| NOT_SERVER_TYPES.contains(&kind.to_lowercase().as_str()));
+            Some((name, !direct))
         })
-        .filter_map(|proxy| proxy.get("name").and_then(Value::as_str))
+}
+
+fn vpn_members(config: &Mapping, groups: &Sequence) -> Vec<String> {
+    let not_servers: Vec<&str> = outbounds(config)
+        .filter(|(_, is_server)| !is_server)
+        .map(|(name, _)| name)
         .collect();
     let is_server = |name: &str| !BUILTIN_OUTBOUNDS.contains(&name) && !not_servers.contains(&name);
 
@@ -423,6 +464,42 @@ rules:
             ],
         );
         assert_eq!(rules(&out), rules(&config()));
+    }
+
+    #[test]
+    fn a_russian_domain_goes_in_the_way_the_core_sees_it() {
+        let line = |value: &str| rule_line(&route("site", value, "vpn"), true);
+        assert_eq!(
+            line("https://www.МВД.рф/news").as_deref(),
+            Some("DOMAIN-SUFFIX,xn--b1aew.xn--p1ai,⭐ Свои правила")
+        );
+        assert_eq!(
+            line("example.com").as_deref(),
+            Some("DOMAIN-SUFFIX,example.com,⭐ Свои правила")
+        );
+    }
+
+    #[test]
+    fn an_address_gets_an_address_rule_and_the_local_networks_stay_direct() {
+        let line = |value: &str| rule_line(&route("site", value, "direct"), true);
+        assert_eq!(
+            line("http://203.0.113.7:8080/x").as_deref(),
+            Some("IP-CIDR,203.0.113.7/32,DIRECT,no-resolve")
+        );
+        assert_eq!(
+            line("[2001:db8::1]:443").as_deref(),
+            Some("IP-CIDR6,2001:db8::1/128,DIRECT,no-resolve")
+        );
+        assert_eq!(
+            line("2001:db8::1").as_deref(),
+            Some("IP-CIDR6,2001:db8::1/128,DIRECT,no-resolve")
+        );
+        assert_eq!(line("300.1.2.3"), None);
+        assert_eq!(line("1.2.3"), None);
+
+        let config = use_origami_routes(config(), &[route("site", "203.0.113.7", "vpn")]);
+        let rules = config.get("rules").and_then(Value::as_sequence).unwrap();
+        assert_eq!(rules.first().and_then(Value::as_str), Some(LAN_LINES[0]));
     }
 
     #[test]

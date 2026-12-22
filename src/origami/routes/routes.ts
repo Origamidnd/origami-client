@@ -14,19 +14,43 @@ export const cleanProcess = (value: string) => {
   return name && !/[,\p{Cc}]|[^\S ]/u.test(name) ? name : null
 }
 
-/** `https://www.Example.com/path` -> `example.com`; `*.example.com` -> `example.com`. */
+const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?!$)|$)){4}$/
+const IPV6 = /^[\da-f]*:[\da-f:.]*:[\da-f.]*$/
+const NETWORK = /^[\da-f.:]+\/\d+$/i
+
+/** The same rules the core side reads hosts by: what it drops must not look added here. */
+const isHost = (host: string) => {
+  try {
+    return !!new URL(`http://${host}/`).hostname
+  } catch {
+    return false
+  }
+}
+
+/**
+ * `https://www.Example.com/path` -> `example.com`; `*.example.com` -> `example.com`; an address
+ * stays an address. The core side (origami_routes.rs) makes the rule out of it.
+ */
 export const cleanDomain = (value: string) => {
   let host = value.trim().toLowerCase()
+  // A rule here is for one address, not for a whole network.
+  if (NETWORK.test(host)) return null
   const scheme = host.indexOf('://')
   if (scheme >= 0) host = host.slice(scheme + 3)
   host = host.split(/[/?#]/)[0] ?? ''
-  host = host.slice(host.lastIndexOf('@') + 1).split(':')[0] ?? ''
+  host = host.slice(host.lastIndexOf('@') + 1)
+  const v6 = /^\[(.+)\](?::\d+)?$/.exec(host)?.[1] ?? host
+  if (IPV6.test(v6)) return isHost(`[${v6}]`) ? v6 : null
+  host = host.split(':')[0] ?? ''
   // "www." would leave the bare domain and its other subdomains out of the rule.
   host = host
     .replace(/^\*\./, '')
     .replace(/^www\./, '')
     .replace(/^\.+|\.+$/g, '')
-  return host && host.includes('.') && !/[,\s\p{Cc}]/u.test(host) ? host : null
+  if (/^[\d.]+$/.test(host)) return IPV4.test(host) ? host : null
+  return host.includes('.') && !/[,\s\p{Cc}]/u.test(host) && isHost(host)
+    ? host
+    : null
 }
 
 export const cleanValue = (kind: RouteKind, value: string) =>

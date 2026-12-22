@@ -38,7 +38,24 @@ describe('cleanDomain', () => {
     expect(cleanDomain('example.org:8443')).toBe('example.org')
   })
 
+  it('keeps a Russian domain readable: the core side turns it into its own form', () => {
+    expect(cleanDomain('https://www.Пример.РФ/news')).toBe('пример.рф')
+  })
+
+  it('keeps an address as it is', () => {
+    expect(cleanDomain('http://203.0.113.7:8080/x')).toBe('203.0.113.7')
+    expect(cleanDomain('https://[2001:DB8::1]/x')).toBe('2001:db8::1')
+    expect(cleanDomain('2001:db8::1')).toBe('2001:db8::1')
+  })
+
   it('refuses what is not a domain', () => {
+    expect(cleanDomain('300.1.2.3')).toBeNull()
+    // The core side drops these, so they must not look added.
+    expect(cleanDomain('test.1')).toBeNull()
+    expect(cleanDomain('12:34:56')).toBeNull()
+    // A whole network would quietly become one address.
+    expect(cleanDomain('203.0.113.0/24')).toBeNull()
+    expect(cleanDomain('2001:db8::/32')).toBeNull()
     expect(cleanDomain('localhost')).toBeNull()
     expect(cleanDomain('not a domain')).toBeNull()
   })
