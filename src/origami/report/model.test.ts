@@ -92,6 +92,49 @@ describe('parseLogFailure', () => {
       parseLogFailure('[TCP] 1.1.1.1:1 --> a.b:443 match Match using DIRECT'),
     ).toBeNull()
   })
+
+  it('reads rules with brackets in them and lines without a rule', () => {
+    expect(
+      parseLogFailure(
+        '[TCP] dial DIRECT (match ProcessNameRegex/(?i)^curl$) 127.0.0.1:52354(curl, uid=1000) --> 127.0.0.1:9 error: connect failed',
+      ),
+    ).toMatchObject({
+      chain: 'DIRECT',
+      rule: 'ProcessNameRegex/(?i)^curl$',
+      process: 'curl',
+      host: '127.0.0.1',
+      port: '9',
+    })
+    expect(
+      parseLogFailure(
+        '[UDP] dial 🎮 Игры (match AND/((Network,udp) && (DstPort,9))) 198.18.0.1:5000(game (x64).exe) --> [2001:db8::1]:443 error: i/o timeout',
+      ),
+    ).toMatchObject({
+      network: 'udp',
+      chain: '🎮 Игры',
+      rule: 'AND/((Network,udp) && (DstPort,9))',
+      process: 'game (x64).exe',
+      host: '2001:db8::1',
+      port: '443',
+    })
+    // Linux, when the core did not find the program.
+    expect(
+      parseLogFailure(
+        '[TCP] dial DIRECT (match Match/) 127.0.0.1:52354(uid=1000) --> example.org:443 error: EOF',
+      ),
+    ).toMatchObject({ process: '', host: 'example.org' })
+    // Global and direct modes match no rule.
+    expect(
+      parseLogFailure(
+        '[TCP] dial GLOBAL 198.18.0.1:5000 --> example.org:443 error: EOF',
+      ),
+    ).toMatchObject({
+      chain: 'GLOBAL',
+      rule: '',
+      process: '',
+      host: 'example.org',
+    })
+  })
 })
 
 const entry = (

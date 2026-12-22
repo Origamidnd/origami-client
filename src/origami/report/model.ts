@@ -126,19 +126,21 @@ export interface LogFailure {
 }
 
 // [TCP] dial DIRECT (match RuleSet/games-direct) 192.168.1.5:54321(dota2.exe) --> api.steampowered.com:443 error: i/o timeout
+// The rule and the program may hold brackets of their own; global and direct modes have no "(match ...)".
 const DIAL_ERROR =
-  /\[(TCP|UDP)\]\s+dial\s+(.+?)\s+\(match\s+([^)]*)\)\s+\S+?:\d+(?:\(([^)]*)\))?\s+-->\s+(\S+):(\d+)\s+error:\s*(.+)$/
+  /\[(TCP|UDP)\]\s+dial\s+(.+?)\s+(?:\(match\s+(.*)\)\s+)?\S+?:\d+(?:\((.*)\))?\s+-->\s+(\S+):(\d+)\s+error:\s*(.+)$/
 
 export const parseLogFailure = (payload: string): LogFailure | null => {
   const match = DIAL_ERROR.exec(payload)
   if (!match) return null
-  const [, network, chain, rule, process = '', host, port, error] = match
+  const [, network, chain, rule = '', program = '', host, port, error] = match
   return {
     network: network.toLowerCase(),
     chain,
     rule,
-    process,
-    host,
+    // On Linux the core adds whose program it is.
+    process: program.replace(/(?:^|, )uid=\d+$/, ''),
+    host: host.replace(/^\[(.*)\]$/, '$1'),
     port,
     error: error.trim().slice(0, 160),
   }

@@ -15,8 +15,13 @@ const logPayloads = async () => {
   return logs.map((log) => log.payload)
 }
 
-/** Collects connections and core dial errors between start() and stop(). */
-export const useRecorder = () => {
+/**
+ * Collects connections and core dial errors between start() and stop(). `onLimit` is called when the
+ * time is up and must stop the recording itself, so what was collected gets where "Готово" takes it.
+ */
+export const useRecorder = (onLimit: () => void) => {
+  const onLimitRef = useRef(onLimit)
+  onLimitRef.current = onLimit
   const [recording, setRecording] = useState(false)
   const [startedAt, setStartedAt] = useState<number | null>(null)
   const [, bump] = useReducer((n: number) => n + 1, 0)
@@ -59,7 +64,10 @@ export const useRecorder = () => {
   useEffect(() => {
     if (!recording || startedAt === null) return
     const left = MAX_RECORD_MS - (Date.now() - startedAt)
-    const timer = window.setTimeout(() => void stop(), Math.max(0, left))
+    const timer = window.setTimeout(
+      () => onLimitRef.current(),
+      Math.max(0, left),
+    )
     return () => window.clearTimeout(timer)
   }, [recording, startedAt])
 

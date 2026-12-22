@@ -56,7 +56,7 @@ export const ReportDialog = ({ open, onClose }: Props) => {
   const { t } = useTranslation()
   const { current } = useProfiles()
   const { proxyView } = useProxiesData()
-  const recorder = useRecorder()
+  const recorder = useRecorder(() => void finishRecording())
   const [step, setStep] = useState<Step>('what')
   const [kind, setKind] = useState<ReportKind>('app')
   const [title, setTitle] = useState('')
