@@ -14,7 +14,14 @@ export const profilesQueryKey = ['getProfiles'] as const
 export const fetchProfilesIntoCache = () =>
   fetchCacheData(profilesQueryKey, getProfiles)
 
-interface ProfileSwitchRequest {
+interface ProfileSwitchOptions {
+  /** Said instead of the usual words once the switch is done. */
+  notice?: { key: string; params: Record<string, unknown> }
+  /** Nobody pressed "Use" to press it again: a core that is still starting is waited for. */
+  waitForCore?: boolean
+}
+
+interface ProfileSwitchRequest extends ProfileSwitchOptions {
   profile: string
   force: boolean
 }
@@ -25,6 +32,8 @@ interface ProfileSwitchSnapshot {
 }
 
 const PROFILE_SWITCH_LOADING_DELAY = 400
+const CORE_WAIT_MS = 45 * 1000
+const CORE_WAIT_STEP_MS = 500
 const subscribers = new Set<() => void>()
 let snapshot: ProfileSwitchSnapshot | null = null
 let queued: ProfileSwitchRequest | null = null
@@ -47,10 +56,12 @@ async function runSwitches(current: string | null | undefined) {
   const loadingTimer = setTimeout(() => {
     if (snapshot) publish({ ...snapshot, showProgress: true })
   }, PROFILE_SWITCH_LOADING_DELAY)
+  const giveUpAt = Date.now() + CORE_WAIT_MS
 
   try {
     while (queued) {
-      const { profile, force } = queued
+      const request: ProfileSwitchRequest = queued
+      const { profile, force, notice, waitForCore } = request
       queued = null
       if (!force && profile === current) continue
 
@@ -76,6 +87,15 @@ async function runSwitches(current: string | null | undefined) {
       if (outcome?.status !== 'valid') {
         const fresh = await fetchProfilesIntoCache().catch(() => undefined)
         current = fresh?.current
+        if (
+          outcome?.status === 'busy' &&
+          waitForCore &&
+          Date.now() < giveUpAt
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, CORE_WAIT_STEP_MS))
+          queued ??= request
+          continue
+        }
         if (outcome?.status === 'busy' && !queued) {
           showNotice.info(
             'profiles.page.feedback.notifications.switchBusy',
@@ -92,7 +112,9 @@ async function runSwitches(current: string | null | undefined) {
         errorNotice: false,
       }).catch(() => {})
 
-      if (!queued) {
+      if (!queued && notice) {
+        showNotice.success(notice.key, notice.params, 6000)
+      } else if (!queued) {
         showNotice.success(
           'profiles.page.feedback.notifications.profileSwitched',
           1000,
@@ -109,12 +131,13 @@ export const selectProfile = (
   profile: string,
   force: boolean,
   current: string | null | undefined,
+  options: ProfileSwitchOptions = {},
 ) => {
   const previous = snapshot
   if (previous ? previous.profile === profile : !force && current === profile)
     return
 
-  queued = { profile, force }
+  queued = { profile, force, ...options }
   if (previous?.profile !== profile) {
     publish({ profile, showProgress: previous?.showProgress ?? false })
   }

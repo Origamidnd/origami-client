@@ -10,6 +10,14 @@ use crate::{
 };
 use clash_verge_logging::{Type, logging, logging_error};
 use clash_verge_subscription::decode_subscription_link;
+use parking_lot::Mutex;
+
+/// OrigamiVPN: added by a link and not yet settled by a window, which may still be opening.
+static NEW_SUBSCRIPTION: Mutex<Option<String>> = Mutex::new(None);
+
+pub(crate) fn take_new_subscription() -> Option<String> {
+    NEW_SUBSCRIPTION.lock().take()
+}
 
 pub(super) async fn resolve_scheme(param: &str) -> Result<()> {
     let param_str = if param.starts_with("[") && param.len() > 4 {
@@ -69,10 +77,9 @@ async fn import_subscription(url: &str, name: Option<&String>) {
         return;
     }
     logging_error!(Type::Timer, Timer::global().refresh().await);
-    handle::Handle::notice(
-        NoticeStatus::ImportSubUrlOk,
-        "", // 空 msg 传入，我们不希望导致 后端-前端-后端 死循环，这里只做提醒。
-    );
+    // OrigamiVPN: the window takes it, then switches to the new subscription or asks about it.
+    *NEW_SUBSCRIPTION.lock() = Some(uid.clone());
+    handle::Handle::notice(NoticeStatus::ImportSubUrlOk, "");
 
     post_import_updates(&uid, had_current_profile).await;
 }
@@ -122,5 +129,17 @@ async fn refresh_core_config() {
             logging!(error, Type::Config, "Apply config error: {err:#}");
             handle::Handle::notice(NoticeStatus::UpdateFailed, format!("{err}"));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NEW_SUBSCRIPTION, take_new_subscription};
+
+    #[test]
+    fn a_new_subscription_waits_for_a_window_and_is_given_once() {
+        *NEW_SUBSCRIPTION.lock() = Some("R1".into());
+        assert_eq!(take_new_subscription().as_deref(), Some("R1"));
+        assert_eq!(take_new_subscription(), None);
     }
 }

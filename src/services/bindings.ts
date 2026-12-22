@@ -82,6 +82,9 @@ export const commands = {
   /**  OrigamiVPN: true once when the VPN was on and the app had to turn it off at startup. */
   origamiTakeTurnedOffAtStart: () =>
     __TAURI_INVOKE<boolean>('origami_take_turned_off_at_start'),
+  /**  OrigamiVPN: the subscription a link has just added, once, for the window that settles it. */
+  origamiTakeNewSubscription: () =>
+    __TAURI_INVOKE<string | null>('origami_take_new_subscription'),
   /**  OrigamiVPN: which way the computer's clock is off, by the last subscription answer. */
   origamiGetClockSkew: () =>
     __TAURI_INVOKE<ClockSkew | null>('origami_get_clock_skew'),

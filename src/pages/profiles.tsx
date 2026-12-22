@@ -43,6 +43,7 @@ import { useProfiles } from '@/hooks/use-profiles'
 import { explainSubscriptionError } from '@/origami/errors'
 import { useExpertMode } from '@/origami/expert-mode'
 import { Welcome } from '@/origami/home/welcome'
+import { settleNewSubscription } from '@/origami/subscription/new-subscription'
 import { OrigamiSubscription } from '@/origami/subscription/origami-subscription'
 import { Gl, Ic } from '@/origami/ui/icons'
 import {
@@ -197,10 +198,20 @@ const ProfilePage = () => {
 
     const prevCurrent = profiles.current
 
+    const known = new Set(profiles.items?.map((item) => item.uid))
+
     const handleImportSuccess = async (noticeKey: string) => {
-      showNotice.success(noticeKey)
       setUrl('')
       await performRobustRefresh(prevCurrent)
+      // OrigamiVPN: a second subscription is switched to or asked about.
+      const fresh = await fetchProfilesIntoCache().catch(() => undefined)
+      const added = fresh?.items?.find(
+        (item) => item.type === 'remote' && !known.has(item.uid),
+      )
+      const plan = added?.uid
+        ? await settleNewSubscription(added.uid).catch(() => 'none')
+        : 'none'
+      if (plan === 'none') showNotice.success(noticeKey)
     }
     try {
       await mutate(() => importProfile(url), {

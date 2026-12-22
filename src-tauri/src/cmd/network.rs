@@ -185,6 +185,13 @@ pub fn origami_take_turned_off_at_start() -> bool {
     crate::feat::take_turned_off_at_start()
 }
 
+/// OrigamiVPN: the subscription a link has just added, once, for the window that settles it.
+#[tauri::command]
+#[specta::specta]
+pub fn origami_take_new_subscription() -> Option<String> {
+    crate::utils::resolve::take_new_subscription().map(Into::into)
+}
+
 /// OrigamiVPN: what the link watch found last, for a window that opens after the change.
 #[tauri::command]
 #[specta::specta]

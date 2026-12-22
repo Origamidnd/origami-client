@@ -166,6 +166,22 @@ fn instance_auth(token: String) -> impl warp::Filter<Extract = (), Error = warp:
         .untuple_one()
 }
 
+fn restore_window() {
+    // Keep blocking UI calls off HTTP workers.
+    AsyncHandler::spawn_blocking(|| {
+        AsyncHandler::block_on(async {
+            logging!(
+                info,
+                Type::Window,
+                "Restoring the application window from a secondary instance"
+            );
+            if crate::APP_HANDLE.get().is_some() && !lightweight::exit_lightweight_mode().await {
+                WindowManager::show_main_window().await;
+            }
+        });
+    });
+}
+
 fn start_embedded_server(listener: tokio::net::TcpListener, token: String) {
     let (shutdown_tx, shutdown_rx) = oneshot::channel();
     let _ = SHUTDOWN_SENDER.set(Mutex::new(Some(shutdown_tx)));
@@ -179,19 +195,7 @@ fn start_embedded_server(listener: tokio::net::TcpListener, token: String) {
                 warp::http::StatusCode::SERVICE_UNAVAILABLE,
             ));
         }
-        // Keep blocking UI calls off HTTP workers.
-        AsyncHandler::spawn_blocking(|| {
-            AsyncHandler::block_on(async {
-                logging!(
-                    info,
-                    Type::Window,
-                    "Restoring the application window from a secondary instance"
-                );
-                if crate::APP_HANDLE.get().is_some() && !lightweight::exit_lightweight_mode().await {
-                    WindowManager::show_main_window().await;
-                }
-            });
-        });
+        restore_window();
         Ok(warp::reply::with_status("ok".to_string(), warp::http::StatusCode::OK))
     });
 
@@ -227,6 +231,8 @@ fn start_embedded_server(listener: tokio::net::TcpListener, token: String) {
                     warp::http::StatusCode::SERVICE_UNAVAILABLE,
                 ));
             }
+            // OrigamiVPN: the link was pressed in a browser, and the window has something to say about it.
+            restore_window();
             AsyncHandler::spawn(|| async move {
                 resolve::resolve_scheme(&query.param).await;
             });

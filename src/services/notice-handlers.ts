@@ -3,6 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { applyClockNotice } from '@/origami/clock-skew'
 import { reportCoreTrouble } from '@/origami/core-trouble/store'
 import { explainSubscriptionError } from '@/origami/errors'
+import { settleLinkSubscription } from '@/origami/subscription/new-subscription'
 import {
   getCoreStartupError,
   takeDiscardedKeysNotice,
@@ -42,13 +43,8 @@ const handlers: Record<
     if (msg) showNotice.info(msg)
   },
   'import_sub_url::ok': (_msg, navigate) => {
-    // 空 msg 传入，我们不希望导致 后端-前端-后端 死循环，这里只做提醒。
-    // 未来细分事件通知时，可以考虑传入订阅 ID 或其他标识符
-    // navigate("/profile", { state: { current: msg } });
     navigate('/profile')
-    showNotice.success(
-      'shared.feedback.notifications.importSubscriptionSuccess',
-    )
+    void settleLinkSubscription()
   },
   'import_sub_url::error': (msg, navigate) => {
     navigate('/profile')
