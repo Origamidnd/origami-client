@@ -137,3 +137,21 @@ it('checks a silent server soon, but at most once a minute', async () => {
   expect(silentRecheckDelay(0, now)).toBe(2000)
   expect(silentRecheckDelay(now - 10_000, now)).toBe(50_000)
 })
+
+it('leaves a service alone when the person changed its server during the check', async () => {
+  const { pendingSwitches, stillCurrent } = await import('./auto-variant')
+  const SE = '🔷 🇸🇪 Швеция'
+  delays.set(SE, 1e6)
+  delays.set('🔷 🇸🇪 Швеция (xHTTP)', 60)
+  const moves = pendingSwitches([
+    service('🎮 Игры', SE),
+    service('▶️ YouTube', SE),
+  ])
+  expect(moves).toHaveLength(2)
+
+  const kept = stillCurrent(moves, [
+    service('🎮 Игры', '🔷 🇩🇪 Германия'),
+    service('▶️ YouTube', SE),
+  ])
+  expect(kept.map((move) => move.group.name)).toEqual(['▶️ YouTube'])
+})

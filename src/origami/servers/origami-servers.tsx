@@ -27,6 +27,7 @@ import { useRefreshSubscription } from '../use-refresh-subscription'
 
 import {
   pendingSwitches,
+  stillCurrent,
   useApplySwitches,
   usePinnedVariants,
 } from './auto-variant'
@@ -99,6 +100,9 @@ export const OrigamiServers = () => {
     () => (proxyView ? buildServices(proxyView) : []),
     [proxyView],
   )
+  // A check takes a while, and the person may pick another server during it.
+  const servicesRef = useRef(services)
+  servicesRef.current = services
   const service = open
     ? services.find((item) => item.group.name === open)
     : undefined
@@ -160,7 +164,9 @@ export const OrigamiServers = () => {
       const now = Date.now()
       writeCheckedAt(now)
       setCheckedAt(now)
-      applySwitches(pendingSwitches(services))
+      applySwitches(
+        stillCurrent(pendingSwitches(services), servicesRef.current),
+      )
       const names = servers.map(memberName)
       const silent = servers
         .filter((member) => readDelay(member) === null)

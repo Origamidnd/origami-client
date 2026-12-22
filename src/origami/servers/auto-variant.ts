@@ -187,6 +187,18 @@ export const confirmedSwitches = (
     ),
   )
 
+/** Without the services whose server changed since: the person picked another one meanwhile. */
+export const stillCurrent = (
+  moves: VariantSwitch[],
+  services: Service[],
+): VariantSwitch[] =>
+  moves.filter((move) =>
+    services.some(
+      ({ group }) =>
+        group.name === move.group.name && group.now === move.group.now,
+    ),
+  )
+
 export const switchLabel = (move: VariantSwitch) =>
   move.to.variant === PLAIN_VARIANT
     ? move.country.base
