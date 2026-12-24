@@ -231,11 +231,12 @@ where
     }
 }
 
-fn ai_script(server_port: u16, core_port: u16, rest: ai_guard::Rest) -> Autoproxy {
-    Autoproxy {
+async fn ai_script(server_port: u16, core_port: u16, rest: ai_guard::Rest) -> Result<Autoproxy> {
+    let door_port = ai_guard::door_port().await?;
+    Ok(Autoproxy {
         enable: true,
-        url: ai_guard::script_url(server_port, core_port, rest),
-    }
+        url: ai_guard::script_url(server_port, door_port, core_port, rest),
+    })
 }
 
 /// The script to leave in place while the core is down; none when it is off or the app closes.
@@ -244,11 +245,9 @@ async fn ai_script_without_core() -> Option<Autoproxy> {
         return None;
     }
     let server_port = server::embedded_server_port().ok()?;
-    Some(ai_script(
-        server_port,
-        MixedPort::desired().await,
-        ai_guard::Rest::Direct,
-    ))
+    ai_script(server_port, MixedPort::desired().await, ai_guard::Rest::Direct)
+        .await
+        .ok()
 }
 
 /// The writes that put the target in place.
@@ -420,7 +419,13 @@ impl Sysopt {
         let pac_port = server::embedded_server_port()?;
         let bypass = get_bypass().await;
 
-        let ai_script_on = ai_guard::is_on(&verge);
+        let ai_script = if ai_guard::is_on(&verge) {
+            let rest = ai_guard::Rest::of(verge.enable_system_proxy.unwrap_or_default());
+            Some(ai_script(pac_port, port, rest).await?)
+        } else {
+            None
+        };
+        let ai_script_on = ai_script.is_some();
         let (sys_enable, pac_enable, proxy_host, proxy_guard) = (
             verge.enable_system_proxy.unwrap_or_default(),
             verge.proxy_auto_config.unwrap_or_default(),
@@ -438,9 +443,9 @@ impl Sysopt {
             // `enable_system_proxy` is the master switch.
             // When disabled, force clear both global proxy and PAC at OS level.
             // OrigamiVPN: with "AI only through the VPN" our script stays whatever the switch says.
-            let guard_type = if ai_script_on {
+            let guard_type = if let Some(script) = ai_script {
                 sys.enable = false;
-                *auto = ai_script(pac_port, port, ai_guard::Rest::of(sys_enable));
+                *auto = script;
                 if proxy_guard {
                     GuardType::Autoproxy(auto.clone())
                 } else {

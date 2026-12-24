@@ -20,7 +20,7 @@ describe('isAiOnly', () => {
 })
 
 describe('isBrowserScript', () => {
-  const url = 'http://127.0.0.1:33331/commands/ai/7897/vpn'
+  const url = 'http://127.0.0.1:33331/commands/ai/40001/7897/vpn'
 
   it('tells Browser mode from the script that only guards AI sites', () => {
     expect(isBrowserScript({ enable: true, url }, 33331, 7897)).toBe(true)

@@ -444,7 +444,7 @@ const handlers: Record<string, (args: any) => unknown> = {
   // As core/ai_guard.rs writes it while the switch is on.
   get_auto_proxy: () => ({
     enable: !!verge.origami_ai_only,
-    url: `http://127.0.0.1:33331/commands/ai/7897/${verge.enable_system_proxy ? 'vpn' : 'direct'}`,
+    url: `http://127.0.0.1:33331/commands/ai/40001/7897/${verge.enable_system_proxy ? 'vpn' : 'direct'}`,
   }),
   get_clash_info: () => ({
     mixed_port: 7897,

@@ -1,11 +1,26 @@
 //! OrigamiVPN: AI sites only through the VPN.
 //!
-//! The system gets a proxy script that sends AI sites to the core's port and names no way around it:
+//! The system gets a proxy script that sends AI sites to our own door and names no way around it:
 //! while the core is down they do not open, instead of showing the site the person's own address.
 //! Everything else keeps its way, and no administrator rights are needed.
-use crate::config::IVerge;
+//!
+//! The door passes requests on to the core. The core's own port will not do: .NET programs go direct
+//! by themselves when nobody listens on the port a script names (Windows 11, 24.12), and the door is
+//! there as long as the app is. Only AI sites go through it, since behind it the core cannot tell
+//! which program is asking.
+use crate::{
+    config::{IVerge, MixedPort},
+    process::AsyncHandler,
+};
+use clash_verge_logging::{Type, logging};
 use serde::Deserialize;
-use std::sync::LazyLock;
+use std::{net::Ipv4Addr, sync::LazyLock, time::Duration};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _, copy_bidirectional},
+    net::{TcpListener, TcpStream},
+    sync::OnceCell,
+    time::timeout,
+};
 
 const AI_SITES_JSON: &str = include_str!("../../../src/origami/ai/ai-sites.json");
 
@@ -17,6 +32,50 @@ pub struct AiSites {
 }
 
 pub static AI_SITES: LazyLock<AiSites> = LazyLock::new(|| serde_json::from_str(AI_SITES_JSON).unwrap_or_default());
+
+static DOOR: OnceCell<u16> = OnceCell::const_new();
+const CLOSED: &[u8] = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+const REQUEST_WAIT: Duration = Duration::from_secs(5);
+
+/// The door's port; opened on the first call and kept until the app closes.
+pub async fn door_port() -> std::io::Result<u16> {
+    DOOR.get_or_try_init(|| async {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let port = listener.local_addr()?.port();
+        AsyncHandler::spawn(move || keep_door(listener, MixedPort::desired));
+        logging!(info, Type::Core, "the AI door is open on port {port}");
+        Ok(port)
+    })
+    .await
+    .copied()
+}
+
+async fn keep_door<F, Fut>(listener: TcpListener, core_port: F)
+where
+    F: Fn() -> Fut + Copy + Send + 'static,
+    Fut: Future<Output = u16> + Send,
+{
+    loop {
+        match listener.accept().await {
+            Ok((client, _)) => {
+                tokio::spawn(async move { pass_on(client, core_port().await).await });
+            }
+            // Out of handles, say: the next one may do.
+            Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
+        }
+    }
+}
+
+async fn pass_on(mut client: TcpStream, core_port: u16) {
+    if let Ok(mut core) = TcpStream::connect((Ipv4Addr::LOCALHOST, core_port)).await {
+        let _ = copy_bidirectional(&mut client, &mut core).await;
+        return;
+    }
+    // An answer, not a drop: a dropped connection is what sends .NET programs around.
+    let _ = timeout(REQUEST_WAIT, client.read(&mut [0; 4096])).await;
+    let _ = client.write_all(CLOSED).await;
+    let _ = client.shutdown().await;
+}
 
 /// Where the script sends what is not an AI site.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,17 +113,20 @@ pub fn is_on(verge: &IVerge) -> bool {
 }
 
 /// The address says all the script depends on, so a change makes browsers read it again.
-pub fn script_url(server_port: u16, core_port: u16, rest: Rest) -> String {
-    format!("http://127.0.0.1:{server_port}/commands/ai/{core_port}/{}", rest.path())
+pub fn script_url(server_port: u16, door_port: u16, core_port: u16, rest: Rest) -> String {
+    format!(
+        "http://127.0.0.1:{server_port}/commands/ai/{door_port}/{core_port}/{}",
+        rest.path()
+    )
 }
 
 /// Written for the old script engine Windows itself uses: no newer syntax.
-pub fn script(core_port: u16, rest: Rest) -> String {
+pub fn script(door_port: u16, core_port: u16, rest: Rest) -> String {
     let list = |values: &[String]| serde_json::to_string(values).unwrap_or_else(|_| "[]".to_owned());
-    let core = format!("PROXY 127.0.0.1:{core_port}");
+    let door = format!("PROXY 127.0.0.1:{door_port}");
     let other = match rest {
-        Rest::Vpn => core.as_str(),
-        Rest::Direct => "DIRECT",
+        Rest::Vpn => format!("PROXY 127.0.0.1:{core_port}"),
+        Rest::Direct => "DIRECT".to_owned(),
     };
     format!(
         r#"var words = {words};
@@ -77,11 +139,11 @@ function FindProxyForURL(url, host) {{
   var i, at;
   host = host.toLowerCase().replace(/\.$/, "");
   if (isLocal(host)) return "DIRECT";
-  for (i = 0; i < words.length; i++) if (host.indexOf(words[i]) >= 0) return "{core}";
+  for (i = 0; i < words.length; i++) if (host.indexOf(words[i]) >= 0) return "{door}";
   for (i = 0; i < sites.length; i++) {{
     at = host.length - sites[i].length;
-    if (at === 0 && host === sites[i]) return "{core}";
-    if (at > 0 && host.substring(at - 1) === "." + sites[i]) return "{core}";
+    if (at === 0 && host === sites[i]) return "{door}";
+    if (at > 0 && host.substring(at - 1) === "." + sites[i]) return "{door}";
   }}
   return "{other}";
 }}
@@ -112,12 +174,16 @@ mod tests {
     #[test]
     fn an_ai_site_has_no_way_around_the_core() {
         for rest in [Rest::Vpn, Rest::Direct] {
-            let script = script(7897, rest);
-            assert!(!script.contains("PROXY 127.0.0.1:7897;"), "a fallback after the core");
+            let script = script(40001, 7897, rest);
+            assert!(!script.contains("PROXY 127.0.0.1:40001;"), "a fallback after the door");
         }
-        assert!(script(7897, Rest::Direct).trim_end().ends_with("return \"DIRECT\";\n}"));
         assert!(
-            script(7897, Rest::Vpn)
+            script(40001, 7897, Rest::Direct)
+                .trim_end()
+                .ends_with("return \"DIRECT\";\n}")
+        );
+        assert!(
+            script(40001, 7897, Rest::Vpn)
                 .trim_end()
                 .ends_with("return \"PROXY 127.0.0.1:7897\";\n}")
         );
@@ -129,7 +195,7 @@ mod tests {
             "{}\nfunction isPlainHostName(host) {{ return host.indexOf('.') < 0; }}\n\
              function main(config) {{ return {{ out: config.hosts.map(function (host) {{\n\
              return FindProxyForURL('https://' + host + '/', host); }}) }}; }}",
-            script(7897, rest)
+            script(40001, 7897, rest)
         );
         let config = serde_json::json!({ "hosts": hosts });
         let (result, _) = clash_verge_profile_script::execute(source.into(), config, "ai".into()).await;
@@ -140,6 +206,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_script_tells_ai_sites_from_the_rest() {
+        const DOOR: &str = "PROXY 127.0.0.1:40001";
         const CORE: &str = "PROXY 127.0.0.1:7897";
         let ai = [
             "chatgpt.com",
@@ -163,7 +230,7 @@ mod tests {
             "::1",
         ];
         for rest in [Rest::Vpn, Rest::Direct] {
-            assert_eq!(answers(rest, &ai).await, [CORE; 9]);
+            assert_eq!(answers(rest, &ai).await, [DOOR; 9]);
             assert_eq!(answers(rest, &local).await, ["DIRECT"; 7]);
         }
         assert_eq!(answers(Rest::Direct, &others).await, ["DIRECT"; 5]);
@@ -172,19 +239,47 @@ mod tests {
 
     #[test]
     fn the_address_changes_with_everything_the_script_depends_on() {
-        assert_eq!(
-            script_url(33331, 7897, Rest::Vpn),
-            "http://127.0.0.1:33331/commands/ai/7897/vpn"
-        );
-        assert_ne!(
-            script_url(33331, 7897, Rest::Vpn),
-            script_url(33331, 7897, Rest::Direct)
-        );
-        assert_ne!(script_url(33331, 7897, Rest::Vpn), script_url(33331, 7898, Rest::Vpn));
+        let now = script_url(33331, 40001, 7897, Rest::Vpn);
+        assert_eq!(now, "http://127.0.0.1:33331/commands/ai/40001/7897/vpn");
+        assert_ne!(now, script_url(33331, 40001, 7897, Rest::Direct));
+        assert_ne!(now, script_url(33331, 40002, 7897, Rest::Vpn));
+        assert_ne!(now, script_url(33331, 40001, 7898, Rest::Vpn));
         for rest in [Rest::Vpn, Rest::Direct] {
             assert_eq!(Rest::from_path(rest.path()), Some(rest));
         }
         assert_eq!(Rest::from_path("other"), None);
+    }
+
+    async fn ask(port: u16) -> String {
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
+        stream
+            .write_all(b"CONNECT claude.ai:443 HTTP/1.1\r\n\r\n")
+            .await
+            .unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        answer
+    }
+
+    #[tokio::test]
+    async fn the_door_passes_requests_on_and_answers_closed_without_a_core() {
+        let core = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let core_port = core.local_addr().unwrap().port();
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = door.local_addr().unwrap().port();
+        tokio::spawn(keep_door(door, move || std::future::ready(core_port)));
+
+        let served = tokio::spawn(async move {
+            let (mut stream, _) = core.accept().await.unwrap();
+            let mut request = [0; 64];
+            let size = stream.read(&mut request).await.unwrap();
+            stream.write_all(&request[..size]).await.unwrap();
+        });
+        assert!(ask(port).await.starts_with("CONNECT claude.ai:443"));
+        served.await.unwrap();
+
+        // The core is gone together with its port, the door is not.
+        assert!(ask(port).await.starts_with("HTTP/1.1 503"));
     }
 
     #[test]

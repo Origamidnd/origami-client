@@ -19,7 +19,9 @@ export const isBrowserScript = (
   corePort: number,
 ) =>
   !!auto?.enable &&
-  auto.url === `http://127.0.0.1:${serverPort}/commands/ai/${corePort}/vpn`
+  // Between them stands the port of the door for AI sites, new on every start.
+  auto.url.startsWith(`http://127.0.0.1:${serverPort}/commands/ai/`) &&
+  auto.url.endsWith(`/${corePort}/vpn`)
 
 /** What Home adds about AI sites while the switch is on, or nothing where it is plain already. */
 export const aiNote = (

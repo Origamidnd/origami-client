@@ -223,15 +223,17 @@ fn start_embedded_server(listener: tokio::net::TcpListener, token: String) {
     });
 
     // OrigamiVPN: answers while the core is down too, that is when it matters.
-    let ai = warp::path!("commands" / "ai" / u16 / String).and_then(|core_port: u16, rest: String| async move {
-        let rest = ai_guard::Rest::from_path(&rest).ok_or_else(warp::reject::not_found)?;
-        Ok::<_, warp::Rejection>(
-            warp::http::Response::builder()
-                .header("Content-Type", "application/x-ns-proxy-autoconfig")
-                .body(ai_guard::script(core_port, rest))
-                .unwrap_or_default(),
-        )
-    });
+    let ai = warp::path!("commands" / "ai" / u16 / u16 / String).and_then(
+        |door_port: u16, core_port: u16, rest: String| async move {
+            let rest = ai_guard::Rest::from_path(&rest).ok_or_else(warp::reject::not_found)?;
+            Ok::<_, warp::Rejection>(
+                warp::http::Response::builder()
+                    .header("Content-Type", "application/x-ns-proxy-autoconfig")
+                    .body(ai_guard::script(door_port, core_port, rest))
+                    .unwrap_or_default(),
+            )
+        },
+    );
 
     let scheme = warp::path!("commands" / "scheme")
         .and(warp::query::<QueryParam>())
