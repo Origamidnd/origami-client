@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { aiNote, isAiOnly, isBrowserScript } from './ai-only'
+
+const system = vi.hoisted(() => ({ name: 'windows' }))
+vi.mock('@/utils/get-system', () => ({ default: () => system.name }))
+
+beforeEach(() => {
+  system.name = 'windows'
+})
+
+describe('isAiOnly', () => {
+  it('is off until switched on, and never on macOS', () => {
+    expect(isAiOnly(undefined)).toBe(false)
+    expect(isAiOnly({})).toBe(false)
+    expect(isAiOnly({ origami_ai_only: true })).toBe(true)
+    system.name = 'macos'
+    expect(isAiOnly({ origami_ai_only: true })).toBe(false)
+  })
+})
+
+describe('isBrowserScript', () => {
+  const url = 'http://127.0.0.1:33331/commands/ai/7897/vpn'
+
+  it('tells Browser mode from the script that only guards AI sites', () => {
+    expect(isBrowserScript({ enable: true, url }, 33331, 7897)).toBe(true)
+    expect(
+      isBrowserScript(
+        { enable: true, url: url.replace('vpn', 'direct') },
+        33331,
+        7897,
+      ),
+    ).toBe(false)
+    expect(isBrowserScript({ enable: false, url }, 33331, 7897)).toBe(false)
+    expect(isBrowserScript({ enable: true, url }, 33331, 7898)).toBe(false)
+    expect(isBrowserScript(null, 33331, 7897)).toBe(false)
+  })
+})
+
+describe('aiNote', () => {
+  it('says AI sites are closed only when no server answers', () => {
+    expect(aiNote('off')).toBe('through')
+    expect(aiNote('noTun')).toBe('through')
+    expect(aiNote('down')).toBe('closed')
+    expect(aiNote('expired')).toBe('closed')
+    // The core sends everything direct here, AI sites too: say so.
+    expect(aiNote('direct')).toBe('direct')
+    expect(aiNote('on')).toBe(null)
+    expect(aiNote('noInternet')).toBe(null)
+  })
+})

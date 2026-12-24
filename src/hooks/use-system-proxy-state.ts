@@ -3,6 +3,7 @@ import { closeAllConnections } from 'tauri-plugin-mihomo-api'
 
 import { useDisplayedMixedPort } from '@/hooks/use-displayed-mixed-port'
 import { useVerge } from '@/hooks/use-verge'
+import { isAiOnly, isBrowserScript } from '@/origami/ai/ai-only'
 import { useSystemData } from '@/providers/app-data-context'
 import {
   getAutoProxy,
@@ -35,6 +36,12 @@ export const useSystemProxyState = () => {
 
   const indicator = (() => {
     const host = proxy_host || '127.0.0.1'
+    // OrigamiVPN: our script stands in for the system proxy and stays when the VPN is off.
+    if (isAiOnly(verge)) {
+      return (
+        !!pacPort && isBrowserScript(autoproxy, pacPort, displayedMixedPort)
+      )
+    }
     if (proxy_auto_config) {
       if (!autoproxy?.enable) return false
       if (!pacPort) return false

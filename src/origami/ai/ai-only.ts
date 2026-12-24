@@ -1,0 +1,45 @@
+import getSystem from '@/utils/get-system'
+
+import type { HomeState } from '../home/home-state'
+
+/** macOS writes the proxy through the service and is not tested with this yet (core/ai_guard.rs). */
+export const aiOnlyAvailable = () => getSystem() !== 'macos'
+
+export const isAiOnly = (
+  verge: { origami_ai_only?: boolean | null } | null | undefined,
+) => aiOnlyAvailable() && !!verge?.origami_ai_only
+
+/**
+ * Whether the system holds our script with everything else through the VPN too: that is what
+ * "Browser" mode looks like while the script stands in for the system proxy.
+ */
+export const isBrowserScript = (
+  auto: { enable: boolean; url: string } | null | undefined,
+  serverPort: number,
+  corePort: number,
+) =>
+  !!auto?.enable &&
+  auto.url === `http://127.0.0.1:${serverPort}/commands/ai/${corePort}/vpn`
+
+/** What Home adds about AI sites while the switch is on, or nothing where it is plain already. */
+export const aiNote = (
+  state: HomeState,
+): 'through' | 'closed' | 'direct' | null => {
+  switch (state) {
+    // The core works, only the rest of the traffic goes past it.
+    case 'off':
+    case 'noTun':
+      return 'through'
+    case 'down':
+    case 'conflict':
+    case 'onlyTelegram':
+    case 'noTraffic':
+    case 'expired':
+      return 'closed'
+    // The core itself was told to send everything direct.
+    case 'direct':
+      return 'direct'
+    default:
+      return null
+  }
+}

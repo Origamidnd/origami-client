@@ -1,7 +1,7 @@
 use crate::{
     config::{Config, IVerge, MixedPort},
     core::{
-        CoreManager,
+        CoreManager, ai_guard,
         manager::RunningMode,
         notification::{self, FailedOperation},
         runstate::RUN_STATE,
@@ -551,6 +551,25 @@ pub async fn clear() -> Result<()> {
         },
     );
     result
+}
+
+/// OrigamiVPN: puts the AI script in place before the core is up, so a browser opened together with
+/// the computer waits for the VPN.
+pub async fn hold_ai_sites() {
+    if ai_guard::is_on(&Config::verge().await.latest_arc())
+        && let Err(error) = clear().await
+    {
+        logging!(warn, Type::Core, "the AI script was not set before the core: {error:#}");
+    }
+}
+
+/// OrigamiVPN: `clear` leaves nothing behind once the app is closing.
+pub async fn drop_ai_script() {
+    if ai_guard::is_on(&Config::verge().await.latest_arc())
+        && let Err(error) = clear().await
+    {
+        logging!(warn, Type::Core, "the AI script stayed in the system: {error:#}");
+    }
 }
 
 /// A failed system call is usually a transient RPC hiccup, so give it a few tries.

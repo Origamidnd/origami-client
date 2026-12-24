@@ -1,8 +1,10 @@
+mod ai_only;
 mod chain;
 pub(crate) mod origami_routes;
 
-use self::{chain::load_chain_item, origami_routes::use_origami_routes};
+use self::{ai_only::use_ai_only, chain::load_chain_item, origami_routes::use_origami_routes};
 use crate::config::dns::{DnsOverrideState, dns_override_source};
+use crate::core::ai_guard;
 use crate::core::handle::Handle;
 use crate::core::notify::NoticeStatus;
 use crate::utils::dirs;
@@ -274,13 +276,12 @@ pub async fn render_runtime_config(
     notify_discarded_keys(discarded_keys);
 
     // OrigamiVPN: the user's own app and site routes go in front of everything else.
-    let routes = Config::verge()
-        .await
-        .latest_arc()
-        .origami_routes
-        .clone()
-        .unwrap_or_default();
-    let config = use_origami_routes(config, &routes);
+    let verge = Config::verge().await.latest_arc();
+    let routes = verge.origami_routes.clone().unwrap_or_default();
+    let mut config = use_origami_routes(config, &routes);
+    if ai_guard::is_on(&verge) {
+        config = use_ai_only(config);
+    }
 
     Ok((config, exists_keys, logs, dns_override))
 }

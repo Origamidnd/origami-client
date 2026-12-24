@@ -355,6 +355,11 @@ export interface TranslationResources {
         tooMany: string
       }
       home: {
+        ai: {
+          closed: string
+          direct: string
+          through: string
+        }
         announce: {
           dismiss: string
           label: string
@@ -725,6 +730,10 @@ export interface TranslationResources {
         viaVpn: string
       }
       settings: {
+        aiOnly: {
+          hint: string
+          title: string
+        }
         autoLaunch: {
           hint: string
           title: string

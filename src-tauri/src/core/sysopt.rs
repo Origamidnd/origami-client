@@ -1,6 +1,10 @@
 use crate::{
     config::{Config, MixedPort},
-    core::proxy_control::{self, SystemProxyStateUnknown},
+    core::{
+        ai_guard,
+        handle::Handle,
+        proxy_control::{self, SystemProxyStateUnknown},
+    },
     singleton,
     utils::server,
 };
@@ -227,6 +231,34 @@ where
     }
 }
 
+fn ai_script(server_port: u16, core_port: u16, rest: ai_guard::Rest) -> Autoproxy {
+    Autoproxy {
+        enable: true,
+        url: ai_guard::script_url(server_port, core_port, rest),
+    }
+}
+
+/// The script to leave in place while the core is down; none when it is off or the app closes.
+async fn ai_script_without_core() -> Option<Autoproxy> {
+    if Handle::global().is_exiting() || !ai_guard::is_on(&Config::verge().await.latest_arc()) {
+        return None;
+    }
+    let server_port = server::embedded_server_port().ok()?;
+    Some(ai_script(
+        server_port,
+        MixedPort::desired().await,
+        ai_guard::Rest::Direct,
+    ))
+}
+
+/// The writes that put the target in place.
+///
+/// Turning the script on replaces the global proxy by itself, while turning that one off first takes
+/// the script away for a moment on Windows: long enough for a request to an AI site to go direct.
+const fn is_step_needed(step: ProxyApplyStep, ai_script: bool) -> bool {
+    !(ai_script && matches!(step, ProxyApplyStep::Sysproxy))
+}
+
 async fn current_os_proxy_state(sys: Sysproxy, auto: Autoproxy) -> OsProxyState {
     tokio::task::spawn_blocking(move || read_os_proxy_state(&sys, &auto))
         .await
@@ -314,7 +346,7 @@ impl Sysopt {
         logging!(info, Type::Core, "Refreshing system proxy guard...");
         let verge = Config::verge().await.latest_arc();
         let mut guard = self.guard.lock().await;
-        if !verge.enable_system_proxy.unwrap_or_default() {
+        if !verge.enable_system_proxy.unwrap_or_default() && !ai_guard::is_on(&verge) {
             logging!(info, Type::Core, "System proxy is disabled.");
             let _drained = Self::drain_guard(&guard).await;
             return true;
@@ -388,6 +420,7 @@ impl Sysopt {
         let pac_port = server::embedded_server_port()?;
         let bypass = get_bypass().await;
 
+        let ai_script_on = ai_guard::is_on(&verge);
         let (sys_enable, pac_enable, proxy_host, proxy_guard) = (
             verge.enable_system_proxy.unwrap_or_default(),
             verge.proxy_auto_config.unwrap_or_default(),
@@ -404,7 +437,16 @@ impl Sysopt {
 
             // `enable_system_proxy` is the master switch.
             // When disabled, force clear both global proxy and PAC at OS level.
-            let guard_type = if !sys_enable {
+            // OrigamiVPN: with "AI only through the VPN" our script stays whatever the switch says.
+            let guard_type = if ai_script_on {
+                sys.enable = false;
+                *auto = ai_script(pac_port, port, ai_guard::Rest::of(sys_enable));
+                if proxy_guard {
+                    GuardType::Autoproxy(auto.clone())
+                } else {
+                    GuardType::None
+                }
+            } else if !sys_enable {
                 sys.enable = false;
                 auto.enable = false;
                 GuardType::None
@@ -445,7 +487,9 @@ impl Sysopt {
             return Ok(());
         }
 
-        let apply_steps = proxy_apply_steps(sys.enable, auto.enable);
+        let apply_steps = proxy_apply_steps(sys.enable, auto.enable)
+            .into_iter()
+            .filter(move |step| is_step_needed(*step, ai_script_on));
 
         // Prepare the disabled state used to compensate a partial write.
         let compensation = {
@@ -513,6 +557,15 @@ impl Sysopt {
         let guard = self.guard.lock().await;
         let drained = Self::drain_guard(&guard).await;
 
+        // OrigamiVPN: the core stops or restarts, and AI sites must not slip past it meanwhile.
+        if let Some(auto) = ai_script_without_core().await {
+            proxy_state.0.enable = false;
+            proxy_state.1 = auto.clone();
+            return tokio::task::spawn_blocking(move || auto.set_auto_proxy())
+                .await?
+                .map_err(anyhow::Error::from);
+        }
+
         // 直接关闭所有代理
         let (sys, auto) = {
             let (sys, auto) = &mut *proxy_state;
@@ -543,7 +596,7 @@ mod tests {
     use super::{
         AuthoritativeState, BYPASS_SEPARATOR, DEFAULT_BYPASS, OsProxyState, ProxyApplyStep, SystemProxyStateUnknown,
         authoritative_state, authoritative_state_from, classify_os_proxy_state, disable_both,
-        disable_until_the_last_write_is_ours, first_failure, format_bypass, proxy_apply_steps,
+        disable_until_the_last_write_is_ours, first_failure, format_bypass, is_step_needed, proxy_apply_steps,
         recover_from_failed_write, target_is_already_in_place,
     };
     use parking_lot::Mutex;
@@ -1031,6 +1084,18 @@ mod tests {
             proxy_apply_steps(true, false),
             [ProxyApplyStep::Autoproxy, ProxyApplyStep::Sysproxy]
         );
+    }
+
+    #[test]
+    fn the_ai_script_is_written_without_a_moment_off() {
+        let steps = |ai| {
+            proxy_apply_steps(false, true)
+                .into_iter()
+                .filter(|step| is_step_needed(*step, ai))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(steps(true), [ProxyApplyStep::Autoproxy]);
+        assert_eq!(steps(false), [ProxyApplyStep::Sysproxy, ProxyApplyStep::Autoproxy]);
     }
 
     #[test]

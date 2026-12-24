@@ -122,6 +122,11 @@
     "clock": {
       "label": "Attention",
       "who": "Clock"
+    },
+    "ai": {
+      "through": "AI sites still go only through the VPN.",
+      "closed": "AI sites stay closed until the VPN works.",
+      "direct": "AI sites open directly too."
     }
   },
   "welcome": {
@@ -225,6 +230,10 @@
       "install": "Install",
       "reinstall": "Reinstall",
       "reinstalled": "Service reinstalled"
+    },
+    "aiOnly": {
+      "title": "AI only through the VPN",
+      "hint": "ChatGPT, Claude, Gemini and others never open directly, even with the VPN off or broken. Works in browsers and ordinary programs while OrigamiVPN is running."
     },
     "autoLaunch": {
       "title": "Start with the computer",

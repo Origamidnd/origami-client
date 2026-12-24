@@ -17,7 +17,7 @@ const SOURCE_GROUP: &str = "🚫 Заблокированные сервисы";
 /// Local networks, kept direct ahead of "through the VPN" routes: those go first in the rules, before
 /// the subscription's own private-network rules, so a game sent through the VPN would otherwise send
 /// its LAN play and the router page to the server as well.
-const LAN_LINES: [&str; 11] = [
+pub(super) const LAN_LINES: [&str; 11] = [
     "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
     "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
     "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",

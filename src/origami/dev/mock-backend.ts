@@ -18,6 +18,7 @@ const verge: Record<string, unknown> = {
   language: params.get('lang') ?? 'ru',
   theme_mode: theme,
   enable_system_proxy: params.get('on') === '1',
+  origami_ai_only: params.get('ai') === '1',
   enable_tun_mode: false,
   // `?routes=1` starts with a couple of own rules (Servers tab, "Свои правила").
   origami_routes:
@@ -440,7 +441,11 @@ const handlers: Record<string, (args: any) => unknown> = {
   },
   get_runtime_state: () => runState,
   get_sys_proxy: () => sysproxy,
-  get_auto_proxy: () => ({ enable: false, url: '' }),
+  // As core/ai_guard.rs writes it while the switch is on.
+  get_auto_proxy: () => ({
+    enable: !!verge.origami_ai_only,
+    url: `http://127.0.0.1:33331/commands/ai/7897/${verge.enable_system_proxy ? 'vpn' : 'direct'}`,
+  }),
   get_clash_info: () => ({
     mixed_port: 7897,
     socks_port: 0,

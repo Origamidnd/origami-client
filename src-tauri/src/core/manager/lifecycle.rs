@@ -743,6 +743,10 @@ impl CoreManager {
 
     async fn controlled_stop_core_with_intent(&self, proxy_intent: ProxyStopIntent) -> Result<()> {
         let running_mode = *self.get_running_mode();
+        // OrigamiVPN: the AI script stands without a core too, so closing the app has to take it away.
+        if matches!(running_mode, RunningMode::NotRunning) && Handle::global().is_exiting() {
+            proxy_control::drop_ai_script().await;
+        }
         run_controlled_stop_transition(
             cfg!(target_os = "macos"),
             running_mode,

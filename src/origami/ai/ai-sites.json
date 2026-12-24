@@ -1,0 +1,43 @@
+{
+  "keywords": [
+    "openai",
+    "chatgpt",
+    "anthropic",
+    "claude",
+    "gemini",
+    "aistudio",
+    "generativelanguage"
+  ],
+  "sites": [
+    "chat.com",
+    "oaistatic.com",
+    "oaiusercontent.com",
+    "sora.com",
+    "ai.google.dev",
+    "bard.google.com",
+    "deepmind.com",
+    "deepmind.google",
+    "jules.google.com",
+    "labs.google",
+    "notebooklm.google",
+    "notebooklm.google.com",
+    "copilot.microsoft.com",
+    "githubcopilot.com",
+    "cursor.com",
+    "cursor.sh",
+    "elevenlabs.io",
+    "grok.com",
+    "groq.com",
+    "huggingface.co",
+    "meta.ai",
+    "midjourney.com",
+    "mistral.ai",
+    "openrouter.ai",
+    "perplexity.ai",
+    "poe.com",
+    "pplx.ai",
+    "suno.com",
+    "x.ai",
+    "z.ai"
+  ]
+}

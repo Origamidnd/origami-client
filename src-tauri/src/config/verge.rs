@@ -219,6 +219,10 @@ pub struct IVerge {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origami_simple_country: Option<String>,
 
+    /// OrigamiVPN: AI sites open only through the VPN; see `core::ai_guard`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origami_ai_only: Option<bool>,
+
     pub enable_auto_light_weight_mode: Option<bool>,
 
     /// 自动进入轻量模式的延迟（分钟）
@@ -535,6 +539,7 @@ impl IVerge {
         patch_opt_field!(self, patch, origami_routes);
         patch_opt_field!(self, patch, origami_simple_mode);
         patch_opt_field!(self, patch, origami_simple_country);
+        patch_opt_field!(self, patch, origami_ai_only);
         patch_opt_field!(self, patch, enable_auto_light_weight_mode);
         patch_opt_field!(self, patch, auto_light_weight_minutes);
         patch_opt_field!(self, patch, enable_dns_settings);

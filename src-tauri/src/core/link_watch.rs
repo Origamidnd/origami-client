@@ -833,8 +833,37 @@ pub async fn tun_switched() {
 // How often a clock warning looks whether the person has set the time right.
 const CLOCK_RECHECK: Duration = Duration::from_secs(30);
 
+const AI_CORE_LOOK: Duration = Duration::from_secs(5);
+/// Two silent looks in a row, then once a minute while the core will not come up.
+const AI_CORE_RETRY_LOOKS: u32 = 12;
+
+const fn is_ai_core_restart_due(silent_looks: u32) -> bool {
+    silent_looks % AI_CORE_RETRY_LOOKS == 2
+}
+
+/// With "AI only through the VPN" the core is needed with the VPN off as well, and the checks above
+/// look at it only while the VPN is on.
+async fn watch_core_for_ai() {
+    let env = real::CoreEnv;
+    let mut look = time::interval(AI_CORE_LOOK);
+    look.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut silent = 0;
+    loop {
+        look.tick().await;
+        if !env.is_core_only_for_ai().await || env.core_answers().await {
+            silent = 0;
+            continue;
+        }
+        silent += 1;
+        if is_ai_core_restart_due(silent) {
+            env.restart_core().await;
+        }
+    }
+}
+
 /// Started once the core is up.
 pub fn start() {
+    crate::process::AsyncHandler::spawn(watch_core_for_ai);
     crate::process::AsyncHandler::spawn(|| watch(real::CoreEnv));
     crate::process::AsyncHandler::spawn(|| watch_tun(real::CoreEnv));
     crate::core::net_journal::start();
@@ -856,7 +885,7 @@ mod real {
     };
     use crate::{
         config::Config,
-        core::{CoreManager, handle::Handle, notify::NoticeStatus},
+        core::{CoreManager, ai_guard, handle::Handle, notify::NoticeStatus},
     };
     use clash_verge_logging::{Type, logging};
     use network_interface::{Addr, NetworkInterface, NetworkInterfaceConfig as _};
@@ -908,6 +937,22 @@ mod real {
     const fn is_vpn_adapter(address: Ipv4Addr) -> bool {
         let [a, b, ..] = address.octets();
         a == 198 && (b & 0xfe) == 18
+    }
+
+    impl CoreEnv {
+        pub(super) async fn core_answers(&self) -> bool {
+            matches!(
+                time::timeout(API_DEADLINE, Handle::mihomo().get_version()).await,
+                Ok(Ok(_))
+            )
+        }
+
+        /// The VPN is off, and AI sites still go through the core.
+        pub(super) async fn is_core_only_for_ai(&self) -> bool {
+            !Handle::global().is_exiting()
+                && ai_guard::is_on(&Config::verge().await.latest_arc())
+                && !self.connected().await
+        }
     }
 
     impl Env for CoreEnv {
@@ -1009,10 +1054,7 @@ mod real {
         }
 
         async fn diagnose(&self) -> Verdict {
-            if !matches!(
-                time::timeout(API_DEADLINE, Handle::mihomo().get_version()).await,
-                Ok(Ok(_))
-            ) {
+            if !self.core_answers().await {
                 return Verdict::CoreSilent;
             }
             // Before the direct check: in a loop the core's direct connections fail too, and that
@@ -1321,6 +1363,12 @@ mod tests {
 
     async fn advance(duration: Duration) {
         time::sleep(duration).await;
+    }
+
+    #[test]
+    fn a_core_kept_for_ai_is_restarted_after_ten_seconds_then_once_a_minute() {
+        let due: Vec<u32> = (0..30).filter(|looks| is_ai_core_restart_due(*looks)).collect();
+        assert_eq!(due, [2, 14, 26]);
     }
 
     #[tokio::test(start_paused = true)]

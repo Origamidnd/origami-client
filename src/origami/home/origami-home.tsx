@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next'
 
 import { BaseErrorBoundary } from '@/components/base'
 import { useProfiles } from '@/hooks/use-profiles'
+import { useVerge } from '@/hooks/use-verge'
 import { showNotice } from '@/services/notice-service'
 import { openExternalUrl } from '@/utils/open-external-url'
 
+import { aiNote, isAiOnly } from '../ai/ai-only'
 import { useLinkState } from '../link-state'
 import { ORIGAMI_LINKS } from '../links'
 import { expiryStage, inGrace, outOfTraffic } from '../subscription-status'
@@ -47,6 +49,8 @@ const StateFrame = ({
   const openServers = useOpenServers()
   const backToRule = useBackToRule()
   const needsService = mode === 'tun' && tunNeedsService
+  const { verge } = useVerge()
+  const note = isAiOnly(verge) ? aiNote(state) : null
 
   const word = t(`origami.home.state.${state}`)
   const line =
@@ -159,7 +163,10 @@ const StateFrame = ({
           >
             {word}
           </h1>
-          <p className="a3-state-line">{line}</p>
+          <p className="a3-state-line">
+            {line}
+            {note && ` ${t(`origami.home.ai.${note}`)}`}
+          </p>
           <div className="a3-power-row">
             {main}
             {(state === 'down' ||

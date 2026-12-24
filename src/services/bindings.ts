@@ -571,6 +571,8 @@ export type IVerge_Deserialize = {
    *  an empty string is Auto.
    */
   origami_simple_country?: string | null
+  /**  OrigamiVPN: AI sites open only through the VPN; see `core::ai_guard`. */
+  origami_ai_only?: boolean | null
   enable_auto_light_weight_mode?: boolean | null
   /**  自动进入轻量模式的延迟（分钟） */
   auto_light_weight_minutes?: number | null
@@ -680,6 +682,8 @@ export type IVerge_Serialize = {
    *  an empty string is Auto.
    */
   origami_simple_country?: string
+  /**  OrigamiVPN: AI sites open only through the VPN; see `core::ai_guard`. */
+  origami_ai_only?: boolean
   enable_auto_light_weight_mode: boolean | null
   /**  自动进入轻量模式的延迟（分钟） */
   auto_light_weight_minutes: number | null

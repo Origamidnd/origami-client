@@ -21,6 +21,7 @@ import { requestService } from '@/services/service-request'
 import { openExternalUrl } from '@/utils/open-external-url'
 import { version } from '@root/package.json'
 
+import { aiOnlyAvailable } from '../ai/ai-only'
 import { openSendDiagnostics } from '../check/send-diagnostics-store'
 import { ORIGAMI_LINKS } from '../links'
 import { Gl, Ic } from '../ui/icons'
@@ -222,6 +223,18 @@ export const OrigamiSettings = ({ children }: { children?: ReactNode }) => {
       <div className="a3-settings">
         <Group label={t('origami.settings.sections.connection')}>
           <ConnectModeRow />
+          {aiOnlyAvailable() && (
+            <Row
+              title={t('origami.settings.aiOnly.title')}
+              hint={t('origami.settings.aiOnly.hint')}
+            >
+              <Toggle
+                label={t('origami.settings.aiOnly.title')}
+                checked={verge?.origami_ai_only ?? false}
+                onChange={(value) => void patch({ origami_ai_only: value })}
+              />
+            </Row>
+          )}
           <Row
             title={t('origami.settings.autoLaunch.title')}
             hint={t('origami.settings.autoLaunch.hint')}

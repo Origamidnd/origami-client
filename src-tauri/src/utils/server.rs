@@ -1,7 +1,7 @@
 use super::resolve;
 use crate::{
     config::{Config, DEFAULT_PAC, MixedPort},
-    core::lightweight,
+    core::{ai_guard, lightweight},
     process::AsyncHandler,
     utils::{dirs, window_manager::WindowManager},
 };
@@ -222,6 +222,17 @@ fn start_embedded_server(listener: tokio::net::TcpListener, token: String) {
         )
     });
 
+    // OrigamiVPN: answers while the core is down too, that is when it matters.
+    let ai = warp::path!("commands" / "ai" / u16 / String).and_then(|core_port: u16, rest: String| async move {
+        let rest = ai_guard::Rest::from_path(&rest).ok_or_else(warp::reject::not_found)?;
+        Ok::<_, warp::Rejection>(
+            warp::http::Response::builder()
+                .header("Content-Type", "application/x-ns-proxy-autoconfig")
+                .body(ai_guard::script(core_port, rest))
+                .unwrap_or_default(),
+        )
+    });
+
     let scheme = warp::path!("commands" / "scheme")
         .and(warp::query::<QueryParam>())
         .and_then(|query: QueryParam| async move {
@@ -239,7 +250,7 @@ fn start_embedded_server(listener: tokio::net::TcpListener, token: String) {
             Ok::<_, warp::Rejection>(warp::reply::with_status("ok".to_string(), warp::http::StatusCode::OK))
         });
 
-    let commands = auth.clone().and(visible).or(auth.and(scheme)).or(pac);
+    let commands = auth.clone().and(visible).or(auth.and(scheme)).or(pac).or(ai);
     AsyncHandler::spawn(move || async move {
         warp::serve(commands)
             .incoming(listener)
