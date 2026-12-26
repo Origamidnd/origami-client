@@ -694,6 +694,7 @@ export interface TranslationResources {
         autoNowShort: string
         autoTitle: string
         autoVariant: string
+        autoVariantFailed: string
         autoVariantLeft: string
         autoVariantSwitched: string
         blocks: {
@@ -840,6 +841,7 @@ export interface TranslationResources {
         }
       }
       simple: {
+        allSilent: string
         autoHint: string
         autoNow: string
         autoShort: string
@@ -869,9 +871,13 @@ export interface TranslationResources {
         direct: string
         flow: string
         foot: string
+        gone: string
+        keptOne: string
         leadAuto: string
         leadPicked: string
         legend: string
+        moveFailed: string
+        moving: string
         noVpn: string
         orOwn: string
         rechecking: string
@@ -887,6 +893,7 @@ export interface TranslationResources {
         sheetHint: string
         silent: string
         title: string
+        variantFailed: string
         variantLeft: string
         variantSwitched: string
         viaVpn: string

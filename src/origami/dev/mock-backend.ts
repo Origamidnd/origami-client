@@ -20,6 +20,11 @@ const verge: Record<string, unknown> = {
   enable_system_proxy: params.get('on') === '1',
   origami_ai_only: params.get('ai') === '1',
   enable_tun_mode: false,
+  // `?simple=` opens in simple mode: Auto when empty, or a country such as "🇸🇪 Швеция".
+  ...(params.has('simple') && {
+    origami_simple_mode: true,
+    origami_simple_country: params.get('simple') ?? '',
+  }),
   // `?routes=1` starts with a couple of own rules (Servers tab, "Свои правила").
   origami_routes:
     params.get('routes') === '1'

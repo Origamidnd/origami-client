@@ -4,12 +4,12 @@ import { useProxiesData } from '@/providers/app-data-context'
 import { showNotice } from '@/services/notice-service'
 
 import {
+  agreedCountry,
   simpleCountries,
   splitServices,
-  vpnAgree,
   vpnRows,
 } from '../servers/simple'
-import { useSimpleMode } from '../simple-mode'
+import { returningGroups, useSimpleMode } from '../simple-mode'
 
 /**
  * Switching between one country for everything but Russian sites (simple mode) and a country for each
@@ -35,9 +35,8 @@ export const useModeSwitch = (onDone?: () => void) => {
   const choose = (one: boolean) => {
     if (one === simple.enabled) return onDone?.()
     if (!one || !split || split.vpn.length === 0) return save(one)
-    if (vpnAgree(split)) {
-      return save(true, vpnRows(split)[0]?.country ?? '')
-    }
+    const agreed = agreedCountry(split, returningGroups())
+    if (agreed !== null) return save(true, agreed)
     setAsking(true)
   }
 

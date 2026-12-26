@@ -375,7 +375,8 @@
     "colService": "Service",
     "colRoute": "How it goes",
     "colPing": "Ping",
-    "refreshedSub": "Subscription updated"
+    "refreshedSub": "Subscription updated",
+    "autoVariantFailed": "{{service}}: could not switch to {{server}}"
   },
   "report": {
     "title": "A site or game is not working",
@@ -646,7 +647,13 @@
       "groupsTitle": "A country for each service",
       "groupsText": "For example, YouTube through Finland and AI through Germany. Games, music and other sites start direct. Set up on the Servers tab.",
       "note": "You can change it any time: with the \"Simple mode\" switch at the top of the window."
-    }
+    },
+    "gone": "\"{{country}}\" is no longer in the subscription, so the server is picked automatically.",
+    "allSilent": "No server answered. Check your internet connection.",
+    "moving": "Switching: {{country}}.",
+    "keptOne": "{{service}}: back on the shared country, because one country is on for everything. To pick another one, press \"Set up by group\" on the Servers tab.",
+    "moveFailed": "Could not switch: {{names}}. Trying again.",
+    "variantFailed": "Could not switch to {{server}}"
   },
   "turnedOff": {
     "title": "The VPN is off",

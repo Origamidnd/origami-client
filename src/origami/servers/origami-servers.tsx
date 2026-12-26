@@ -18,6 +18,7 @@ import { DEFAULT_DELAY_TIMEOUT } from '@/utils/delay'
 import { ORIGAMI_LINKS } from '../links'
 import { diagnoseLink } from '../network-recovery'
 import { ReportDialog } from '../report/report-dialog'
+import { OWN_GROUP } from '../routes/routes'
 import { useSimpleMode } from '../simple-mode'
 import { openSupportChat } from '../support-chat'
 import { Ic } from '../ui/icons'
@@ -26,8 +27,7 @@ import type { FocusGroupState } from '../use-focus-group'
 import { useRefreshSubscription } from '../use-refresh-subscription'
 
 import {
-  pendingSwitches,
-  stillCurrent,
+  findSwitches,
   useApplySwitches,
   usePinnedVariants,
 } from './auto-variant'
@@ -49,7 +49,7 @@ import {
   type Service,
 } from './services'
 import { splitServices } from './simple'
-import { SimpleBoard } from './simple-ui'
+import { OwnRulesSheet, SimpleBoard } from './simple-ui'
 
 // Servers the last check found with an address that does not resolve; kept across tab switches.
 let unresolvedCache = new Set<string>()
@@ -91,6 +91,7 @@ export const OrigamiServers = () => {
   const focus = (location.state as FocusGroupState | null)?.origamiFocusGroup
   // The service whose picker is open next to the list.
   const [open, setOpen] = useState<string | null>(null)
+  const [ownRulesOpen, setOwnRulesOpen] = useState(false)
   const rowsRef = useRef(new Map<string, HTMLButtonElement>())
   const narrow = useMediaQuery('(max-width: 700px)')
 
@@ -100,9 +101,6 @@ export const OrigamiServers = () => {
     () => (proxyView ? buildServices(proxyView) : []),
     [proxyView],
   )
-  // A check takes a while, and the person may pick another server during it.
-  const servicesRef = useRef(services)
-  servicesRef.current = services
   const service = open
     ? services.find((item) => item.group.name === open)
     : undefined
@@ -128,12 +126,14 @@ export const OrigamiServers = () => {
       if (row) {
         row.scrollIntoView({ block: 'nearest' })
         setOpen(focus)
+      } else if (simpleOn && focus === OWN_GROUP) {
+        setOwnRulesOpen(true)
       }
       // Clear the state so returning to the page does not open it again.
       navigate(location.pathname, { replace: true, state: null })
     })
     return () => cancelAnimationFrame(frame)
-  }, [focus, services.length, navigate, location.pathname])
+  }, [focus, services.length, simpleOn, navigate, location.pathname])
 
   const { changeProxy } = useProxySelection({
     onSuccess: () => void refreshProxy(),
@@ -142,9 +142,9 @@ export const OrigamiServers = () => {
   const applySwitches = useApplySwitches()
   const pinned = usePinnedVariants()
 
-  const runCheck = useLockFn(async () => {
+  const runCheck = useLockFn(async (list: Service[] = services) => {
     const seen = new Set<string>()
-    const servers = services
+    const servers = list
       .flatMap((item) => item.servers)
       .filter((member) => {
         if (seen.has(memberName(member))) return false
@@ -155,18 +155,19 @@ export const OrigamiServers = () => {
     setChecking(true)
     setCheckNote(null)
     try {
-      await delayManager.checkListDelay(
-        servers,
-        CHECK_KEY,
-        verge?.default_latency_timeout || DEFAULT_DELAY_TIMEOUT,
-      )
-      await refreshProxy()
+      const moves = await findSwitches(servers, async (part) => {
+        await delayManager.checkListDelay(
+          part,
+          CHECK_KEY,
+          verge?.default_latency_timeout || DEFAULT_DELAY_TIMEOUT,
+        )
+        const { data } = await refreshProxy()
+        return data ? buildServices(data) : list
+      })
       const now = Date.now()
       writeCheckedAt(now)
       setCheckedAt(now)
-      applySwitches(
-        stillCurrent(pendingSwitches(services), servicesRef.current),
-      )
+      void applySwitches(moves)
       const names = servers.map(memberName)
       const silent = servers
         .filter((member) => readDelay(member) === null)
@@ -186,7 +187,7 @@ export const OrigamiServers = () => {
         return
       }
       // By country: one silent variant of a country that works is no news, the row shows it anyway.
-      const list = (items: string[]) => {
+      const joined = (items: string[]) => {
         const { shown, more } = shortList(items)
         return more
           ? t('origami.servers.checkedMore', {
@@ -202,16 +203,16 @@ export const OrigamiServers = () => {
       if (noAddress.length) {
         setCheckNote(
           t('origami.servers.checkedNoAddress', {
-            names: list(noAddress),
+            names: joined(noAddress),
             dead: dead.length
               ? t('origami.servers.checkedNoAddressDead', {
-                  names: list(dead),
+                  names: joined(dead),
                 })
               : '',
           }),
         )
       } else if (dead.length) {
-        setCheckNote(t('origami.servers.checkedSome', { names: list(dead) }))
+        setCheckNote(t('origami.servers.checkedSome', { names: joined(dead) }))
       } else {
         setCheckNote(t('origami.servers.checkedAll'))
       }
@@ -224,7 +225,9 @@ export const OrigamiServers = () => {
   const { refresh, updating, done, canRefresh } = useRefreshSubscription()
   const refreshAndCheck = useLockFn(async () => {
     await refresh()
-    await runCheck()
+    // The list of this render is the one from before the update.
+    const { data } = await refreshProxy()
+    await runCheck(data ? buildServices(data) : undefined)
   })
 
   // Pick by fresh numbers: check again when the last check is old.
@@ -398,6 +401,8 @@ export const OrigamiServers = () => {
                   .setCountry(country)
                   .catch((error) => showNotice.error(error))
               }
+              onCheck={() => void runCheck()}
+              onOwnRules={() => setOwnRulesOpen(true)}
               onByGroups={() =>
                 void simple
                   .setEnabled(false)
@@ -505,6 +510,9 @@ export const OrigamiServers = () => {
           </p>
         </div>
       </div>
+      {simpleOn && ownRulesOpen && (
+        <OwnRulesSheet onClose={() => setOwnRulesOpen(false)} />
+      )}
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} />
     </BaseErrorBoundary>
   )
