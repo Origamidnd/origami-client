@@ -1,5 +1,5 @@
 use crate::constants::files::DNS_CONFIG;
-use crate::{config::Config, process::AsyncHandler, utils::dirs};
+use crate::{config::Config, utils::dirs};
 use anyhow::Error;
 use arc_swap::{ArcSwap, ArcSwapOption};
 use backon::{ConstantBuilder, Retryable as _};
@@ -8,9 +8,10 @@ use clash_verge_logging::{Type, logging};
 use reqwest_dav::list_cmd::{ListEntity, ListFile, ListMultiStatus};
 use std::{
     collections::HashMap,
-    env::{consts::OS, temp_dir},
-    io::Write as _,
-    path::PathBuf,
+    env::consts::OS,
+    fs::File,
+    io::{Read, Seek, Write as _},
+    path::{Path, PathBuf},
     sync::{Arc, OnceLock},
     time::Duration,
 };
@@ -105,7 +106,6 @@ impl WebDavClient {
             .set_agent(
                 reqwest::Client::builder()
                     .use_rustls_tls()
-                    .danger_accept_invalid_certs(true)
                     .timeout(Duration::from_secs(op.timeout()))
                     .user_agent(format!("clash-verge/{APP_VERSION} ({OS} WebDAV-Client)"))
                     .redirect(reqwest::redirect::Policy::custom(|attempt| {
@@ -268,14 +268,127 @@ fn parse_webdav_list(xml: &str) -> Result<Vec<ListEntity>, reqwest_dav::Error> {
     multi_status.responses.into_iter().map(ListEntity::try_from).collect()
 }
 
-pub async fn create_backup() -> Result<(String, PathBuf), Error> {
+/// OrigamiVPN: a copy on its way somewhere. It holds the link of the subscription, so it lies in the
+/// app's own folder, only its owner can read it, and it goes away however the way ends.
+pub struct Passing(PathBuf);
+
+impl Passing {
+    pub fn new() -> Result<Self, Error> {
+        Ok(Self(
+            dirs::app_home_dir()?.join(format!(".backup-{}", nanoid::nanoid!())),
+        ))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn create(&self) -> std::io::Result<File> {
+        let mut options = File::options();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(&self.0)
+    }
+}
+
+impl Drop for Passing {
+    fn drop(&mut self) {
+        if let Err(err) = std::fs::remove_file(&self.0)
+            && err.kind() != std::io::ErrorKind::NotFound
+        {
+            logging!(warn, Type::Backup, "Failed to remove a passing backup file: {err}");
+        }
+    }
+}
+
+const RESTORED_FILES: [&str; 4] = [dirs::PROFILE_YAML, dirs::VERGE_CONFIG, dirs::CLASH_CONFIG, DNS_CONFIG];
+const PROFILES_FOLDER: &str = "profiles";
+
+/// OrigamiVPN: puts the files of a backup in place, all of them or none: the archive is unpacked and
+/// read next to them first, and the files it replaces come back when something fails halfway.
+/// Only what a backup is made of is taken from it.
+pub fn restore_archive(archive: impl Read + Seek, home: &Path) -> Result<(), Error> {
+    let stage = home.join(format!(".restore-{}", nanoid::nanoid!()));
+    let result = unpack(archive, &stage.join("new")).and_then(|names| swap_in(&names, &stage, home));
+    if let Err(err) = std::fs::remove_dir_all(&stage)
+        && err.kind() != std::io::ErrorKind::NotFound
+    {
+        logging!(warn, Type::Backup, "Failed to remove the restore folder: {err}");
+    }
+    result
+}
+
+fn unpack(archive: impl Read + Seek, stage: &Path) -> Result<Vec<PathBuf>, Error> {
+    std::fs::create_dir_all(stage.join(PROFILES_FOLDER))?;
+    let mut zip = zip::ZipArchive::new(archive)?;
+    let mut names = Vec::new();
+    for index in 0..zip.len() {
+        let mut entry = zip.by_index(index)?;
+        let Some(name) = entry.enclosed_name().filter(|name| entry.is_file() && is_ours(name)) else {
+            continue;
+        };
+        std::io::copy(&mut entry, &mut File::create(stage.join(&name))?)?;
+        names.push(name);
+    }
+    for required in [dirs::PROFILE_YAML, dirs::VERGE_CONFIG] {
+        anyhow::ensure!(
+            names.iter().any(|name| name == Path::new(required)),
+            "this is not a backup: there is no {required} in it"
+        );
+    }
+    for name in names.iter().filter(|name| name.components().count() == 1) {
+        let text = std::fs::read_to_string(stage.join(name))?;
+        serde_yaml_ng::from_str::<serde_yaml_ng::Mapping>(&text)
+            .map_err(|err| anyhow::anyhow!("{} of the backup is damaged: {err}", name.display()))?;
+    }
+    Ok(names)
+}
+
+fn is_ours(name: &Path) -> bool {
+    match (
+        name.parent().and_then(Path::to_str),
+        name.file_name().and_then(|name| name.to_str()),
+    ) {
+        (Some(""), Some(file)) => RESTORED_FILES.contains(&file),
+        (Some(PROFILES_FOLDER), Some(_)) => true,
+        _ => false,
+    }
+}
+
+fn swap_in(names: &[PathBuf], stage: &Path, home: &Path) -> Result<(), Error> {
+    let old = stage.join("old");
+    std::fs::create_dir_all(old.join(PROFILES_FOLDER))?;
+    std::fs::create_dir_all(home.join(PROFILES_FOLDER))?;
+    for name in names {
+        if home.join(name).is_file() {
+            std::fs::copy(home.join(name), old.join(name))?;
+        }
+    }
+    for (done, name) in names.iter().enumerate() {
+        let Err(error) = std::fs::rename(stage.join("new").join(name), home.join(name)) else {
+            continue;
+        };
+        for name in &names[..done] {
+            let back = if old.join(name).is_file() {
+                std::fs::rename(old.join(name), home.join(name))
+            } else {
+                std::fs::remove_file(home.join(name))
+            };
+            if let Err(err) = back {
+                logging!(error, Type::Backup, "{} is not put back: {err}", name.display());
+            }
+        }
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+pub async fn create_backup() -> Result<(String, Passing), Error> {
     let now = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
     let zip_file_name: String = format!("{OS}-backup-{now}.zip").into();
-    let zip_path = temp_dir().join(zip_file_name.as_str());
-
-    let value = zip_path.clone();
-    let file = AsyncHandler::spawn_blocking(move || std::fs::File::create(&value)).await??;
-    let mut archive = BackupWriter::new(file)?;
+    let passing = Passing::new()?;
+    let mut archive = BackupWriter::new(passing.create()?)?;
 
     if let Ok(mut entries) = fs::read_dir(dirs::app_profiles_dir()?).await {
         while let Some(entry) = entries.next_entry().await? {
@@ -321,5 +434,140 @@ pub async fn create_backup() -> Result<(String, PathBuf), Error> {
         .start_file(dirs::PROFILE_YAML)?
         .write_all(&fs::read(dirs::profiles_path()?).await?)?;
     archive.finish()?;
-    Ok((zip_file_name, zip_path))
+    Ok((zip_file_name, passing))
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::*;
+    use std::io::Cursor;
+
+    struct Home(PathBuf);
+
+    impl Home {
+        fn new() -> Result<Self, Error> {
+            let home = std::env::temp_dir().join(format!("origami-restore-{}", nanoid::nanoid!()));
+            std::fs::create_dir_all(home.join("profiles"))?;
+            for (name, text) in [
+                ("profiles.yaml", "current: old"),
+                ("verge.yaml", "language: ru"),
+                ("config.yaml", "mode: rule"),
+                ("profiles/a.yaml", "proxies: [old]"),
+            ] {
+                std::fs::write(home.join(name), text)?;
+            }
+            Ok(Self(home))
+        }
+
+        fn read(&self, name: &str) -> String {
+            std::fs::read_to_string(self.0.join(name)).unwrap_or_default().into()
+        }
+
+        fn has_no_traces(&self) -> Result<bool, Error> {
+            Ok(std::fs::read_dir(&self.0)?.count() == 4)
+        }
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn archive(files: &[(&str, &str)]) -> Result<Cursor<Vec<u8>>, Error> {
+        let mut archive = BackupWriter::new(Cursor::new(Vec::new()))?;
+        for (name, text) in files {
+            archive.start_file(name)?.write_all(text.as_bytes())?;
+        }
+        Ok(archive.finish()?)
+    }
+
+    #[test]
+    fn a_backup_replaces_the_files_and_leaves_no_traces() -> Result<(), Error> {
+        let home = Home::new()?;
+        let source = archive(&[
+            ("profiles/a.yaml", "proxies: [new]"),
+            ("profiles/b.yaml", "proxies: []"),
+            ("config.yaml", "mode: global"),
+            ("verge.yaml", "language: en"),
+            ("profiles.yaml", "current: new"),
+        ])?;
+        restore_archive(source, &home.0)?;
+        assert_eq!(home.read("profiles/a.yaml"), "proxies: [new]");
+        assert_eq!(home.read("profiles/b.yaml"), "proxies: []");
+        assert_eq!(home.read("profiles.yaml"), "current: new");
+        assert!(home.has_no_traces()?);
+        Ok(())
+    }
+
+    #[test]
+    fn a_damaged_backup_changes_nothing() -> Result<(), Error> {
+        let good = [("profiles/a.yaml", "proxies: [new]"), ("profiles.yaml", "current: new")];
+        let mut cut = archive(&[good[0], good[1], ("verge.yaml", "language: en")])?.into_inner();
+        cut.truncate(cut.len() / 2);
+        let sources = [
+            Cursor::new(cut),
+            archive(&[good[0], good[1], ("verge.yaml", "language: [en")])?,
+            // Made by something else.
+            archive(&good)?,
+        ];
+        for source in sources {
+            let home = Home::new()?;
+            assert!(restore_archive(source, &home.0).is_err());
+            assert_eq!(home.read("profiles/a.yaml"), "proxies: [old]");
+            assert_eq!(home.read("profiles.yaml"), "current: old");
+            assert_eq!(home.read("verge.yaml"), "language: ru");
+            assert!(home.has_no_traces()?);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn files_come_back_when_one_of_them_cannot_be_replaced() -> Result<(), Error> {
+        let home = Home::new()?;
+        // A folder in the place of the file: it cannot be renamed over.
+        std::fs::remove_file(home.0.join("config.yaml"))?;
+        std::fs::create_dir_all(home.0.join("config.yaml/x"))?;
+        let source = archive(&[
+            ("profiles/a.yaml", "proxies: [new]"),
+            ("profiles.yaml", "current: new"),
+            ("verge.yaml", "language: en"),
+            ("config.yaml", "mode: global"),
+        ])?;
+        assert!(restore_archive(source, &home.0).is_err());
+        assert_eq!(home.read("profiles/a.yaml"), "proxies: [old]");
+        assert_eq!(home.read("profiles.yaml"), "current: old");
+        assert_eq!(home.read("verge.yaml"), "language: ru");
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_files_of_a_backup_are_taken() -> Result<(), Error> {
+        let home = Home::new()?;
+        let source = archive(&[
+            ("profiles.yaml", "current: new"),
+            ("verge.yaml", "language: en"),
+            ("start.sh", "echo"),
+            ("icons/tray.png", "x"),
+            ("profiles/deep/c.yaml", "x"),
+            ("../outside.yaml", "x"),
+        ])?;
+        restore_archive(source, &home.0)?;
+        assert!(home.has_no_traces()?);
+        assert!(!home.0.join("profiles/deep").exists());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_passing_copy_is_private_and_goes_away() -> Result<(), Error> {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = std::env::temp_dir().join(format!("origami-passing-{}", nanoid::nanoid!()));
+        let passing = Passing(path.clone());
+        let mode = passing.create()?.metadata()?.permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        drop(passing);
+        assert!(!path.exists());
+        Ok(())
+    }
 }

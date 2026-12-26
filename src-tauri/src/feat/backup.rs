@@ -29,6 +29,7 @@ async fn finalize_restored_verge_config(
     webdav_url: Option<String>,
     webdav_username: Option<String>,
     webdav_password: Option<String>,
+    startup_script: Option<String>,
 ) -> Result<()> {
     let config_write = Config::lock_config_write().await;
 
@@ -37,9 +38,14 @@ async fn finalize_restored_verge_config(
     restored.webdav_url = webdav_url;
     restored.webdav_username = webdav_username;
     restored.webdav_password = webdav_password;
+    // OrigamiVPN: a backup can come from somebody else, and this runs a file at every start.
+    restored.startup_script = startup_script;
     restored.save_file().await?;
 
-    let restored_clash = IClashTemp::new().await;
+    let mut restored_clash = IClashTemp::new().await;
+    if restored_clash.renew_known_secret() {
+        restored_clash.save_config().await?;
+    }
     let clash_draft = Config::clash().await;
     clash_draft.edit_draft(|d| {
         *d = restored_clash;
@@ -92,22 +98,18 @@ async fn finalize_restored_verge_config(
 
 #[tracing::instrument(skip_all, level = "info")]
 pub async fn create_backup_and_upload_webdav() -> Result<()> {
-    let (file_name, temp_file_path) = backup::create_backup().await.map_err(|err| {
+    let (file_name, passing) = backup::create_backup().await.map_err(|err| {
         logging!(error, Type::Backup, "Failed to create backup: {err:#}");
         err
     })?;
 
     if let Err(err) = backup::WebDavClient::global()
-        .upload(temp_file_path.clone(), file_name)
+        .upload(passing.path().to_owned(), file_name)
         .await
     {
         logging!(error, Type::Backup, "Failed to upload to WebDAV: {err:#}");
         backup::WebDavClient::global().reset();
         return Err(err);
-    }
-
-    if let Err(err) = temp_file_path.remove_if_exists().await {
-        logging!(warn, Type::Backup, "Failed to remove temp file: {err:#}");
     }
 
     Ok(())
@@ -134,38 +136,32 @@ pub async fn delete_webdav_backup(filename: String) -> Result<()> {
 
 /// Backup creation strips the WebDAV credentials, so the live ones are kept.
 async fn restore_backup_archive(path: PathBuf) -> Result<()> {
-    let (webdav_url, webdav_username, webdav_password) = {
+    let (webdav_url, webdav_username, webdav_password, startup_script) = {
         let verge = Config::verge().await;
         let verge = verge.latest_arc();
         (
             verge.webdav_url.clone(),
             verge.webdav_username.clone(),
             verge.webdav_password.clone(),
+            verge.startup_script.clone(),
         )
     };
 
-    let home_dir = app_home_dir()?;
-    AsyncHandler::spawn_blocking(move || -> Result<()> {
-        let file = std::fs::File::open(&path)?;
-        let mut zip = zip::ZipArchive::new(file)?;
-        zip.extract(&home_dir)?;
-        Ok(())
-    })
-    .await
-    .map_err(|join| anyhow!("backup extraction task failed: {join}"))??;
-
     let _profile_write = crate::config::profiles::PROFILE_WRITE_LOCK.lock().await;
-    finalize_restored_verge_config(webdav_url, webdav_username, webdav_password).await
+    let home_dir = app_home_dir()?;
+    AsyncHandler::spawn_blocking(move || backup::restore_archive(std::fs::File::open(&path)?, &home_dir))
+        .await
+        .map_err(|join| anyhow!("backup extraction task failed: {join}"))??;
+
+    finalize_restored_verge_config(webdav_url, webdav_username, webdav_password, startup_script).await
 }
 
 #[tracing::instrument(skip_all, level = "info", fields(filename = %filename))]
 pub async fn restore_webdav_backup(filename: String) -> Result<()> {
-    let backup_storage_path = app_home_dir()
-        .map_err(|e| anyhow::anyhow!("Failed to get app home dir: {e}"))?
-        .join(filename.as_str());
+    let passing = backup::Passing::new()?;
     let name = filename.clone();
     backup::WebDavClient::global()
-        .download(filename, backup_storage_path.clone())
+        .download(filename, passing.path().to_owned())
         .await
         .map_err(|err| {
             logging!(
@@ -176,9 +172,7 @@ pub async fn restore_webdav_backup(filename: String) -> Result<()> {
             err
         })?;
 
-    let res = restore_backup_archive(backup_storage_path.clone()).await;
-    let _ = backup_storage_path.remove_if_exists().await;
-    res
+    restore_backup_archive(passing.path().to_owned()).await
 }
 
 pub async fn create_local_backup() -> Result<()> {
@@ -191,7 +185,7 @@ pub async fn create_local_backup_with_namer<F>(namer: F) -> Result<String>
 where
     F: FnOnce(&str) -> String,
 {
-    let (file_name, temp_file_path) = backup::create_backup().await.map_err(|err| {
+    let (file_name, passing) = backup::create_backup().await.map_err(|err| {
         logging!(error, Type::Backup, "Failed to create local backup: {err:#}");
         err
     })?;
@@ -200,20 +194,13 @@ where
     let final_name = namer(file_name.as_str());
     let target_path = backup_dir.join(final_name.as_str());
 
-    if let Err(err) = move_file(temp_file_path.clone(), target_path.clone()).await {
+    if let Err(err) = move_file(passing.path().to_owned(), target_path.clone()).await {
         logging!(
             error,
             Type::Backup,
             "Failed to move local backup file to {}: {err:#}",
             target_path.display()
         );
-        if let Err(clean_err) = temp_file_path.remove_if_exists().await {
-            logging!(
-                warn,
-                Type::Backup,
-                "Failed to remove temp backup file after move error: {clean_err:#}"
-            );
-        }
         return Err(err);
     }
 

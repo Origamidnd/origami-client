@@ -18,9 +18,9 @@ pub static APP_ID: &str = "pro.origamivpn.client.dev";
 #[cfg(debug_assertions)]
 pub static BACKUP_DIR: &str = "origamivpn-backup-dev";
 
-pub static CLASH_CONFIG: &str = "config.yaml";
-pub static VERGE_CONFIG: &str = "verge.yaml";
-pub static PROFILE_YAML: &str = "profiles.yaml";
+pub const CLASH_CONFIG: &str = "config.yaml";
+pub const VERGE_CONFIG: &str = "verge.yaml";
+pub const PROFILE_YAML: &str = "profiles.yaml";
 /// Marks that the one-shot raise of too-short auto-update intervals has already run.
 pub static UPDATE_INTERVAL_MIGRATED: &str = ".update-interval-migrated";
 /// OrigamiVPN: marks that TUN strict-route was turned on once for an existing Windows install.
