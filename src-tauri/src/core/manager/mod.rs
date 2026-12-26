@@ -235,6 +235,9 @@ impl CoreManager {
         if let Some(reason) = crate::config::Config::startup_core_block_reason() {
             anyhow::bail!("core startup blocked after mixed proxy port fallback failure: {reason}");
         }
+        if crate::core::service::leave_the_core_to_another_user().await {
+            return Ok(false);
+        }
 
         use clash_verge_task::retry::{RetryError, RetryPolicy, retry};
         retry(

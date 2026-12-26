@@ -77,6 +77,18 @@ pub async fn keep(path: &Path) {
     }
 }
 
+/// A file that reads well may still have lost its end, so reading it only makes the first copy; the
+/// app's own saves renew it.
+async fn keep_first(path: &Path) {
+    if !tokio::fs::try_exists(beside(path, GOOD)).await.unwrap_or(true) {
+        keep(path).await;
+    }
+}
+
+pub async fn forget_good(path: &Path) {
+    let _ = tokio::fs::remove_file(beside(path, GOOD)).await;
+}
+
 /// Puts the spare copy in place of the file, which stays beside it as ".bad".
 /// False when there is no copy, or the file is no different from it.
 pub async fn put_back(path: &Path) -> bool {
@@ -156,7 +168,7 @@ where
     let error = loop {
         match read_whole(path, &read).await {
             Ok(value) => {
-                keep(path).await;
+                keep_first(path).await;
                 return Ok(value);
             }
             Err(error) if tries >= TRIES || !tokio::fs::try_exists(path).await.unwrap_or(true) => break error,
@@ -239,6 +251,20 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&path).unwrap(), whole);
             assert_eq!(text(&path, BAD), damaged);
         }
+    }
+
+    #[tokio::test]
+    async fn a_cut_file_that_still_reads_does_not_replace_its_copy() {
+        let folder = Folder::new();
+        let path = folder.file();
+        std::fs::write(&path, "# mine\nlink: mine\n").unwrap();
+        load(&path).await.unwrap();
+        std::fs::write(&path, "other: 1\n").unwrap();
+        assert_eq!(load(&path).await.unwrap().link, None);
+        assert!(text(&path, GOOD).contains("link: mine"));
+        // A save of the app itself does.
+        keep(&path).await;
+        assert!(text(&path, GOOD).contains("other: 1"));
     }
 
     #[tokio::test]

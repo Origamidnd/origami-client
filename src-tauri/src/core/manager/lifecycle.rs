@@ -367,8 +367,21 @@ impl CoreManager {
         .await
     }
 
-    #[tracing::instrument(skip_all, level = "info", fields(status = tracing::field::Empty, tun_disabled = false, readiness_generation = tracing::field::Empty))]
+    /// The person goes on without the service.
     pub async fn continue_with_sidecar(&self, service_rejection: Option<&str>) -> Result<()> {
+        self.run_without_service(service_rejection, true).await
+    }
+
+    /// OrigamiVPN: the service answered, but did not start the core. What ran before it comes back.
+    pub(crate) async fn go_back_to_sidecar(&self) -> Result<()> {
+        crate::core::runstate::RUN_STATE.observe(crate::core::runstate::ServiceHealth::Unavailable(
+            "the service did not start the core".to_owned(),
+        ));
+        self.run_without_service(None, false).await
+    }
+
+    #[tracing::instrument(skip_all, level = "info", fields(status = tracing::field::Empty, tun_disabled = false, readiness_generation = tracing::field::Empty))]
+    async fn run_without_service(&self, service_rejection: Option<&str>, by_person: bool) -> Result<()> {
         if !self.try_start_config_update() {
             return Err(report_sidecar_failure(
                 anyhow::anyhow!("configuration update is already running"),
@@ -409,6 +422,9 @@ impl CoreManager {
                 {
                     tracing::Span::current().record("tun_disabled", true);
                     Config::disable_tun_and_persist(false).await?;
+                }
+                if by_person {
+                    Config::forget_waiting_tun().await?;
                 }
                 Config::generate().await
             }
@@ -479,6 +495,7 @@ impl CoreManager {
                 {
                     Config::disable_tun_and_persist(false).await?;
                 }
+                Config::forget_waiting_tun().await?;
                 Config::generate().await
             },
             || async {

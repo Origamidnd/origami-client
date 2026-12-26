@@ -10,7 +10,7 @@
 //! which program is asking.
 use crate::{
     config::{Config, IVerge, MixedPort, coverage},
-    core::handle::Handle,
+    core::{CoreManager, handle::Handle, manager::RunningMode},
     process::AsyncHandler,
 };
 use clash_verge_logging::{Type, logging};
@@ -79,7 +79,9 @@ pub fn shut_while_switching() -> impl Drop {
 
 /// The core's port while the core would send an AI site through the VPN, nothing while it would not.
 pub async fn way() -> Option<u16> {
-    if SWITCHING.load(Ordering::SeqCst) > 0 {
+    // Without a core of our own the port may belong to another program, which sends the site its own way.
+    let has_core = !matches!(*CoreManager::global().get_running_mode(), RunningMode::NotRunning);
+    if !has_core || SWITCHING.load(Ordering::SeqCst) > 0 {
         return None;
     }
     let runtime = Config::runtime().await.data_arc();

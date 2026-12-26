@@ -7,7 +7,6 @@ use crate::{
         listener::{ListenerBindScope, ListenerProbeOutcome, MIXED_PORT_KEY, proxy_listener_keys},
         owner_identity::current_owner_credentials,
         service::{SERVICE_MANAGER, ServiceStatus},
-        validate::CoreConfigValidator,
     },
     process::AsyncHandler,
     utils::port::find_next_available_port,
@@ -119,24 +118,13 @@ impl Config {
     }
 
     async fn stage_fallback_runtime() -> Result<()> {
-        Self::generate()
+        // The same way as without a fallback: a damaged subscription is replaced by its copy.
+        let refusal = Box::pin(Self::generate_and_validate())
             .await
             .context("failed to materialize runtime configuration with fallback port")?;
-
-        let yaml = Self::runtime_config_yaml()
-            .await
-            .context("failed to validate runtime configuration with fallback port")?;
-        let validation = CoreConfigValidator::global()
-            .validate_config_outcome_with(&yaml)
-            .await
-            .context("failed to validate runtime configuration with fallback port")?;
-        if !validation.is_valid() {
-            bail!("runtime configuration with fallback port is invalid: {validation}");
+        if let Some((_, message)) = refusal {
+            bail!("runtime configuration with fallback port is invalid: {message}");
         }
-
-        Self::generate_file()
-            .await
-            .context("failed to write Runtime Configuration")?;
         Ok(())
     }
 

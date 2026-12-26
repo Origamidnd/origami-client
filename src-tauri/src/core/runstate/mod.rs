@@ -133,16 +133,13 @@ impl<E: RunStateEnv> RunStateStore<E> {
         self.record_reply(&reply)
     }
 
-    /// OrigamiVPN: whether a service written off before works again. Only a good answer is recorded:
-    /// a bad one would take back the consent to run without the service and ask for a repair.
+    /// OrigamiVPN: whether a service written off before works again. Only looks: recording it would
+    /// take back the consent to run without the service while the core still does.
     pub async fn is_service_back(&self) -> bool {
-        let reply = self.env.probe_service_version().await;
-        let is_back =
-            reply.is_ok_and(|reply| matches!(classify_service_version_reply(&reply), ServiceVersionCheck::Ready));
-        if is_back && !self.state().op_in_flight {
-            self.observe(ServiceHealth::Ready);
-        }
-        is_back
+        self.env
+            .probe_service_version()
+            .await
+            .is_ok_and(|reply| matches!(classify_service_version_reply(&reply), ServiceVersionCheck::Ready))
     }
 
     /// Retries transport failures but stops at the first readable reply, including a rejection.

@@ -95,6 +95,17 @@ impl Config {
         Ok(())
     }
 
+    /// The person decided to do without the service: nothing is to come back with it.
+    pub(crate) async fn forget_waiting_tun() -> Result<()> {
+        let verge = Self::verge().await;
+        if !verge.latest_arc().origami_tun_waits.unwrap_or(false) {
+            return Ok(());
+        }
+        verge.edit_draft(|draft| draft.origami_tun_waits = Some(false));
+        verge.apply();
+        verge.data_arc().save_file().await
+    }
+
     /// `waits`: nobody asked for it, and the TUN is to come back together with its service.
     pub(crate) async fn disable_tun_and_persist(waits: bool) -> Result<()> {
         let verge = Self::verge().await;
@@ -156,7 +167,7 @@ impl Config {
         Ok(())
     }
 
-    async fn generate_and_validate() -> Result<Option<(NoticeStatus, String)>> {
+    pub(crate) async fn generate_and_validate() -> Result<Option<(NoticeStatus, String)>> {
         let file = match super::profiles::current_file(&Self::profiles().await.latest_arc()) {
             Ok(file) => file,
             Err(error) => {
@@ -202,11 +213,17 @@ impl Config {
     }
 
     /// Remembers the subscription file the core has just taken, as the copy to go back to.
+    ///
+    /// One that is fine and has no servers is what the server sends now (the subscription ended):
+    /// the older copy would come back at every start in its place.
     pub(crate) async fn keep_whole_file(profiles: &IProfiles) {
-        if Self::is_subscription_whole().await
-            && let Ok(Some(file)) = super::profiles::current_file(profiles)
-        {
-            Box::pin(spare::keep(&file)).await;
+        let is_whole = Self::is_subscription_whole().await;
+        if let Ok(Some(file)) = super::profiles::current_file(profiles) {
+            if is_whole {
+                Box::pin(spare::keep(&file)).await;
+            } else {
+                Box::pin(spare::forget_good(&file)).await;
+            }
         }
     }
 

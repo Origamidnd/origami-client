@@ -1718,6 +1718,29 @@ pub(crate) async fn is_core_taken() -> bool {
     }
 }
 
+/// Nothing here needs a core, and starting one would cut off the VPN of another user: an app that
+/// opens at sign-in must not. The VPN switch starts it later.
+pub(crate) async fn leave_the_core_to_another_user() -> bool {
+    let is_needed = needs_core(&Config::verge().await.latest_arc());
+    if is_needed || RUN_STATE.state().health != ServiceHealth::Ready || !another_user_has_the_core().await {
+        return false;
+    }
+    logging!(
+        info,
+        Type::Service,
+        "another user has the core, and none is needed here"
+    );
+    DISPLACED.store(true, Ordering::Release);
+    AsyncHandler::spawn(crate::core::link_watch::look_who_has_the_core);
+    true
+}
+
+fn needs_core(verge: &crate::config::IVerge) -> bool {
+    verge.enable_tun_mode.unwrap_or(false)
+        || verge.enable_system_proxy.unwrap_or(false)
+        || crate::core::ai_guard::is_on(verge)
+}
+
 pub(crate) async fn another_user_has_the_core() -> bool {
     const ANSWER: Duration = Duration::from_secs(3);
     let ask = async {
@@ -2038,6 +2061,26 @@ mod tests {
 
     async fn status_of_settled(store: &RunStateStore<FakeEnv>) -> ServiceStatus {
         ServiceStatus::from_run_state(&store.settled().await)
+    }
+
+    #[test]
+    fn a_core_is_needed_only_for_the_vpn_or_for_ai_sites() {
+        use super::needs_core;
+        use crate::config::IVerge;
+        assert!(!needs_core(&IVerge::default()));
+        assert!(needs_core(&IVerge {
+            enable_tun_mode: Some(true),
+            ..IVerge::default()
+        }));
+        assert!(needs_core(&IVerge {
+            enable_system_proxy: Some(true),
+            ..IVerge::default()
+        }));
+        #[cfg(not(target_os = "macos"))]
+        assert!(needs_core(&IVerge {
+            origami_ai_only: Some(true),
+            ..IVerge::default()
+        }));
     }
 
     #[test]

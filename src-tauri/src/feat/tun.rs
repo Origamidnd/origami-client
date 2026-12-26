@@ -15,7 +15,12 @@ use clash_verge_task::scheduled_task::{self, CoalescingJob};
 
 use crate::{
     config::{Config, IVerge},
-    core::{CoreManager, handle::Handle, manager::RunningMode, runstate::RUN_STATE},
+    core::{
+        CoreManager,
+        handle::Handle,
+        manager::RunningMode,
+        runstate::{RUN_STATE, ServiceHealth},
+    },
     process::AsyncHandler,
 };
 use std::time::Duration;
@@ -27,6 +32,7 @@ const SERVICE_ANSWER: Duration = Duration::from_secs(5);
 /// A service that answers and then fails to start the core costs a restart of the core each time.
 const FIRST_REST: Duration = Duration::from_secs(30);
 const LONGEST_REST: Duration = Duration::from_secs(600);
+const MAX_REFUSALS: u32 = 3;
 
 trait TunReturn {
     fn waits(&self) -> impl Future<Output = bool> + Send;
@@ -44,8 +50,16 @@ pub async fn bring_tun_back() {
 
 async fn watch_for_service<R: TunReturn + Sync>(app: &R) {
     let mut rest = FIRST_REST;
+    let mut refusals = 0;
     loop {
         if !app.waits().await || !app.is_service_back().await {
+            refusals = 0;
+            sleep(SERVICE_LOOK).await;
+            continue;
+        }
+        // It answers and will not start the core: only a service that went away and came back, or
+        // the next start of the app, gives it another chance.
+        if refusals >= MAX_REFUSALS {
             sleep(SERVICE_LOOK).await;
             continue;
         }
@@ -60,6 +74,7 @@ async fn watch_for_service<R: TunReturn + Sync>(app: &R) {
                 Type::Core,
                 "the service is back but the core did not start with it"
             );
+            refusals += 1;
             sleep(rest).await;
             rest = longer(rest);
         }
@@ -91,10 +106,21 @@ impl TunReturn for RealReturn {
 
     async fn run_by_service(&self) -> bool {
         let is_there = || matches!(*CoreManager::global().get_running_mode(), RunningMode::Service);
-        if !is_there()
-            && let Err(error) = CoreManager::global().restart_core().await
-        {
+        if is_there() {
+            return true;
+        }
+        if RUN_STATE.state().op_in_flight {
+            return false;
+        }
+        RUN_STATE.observe(ServiceHealth::Ready);
+        if let Err(error) = CoreManager::global().restart_core().await {
             logging!(warn, Type::Core, "the core did not restart with the service: {error:#}");
+        }
+        // The core that ran without the service was stopped for this.
+        if matches!(*CoreManager::global().get_running_mode(), RunningMode::NotRunning)
+            && let Err(error) = CoreManager::global().go_back_to_sidecar().await
+        {
+            logging!(error, Type::Core, "no core without the service either: {error:#}");
         }
         is_there()
     }
@@ -218,7 +244,7 @@ pub async fn reconcile_tun_availability() {
 
 #[cfg(test)]
 mod tests {
-    use super::{LONGEST_REST, TunReturn, watch_for_service};
+    use super::{MAX_REFUSALS, TunReturn, watch_for_service};
     use parking_lot::Mutex;
     use std::time::Duration;
     use tokio::time::{Instant, timeout};
@@ -298,12 +324,10 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_service_that_keeps_failing_is_tried_less_and_less() {
+    async fn a_service_that_will_not_start_the_core_is_left_alone() {
         let app = Fake::new(true, 0, u32::MAX);
         app.watch_for(60).await;
         let restarts = app.restarts();
-        assert!((5..=12).contains(&restarts.len()), "{restarts:?}");
-        let last = restarts.windows(2).last().map(|pair| pair[1] - pair[0]);
-        assert_eq!(last, Some(LONGEST_REST));
+        assert_eq!(restarts.len(), MAX_REFUSALS as usize, "{restarts:?}");
     }
 }
