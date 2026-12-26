@@ -423,7 +423,13 @@
     "done": "Done",
     "again": "Record again",
     "send": "Send",
-    "close": "Close"
+    "close": "Close",
+    "siteNotFound": "This site is not in the recording, so all addresses of the ticked programs will be sent.",
+    "empty": "Nothing to send yet: tick a program or write what happens.",
+    "leaveTitle": "Close the report?",
+    "leaveText": "The report has not been sent yet. If you close it, everything in it will be lost.",
+    "leaveClose": "Close",
+    "leaveStay": "Stay"
   },
   "sendDiagnostics": {
     "title": "Send diagnostics",

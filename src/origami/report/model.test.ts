@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildPayload,
+  closeAction,
   EntryCollector,
   parseLogFailure,
   preselectProcesses,
+  mapText,
+  maskUserFolder,
   registrableDomain,
   reportTarget,
   selectEntries,
   siteDomain,
+  siteFound,
   suggestRules,
   summarizeProcesses,
   type ReportEntry,
@@ -192,6 +196,18 @@ describe('picking programs and entries', () => {
     ])
   })
 
+  it('sends the ticked browser in full when the site is named in words', () => {
+    expect(siteFound(entries, 'Инстаграм')).toBe(false)
+    expect(siteFound(entries, 'example.com')).toBe(true)
+    const kept = selectEntries('site', entries, ['chrome.exe'], 'Инстаграм')
+    expect(kept.map((e) => e.host)).toEqual([
+      'www.example.com',
+      'cdn.other.net',
+      'news.ok.ru',
+    ])
+    expect(selectEntries('site', entries, [], 'Инстаграм')).toEqual([])
+  })
+
   it('keeps only chosen programs for an app', () => {
     expect(selectEntries('app', entries, ['dota2.exe'])).toHaveLength(2)
   })
@@ -267,5 +283,80 @@ describe('domains and target', () => {
       rules: [],
     })
     expect(payload.entries[0].path).toBe('C:\\Users\\*\\Games\\game.exe')
+  })
+})
+
+describe('the account name', () => {
+  // The name as it stands on disk, in a rule (dots escaped), and the same inside JSON.
+  it.each([
+    ['C:\\Users\\Ivan\\game\\a.exe', 'C:\\Users\\*\\game\\a.exe'],
+    ['c:\\users\\Ivan Petrov\\game', 'c:\\users\\*\\game'],
+    ['C:/Users/Ivan.Petrov/game', 'C:/Users/*/game'],
+    ['C:\\Users\\Ivan\\.config\\a', 'C:\\Users\\*\\.config\\a'],
+    [
+      '(?i)^C:\\\\Users\\\\Ivan\\.Petrov\\\\game\\\\.*',
+      '(?i)^C:\\\\Users\\\\*\\\\game\\\\.*',
+    ],
+    ['"C:\\\\Users\\\\Ivan.Petrov\\\\game"', '"C:\\\\Users\\\\*\\\\game"'],
+    [
+      '"^C:\\\\\\\\Users\\\\\\\\Ivan\\\\.Petrov\\\\\\\\game"',
+      '"^C:\\\\\\\\Users\\\\\\\\*\\\\\\\\game"',
+    ],
+    ['/home/ivan.petrov/game/a', '/home/*/game/a'],
+    ['^/home/ivan\\.petrov/game/.*', '^/home/*/game/.*'],
+    ['/Users/Ivan.Petrov/Library/a', '/Users/*/Library/a'],
+    ['open /home/ivan: denied', 'open /home/*: denied'],
+    ['open "C:\\Users\\Ivan": denied', 'open "C:\\Users\\*": denied'],
+    ['C:\\Users\\Ivan\nD:\\game', 'C:\\Users\\*\nD:\\game'],
+  ])('is hidden in %s', (text, expected) => {
+    expect(maskUserFolder(text)).toBe(expected)
+    expect(maskUserFolder(expected)).toBe(expected)
+  })
+
+  it('leaves other folders alone', () => {
+    const text = 'D:\\Games\\Users.exe example.com:443 /opt/game'
+    expect(maskUserFolder(text)).toBe(text)
+  })
+
+  it('is hidden in every field of the report', () => {
+    const path = 'C:\\Users\\Ivan.Petrov\\game\\a.exe'
+    const pattern = '(?i)^C:\\\\Users\\\\Ivan\\.Petrov\\\\game\\\\.*'
+    const payload = buildPayload({
+      kind: 'app',
+      title: path,
+      comment: `it is ${path}`,
+      app: { version: '0', os: 'Windows' },
+      seconds: 60,
+      processes: ['a.exe'],
+      entries: [
+        {
+          ...entry('a.exe', 'example.com', true),
+          path,
+          rule: `ProcessPathRegex/${pattern}`,
+          rulePayload: pattern,
+          error: `open ${path}: denied`,
+        },
+      ],
+      rules: [`PROCESS-PATH-REGEX,${pattern},DIRECT`],
+    })
+    expect(JSON.stringify(payload)).not.toMatch(/Ivan|Petrov/)
+    expect(payload.entries[0].upload).toBe(0)
+    expect(payload.entries[0].failed).toBe(true)
+  })
+
+  it('is looked for in lists and nested fields', () => {
+    const upper = (text: string) => text.toUpperCase()
+    expect(
+      mapText({ a: ['x', { b: 'y' }], n: 1, u: undefined }, upper),
+    ).toEqual({ a: ['X', { b: 'Y' }], n: 1, u: undefined })
+  })
+})
+
+describe('closing the window', () => {
+  it('asks before anything typed or recorded is lost', () => {
+    expect(closeAction('escapeKeyDown', true)).toBe('ask')
+    expect(closeAction('backdropClick', true)).toBe('stay')
+    expect(closeAction('escapeKeyDown', false)).toBe('close')
+    expect(closeAction('backdropClick', false)).toBe('close')
   })
 })

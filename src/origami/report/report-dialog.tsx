@@ -20,12 +20,15 @@ import { version } from '@root/package.json'
 import { ORIGAMI_LINKS } from '../links'
 import { openSupportChat } from '../support-chat'
 
+import { LeaveQuestion } from './leave-question'
 import {
   REPORT_TIMEOUT_MS,
   buildPayload,
+  closeAction,
   preselectProcesses,
   reportTarget,
   selectEntries,
+  siteFound,
   suggestRules,
   summarizeProcesses,
   type ReportEntry,
@@ -65,6 +68,7 @@ export const ReportDialog = ({ open, onClose }: Props) => {
   const [chosen, setChosen] = useState<string[]>([])
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
+  const [asking, setAsking] = useState(false)
   // Clock for the recording timer; ticks once a second while recording.
   const [now, tick] = useReducer(() => Date.now(), 0)
 
@@ -84,10 +88,23 @@ export const ReportDialog = ({ open, onClose }: Props) => {
   }
 
   const close = () => {
+    setAsking(false)
     if (recorder.recording) void recorder.stop()
     onClose()
     // Keep the typed text while the window closes; start clean next time.
     window.setTimeout(reset, 300)
+  }
+
+  const unsent =
+    step !== 'sent' && (step !== 'what' || !!title.trim() || !!comment.trim())
+
+  const closeByUser = (
+    _: unknown,
+    reason: 'backdropClick' | 'escapeKeyDown',
+  ) => {
+    const action = closeAction(reason, unsent)
+    if (action === 'close') close()
+    else if (action === 'ask') setAsking(true)
   }
 
   const finishRecording = useLockFn(async () => {
@@ -164,10 +181,24 @@ export const ReportDialog = ({ open, onClose }: Props) => {
   const elapsed = recorder.startedAt ? Math.max(0, now - recorder.startedAt) : 0
   const live = summarizeProcesses(recorder.entries).filter((p) => p.name)
 
+  const commentField = (
+    <TextField
+      size="small"
+      fullWidth
+      multiline
+      minRows={2}
+      label={t('origami.report.commentLabel')}
+      placeholder={t('origami.report.commentPlaceholder')}
+      value={comment}
+      onChange={(e) => setComment(e.target.value)}
+    />
+  )
+  const empty = selected.length === 0 && !comment.trim()
+
   return (
     <Dialog
       open={open}
-      onClose={close}
+      onClose={closeByUser}
       maxWidth="sm"
       fullWidth
       className="o-rep"
@@ -211,16 +242,7 @@ export const ReportDialog = ({ open, onClose }: Props) => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
-            <TextField
-              size="small"
-              fullWidth
-              multiline
-              minRows={2}
-              label={t('origami.report.commentLabel')}
-              placeholder={t('origami.report.commentPlaceholder')}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-            />
+            {commentField}
           </div>
         )}
 
@@ -289,6 +311,7 @@ export const ReportDialog = ({ open, onClose }: Props) => {
                 </ul>
               </>
             )}
+            {commentField}
             <div className="o-rep__privacy">
               <p>
                 <b>{t('origami.report.sendsTitle')}</b>{' '}
@@ -299,8 +322,15 @@ export const ReportDialog = ({ open, onClose }: Props) => {
                 {t('origami.report.keeps')}
               </p>
             </div>
+            {kind === 'site' &&
+              selected.length > 0 &&
+              !siteFound(entries, title) && (
+                <p className="o-hint">{t('origami.report.siteNotFound')}</p>
+              )}
             <p className="o-hint">
-              {t('origami.report.summary', { count: selected.length })}
+              {empty
+                ? t('origami.report.empty')
+                : t('origami.report.summary', { count: selected.length })}
             </p>
             {error && (
               <p className="o-rep__error" role="alert">
@@ -369,7 +399,7 @@ export const ReportDialog = ({ open, onClose }: Props) => {
             <Button
               variant="contained"
               loading={sending}
-              disabled={selected.length === 0 && !comment.trim()}
+              disabled={empty}
               onClick={() => void send()}
             >
               {t('origami.report.send')}
@@ -382,6 +412,11 @@ export const ReportDialog = ({ open, onClose }: Props) => {
           </Button>
         )}
       </DialogActions>
+      <LeaveQuestion
+        open={asking}
+        onStay={() => setAsking(false)}
+        onLeave={close}
+      />
     </Dialog>
   )
 }

@@ -98,6 +98,23 @@ describe('ConnectionLog', () => {
     expect(log.list(START + 16 * MINUTE)).toHaveLength(0)
   })
 
+  it('forgets what was open when the VPN went off', () => {
+    const log = new ConnectionLog()
+    log.add([conn('a', 'chrome.exe', 'private.example', 0)], START)
+    expect(log.list(START + 14 * MINUTE)).toHaveLength(1)
+    expect(log.list(START + 120 * MINUTE)).toHaveLength(0)
+    // Back on two hours later: the old connection is gone, but it did not close just now.
+    log.add([], START + 120 * MINUTE)
+    expect(log.list(START + 120 * MINUTE)).toHaveLength(0)
+  })
+
+  it('does not take a connection cut by switching off for failed', () => {
+    const log = new ConnectionLog()
+    log.add([conn('a', 'wow.exe', 'x.com', 0)], START)
+    log.add([], START + 5 * MINUTE)
+    expect(log.list(START + 5 * MINUTE)[0].failed).toBe(false)
+  })
+
   it('leaves out the core and this app', () => {
     const log = new ConnectionLog()
     log.add(
@@ -197,6 +214,19 @@ describe('what is sent', () => {
     expect(JSON.stringify(connectionsForSending(rows()))).not.toContain(
       'tester',
     )
+  })
+
+  it('hides the account name in what the core logged too', () => {
+    const pattern = '^C:\\\\Users\\\\Ivan\\.Petrov\\\\game'
+    const [row] = connectionsForSending([
+      {
+        ...rows()[0],
+        rule: `ProcessPathRegex/${pattern}`,
+        rulePayload: pattern,
+        error: 'open C:\\Users\\Ivan.Petrov\\a: denied',
+      },
+    ])
+    expect(JSON.stringify(row)).not.toMatch(/Ivan|Petrov/)
   })
 
   it('puts failures first and stays within the limit', () => {

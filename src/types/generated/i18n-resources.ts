@@ -597,6 +597,7 @@ export interface TranslationResources {
         commentLabel: string
         commentPlaceholder: string
         done: string
+        empty: string
         errors: {
           failed: string
           noSubscription: string
@@ -609,6 +610,10 @@ export interface TranslationResources {
           app: string
           site: string
         }
+        leaveClose: string
+        leaveStay: string
+        leaveText: string
+        leaveTitle: string
         next: string
         nothing: string
         pick: string
@@ -622,6 +627,7 @@ export interface TranslationResources {
         sendsTitle: string
         sent: string
         sentTitle: string
+        siteNotFound: string
         start: string
         step: string
         summary: string
