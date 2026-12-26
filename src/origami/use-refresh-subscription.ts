@@ -5,9 +5,8 @@ import { useProfiles } from '@/hooks/use-profiles'
 import { useAppRefreshers } from '@/providers/app-data-context'
 import { updateProfile } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
-import { showNotice } from '@/services/notice-service'
 
-import { explainSubscriptionError } from './errors'
+import { showSubscriptionError } from './subscription/show-error'
 
 const DONE_MS = 2000
 
@@ -41,9 +40,7 @@ export const useRefreshSubscription = (item?: IProfileItem) => {
       clearTimeout(doneTimerRef.current)
       doneTimerRef.current = setTimeout(() => setDone(false), DONE_MS)
     } catch (error) {
-      const reason = explainSubscriptionError(error)
-      if (reason) showNotice.error(reason)
-      else showNotice.error(error)
+      showSubscriptionError(error)
     } finally {
       setUpdating(false)
     }

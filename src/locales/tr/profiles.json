@@ -40,8 +40,8 @@
         "updateFailed": "Profil güncellenemedi"
       },
       "notifications": {
-        "importRetry": "İçe aktarma başarısız oldu, Clash vekil ile yeniden deneniyor...",
-        "importFail": "Clash vekil ile bile içe aktarma başarısız oldu",
+        "importRetry": "İçe aktarma başarısız oldu, VPN ile yeniden deneniyor...",
+        "importFail": "VPN ile bile içe aktarma başarısız oldu",
         "importNeedsRefresh": "Profil içe aktarıldı ancak elle yenilemek gerekebilir",
         "importSuccess": "Profil başarıyla içe aktarıldı, görünmüyorsa lütfen yeniden başlatın",
         "profileSwitched": "Profil Değiştirildi",
@@ -141,8 +141,8 @@
       },
       "feedback": {
         "notifications": {
-          "creationRetry": "Profil oluşturma başarısız oldu, Clash vekil ile yeniden deneniyor...",
-          "creationSuccess": "Clash vekil ile profil oluşturma başarılı oldu"
+          "creationRetry": "Profil oluşturma başarısız oldu, VPN ile yeniden deneniyor...",
+          "creationSuccess": "VPN ile profil oluşturma başarılı oldu"
         }
       }
     },

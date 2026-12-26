@@ -94,7 +94,7 @@
     "notifications": {
       "importSuccess": "Abonnement erfolgreich importiert",
       "importSubscriptionSuccess": "Abonnement erfolgreich importiert",
-      "importWithClashProxy": "Abonnement mit Clash-Proxy importiert",
+      "importWithClashProxy": "Abonnement über VPN importiert",
       "updateAvailable": "Update verfügbar",
       "saved": "Erfolgreich gespeichert",
       "common": {

@@ -21,6 +21,10 @@ export const explainSubscriptionError = (
   if (text.includes('subscription refused this device'))
     return 'origami.errors.deviceRefused'
 
+  // The update came but the core did not take it, so the old one goes on (feat/subscription.rs).
+  if (text.includes('subscription rejected, the previous one is kept'))
+    return 'origami.notices.profileKept'
+
   const status = /status (\d{3})/.exec(text)?.[1]
 
   if (status === '404') return 'origami.errors.notFound'
@@ -42,4 +46,32 @@ export const explainSubscriptionError = (
     return 'origami.errors.network'
   }
   return null
+}
+
+export interface UpdateFailure {
+  names: string[]
+  reason: TranslationKey | null
+  /** The error itself when its reason is not recognised. */
+  detail?: string
+}
+
+/** Several updates at once: every reason once, with the names of the subscriptions it is about. */
+export const updateFailures = (
+  failed: { name: string; error: unknown }[],
+): UpdateFailure[] => {
+  const byReason = new Map<string, UpdateFailure>()
+  for (const { name, error } of failed) {
+    const reason = explainSubscriptionError(error)
+    const key = reason ?? detailOf(error)
+    const known = byReason.get(key)
+    if (known) known.names.push(name)
+    else {
+      byReason.set(key, {
+        names: [name],
+        reason,
+        ...(reason ? {} : { detail: key }),
+      })
+    }
+  }
+  return [...byReason.values()]
 }

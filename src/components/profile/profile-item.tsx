@@ -33,6 +33,7 @@ import { RulesEditorViewer } from '@/components/profile/rules-editor-viewer'
 import { useEditorDocument } from '@/hooks/use-editor-document'
 import { useExpertMode } from '@/origami/expert-mode'
 import { formatBytes } from '@/origami/format-bytes'
+import { showSubscriptionError } from '@/origami/subscription/show-error'
 import { Gl, Ic } from '@/origami/ui/icons'
 import {
   getNextUpdateTime,
@@ -428,7 +429,8 @@ const ProfileItemBase = (props: ProfileItemProps) => {
       })
 
       void mutateProfiles()
-    } catch {
+    } catch (err) {
+      showSubscriptionError(err)
     } finally {
       setLoading(false)
     }

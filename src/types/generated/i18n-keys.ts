@@ -574,6 +574,8 @@ export const translationKeys = [
   'origami.coreTrouble.close',
   'origami.coreTrouble.restarted',
   'origami.coreTrouble.fixed',
+  'origami.coreTrouble.fixedOff',
+  'origami.coreTrouble.notFixed',
   'origami.recovery.restarted',
   'origami.recovery.restartedStartup',
   'origami.recovery.restartedHang',

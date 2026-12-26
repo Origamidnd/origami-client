@@ -466,7 +466,9 @@
     "send": "Send diagnostics",
     "close": "Close",
     "restarted": "The VPN stopped and restarted on its own",
-    "fixed": "Done, the VPN works again"
+    "fixed": "Done, the VPN works again",
+    "fixedOff": "Done, you can turn the VPN on now",
+    "notFixed": "That did not help: the VPN still does not start"
   },
   "recovery": {
     "restarted": "The network changed or the computer woke up: the VPN reconnected",

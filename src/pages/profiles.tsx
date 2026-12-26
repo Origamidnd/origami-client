@@ -40,11 +40,13 @@ import {
 } from '@/components/profile/profile-viewer'
 import { ConfigViewer } from '@/components/setting/mods/config-viewer'
 import { useProfiles } from '@/hooks/use-profiles'
-import { explainSubscriptionError } from '@/origami/errors'
+import { explainSubscriptionError, updateFailures } from '@/origami/errors'
 import { useExpertMode } from '@/origami/expert-mode'
 import { Welcome } from '@/origami/home/welcome'
+import { linkKind } from '@/origami/subscription/link-kind'
 import { settleNewSubscription } from '@/origami/subscription/new-subscription'
 import { OrigamiSubscription } from '@/origami/subscription/origami-subscription'
+import { showSubscriptionError } from '@/origami/subscription/show-error'
 import { Gl, Ic } from '@/origami/ui/icons'
 import {
   createProfile,
@@ -190,6 +192,10 @@ const ProfilePage = () => {
       document.getElementById('a3-add-link')?.focus()
       return
     }
+    if (linkKind(url) === 'bot') {
+      showNotice.error('origami.welcome.botLink')
+      return
+    }
     if (!isValidUrl(url)) {
       showNotice.error('profiles.page.feedback.errors.invalidUrl')
       return
@@ -254,10 +260,13 @@ const ProfilePage = () => {
           'shared.feedback.notifications.importWithClashProxy',
         )
       } catch (retryErr) {
-        showNotice.error(
-          'profiles.page.feedback.notifications.importFail',
-          retryErr,
-        )
+        if (explainSubscriptionError(retryErr)) showSubscriptionError(retryErr)
+        else {
+          showNotice.error(
+            'profiles.page.feedback.notifications.importFail',
+            retryErr,
+          )
+        }
       }
     } finally {
       setLoading(false)
@@ -406,6 +415,7 @@ const ProfilePage = () => {
         trailing: true,
       })
       let cursor = 0
+      const failed: { name: string; error: unknown }[] = []
 
       const updateOne = async (uid: string) => {
         try {
@@ -417,6 +427,8 @@ const ProfilePage = () => {
           throttleMutate()
         } catch (err: any) {
           console.error(`更新订阅 ${uid} 失败:`, err)
+          const item = profileItems.find((other) => other.uid === uid)
+          failed.push({ name: item?.name ?? uid, error: err })
         }
       }
 
@@ -430,12 +442,18 @@ const ProfilePage = () => {
       try {
         const active = Math.min(PROFILE_UPDATE_WORKER_LIMIT, uids.length)
         await Promise.allSettled(Array.from({ length: active }, worker))
+        // OrigamiVPN: one message for the whole run.
+        const reasons = updateFailures(failed).map(
+          ({ names, reason, detail }) =>
+            `${names.join(', ')}: ${reason ? t(reason) : detail}`,
+        )
+        if (reasons.length > 0) showNotice.error(reasons.join('\n'))
       } finally {
         setLoadingProfiles(uids, false)
         void mutateProfiles()
       }
     },
-    [mutateProfiles, setLoadingProfiles],
+    [mutateProfiles, setLoadingProfiles, profileItems, t],
   )
   const onUpdateAll = useLockFn(async () => {
     const items = profileItems.filter((e) => e.type === 'remote')
@@ -448,8 +466,9 @@ const ProfilePage = () => {
   })
 
   const onCopyLink = async () => {
-    const text = await readText()
+    const text = (await readText().catch(() => ''))?.trim() ?? ''
     if (text) setUrl(text)
+    else showNotice.info('origami.welcome.pasteEmpty')
   }
 
   const toggleBatchMode = () => {

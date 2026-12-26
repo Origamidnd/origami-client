@@ -334,6 +334,8 @@ export interface TranslationResources {
         config: string
         details: string
         fixed: string
+        fixedOff: string
+        notFixed: string
         refresh: string
         reinstall: string
         restart: string

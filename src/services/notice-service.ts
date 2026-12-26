@@ -478,14 +478,17 @@ const baseShowNotice = (
   }
 
   // OrigamiVPN: one notice at a time, a newer one takes the place of the older; an error keeps its
-  // own place, so a lighter notice never pushes it out.
+  // own place, so a lighter notice never pushes it out. A warning that waits to be closed is told
+  // once by its source, so only the same warning replaces it.
   const isError = (item: NoticeItem) => item.type === 'error'
-  notices
-    .filter((existing) => isError(existing) === isError(notice))
-    .forEach((existing) => {
-      if (existing.timerId) clearTimeout(existing.timerId)
-    })
-  notices = notices.filter((existing) => isError(existing) !== isError(notice))
+  const givesWay = (existing: NoticeItem) =>
+    isError(existing) || existing.duration > 0
+      ? isError(existing) === isError(notice)
+      : existing.i18n?.key === notice.i18n?.key
+  notices.filter(givesWay).forEach((existing) => {
+    if (existing.timerId) clearTimeout(existing.timerId)
+  })
+  notices = notices.filter((existing) => !givesWay(existing))
 
   notices = [...notices, notice]
   notifySubscribers()
