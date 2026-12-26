@@ -231,7 +231,13 @@ pub(crate) async fn current_mapping(profiles: &IProfiles) -> Result<Mapping> {
                     Some(file) => dirs::app_profiles_dir()?.join(file.as_str()),
                     None => bail!("failed to get the file field"),
                 };
-                return help::read_mapping(&file_path).await;
+                let config = help::read_mapping(&file_path).await?;
+                // OrigamiVPN: a downloaded file, not one the person wrote.
+                return Ok(if item.itype.as_deref() == Some("remote") {
+                    clash_verge_config_render::keep_subscription_fields(config)
+                } else {
+                    config
+                });
             }
             bail!("failed to find the current profile \"uid:{current}\"");
         }

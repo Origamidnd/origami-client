@@ -9,9 +9,14 @@ pub struct SubscriptionSchedule {
 }
 
 impl SubscriptionSchedule {
+    /// A server or a person may name years: the subscription would never be renewed, and the queue
+    /// refuses deadlines that far.
+    pub const MAX_INTERVAL_MINUTES: u64 = 30 * 24 * 60;
+
     pub fn for_profile(item: &PrfItem, initializing: bool, now: i64) -> Option<Self> {
         let option = item.option.as_ref()?;
         let interval = option.update_interval.filter(|interval| *interval > 0)?;
+        let interval = interval.min(Self::MAX_INTERVAL_MINUTES);
         if !option.allow_auto_update.unwrap_or(true) {
             return None;
         }
@@ -37,7 +42,12 @@ impl SubscriptionSchedule {
     }
 
     pub const fn interval_duration(interval_minutes: u64) -> Duration {
-        Duration::from_secs(interval_minutes.saturating_mul(60))
+        let minutes = if interval_minutes < Self::MAX_INTERVAL_MINUTES {
+            interval_minutes
+        } else {
+            Self::MAX_INTERVAL_MINUTES
+        };
+        Duration::from_secs(minutes * 60)
     }
 
     /// The UI deadline is based on the last saved update. The queue can delay retries further.

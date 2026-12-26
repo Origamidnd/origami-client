@@ -18,6 +18,79 @@ const HANDLE_FIELDS: [&str; 12] = [
 
 const DEFAULT_FIELDS: [&str; 5] = ["proxies", "proxy-providers", "proxy-groups", "rule-providers", "rules"];
 
+/// OrigamiVPN: what a subscription may set in the core. The core runs with administrator rights, so
+/// the rest (more open ports, tunnels, a web panel, other people's certificates) is not taken from a
+/// server. The person's own extensions are not limited.
+const SUBSCRIPTION_FIELDS: [&str; 39] = [
+    "allow-lan",
+    "disable-keep-alive",
+    "dns",
+    "etag-support",
+    "experimental",
+    "find-process-mode",
+    "geo-auto-update",
+    "geo-update-interval",
+    "geodata-loader",
+    "geodata-mode",
+    "geosite-matcher",
+    "geox-url",
+    "global-client-fingerprint",
+    "global-ua",
+    "hosts",
+    "interface-name",
+    "ipv6",
+    "keep-alive-idle",
+    "keep-alive-interval",
+    "log-level",
+    "mixed-port",
+    "mode",
+    "port",
+    "profile",
+    "proxies",
+    "proxy-groups",
+    "proxy-providers",
+    "redir-port",
+    "routing-mark",
+    "rule-providers",
+    "rules",
+    "sniffer",
+    "socks-port",
+    "sub-rules",
+    "tcp-concurrent",
+    "tproxy-port",
+    "tun",
+    "unified-delay",
+    "x-anchors",
+];
+
+/// Leaves in a downloaded subscription only what a server has a say in.
+pub fn keep_subscription_fields(config: Mapping) -> Mapping {
+    config
+        .into_iter()
+        .filter_map(|(key, mut value)| {
+            let name = key.as_str()?.to_ascii_lowercase();
+            if !SUBSCRIPTION_FIELDS.contains(&name.as_str()) {
+                return None;
+            }
+            if name == "dns"
+                && let Value::Mapping(dns) = &mut value
+            {
+                dns.retain(|key, value| {
+                    let is_listen = key.as_str().is_some_and(|key| key.eq_ignore_ascii_case("listen"));
+                    !is_listen || value.as_str().is_some_and(is_for_this_computer)
+                });
+            }
+            Some((key, value))
+        })
+        .collect()
+}
+
+fn is_for_this_computer(address: &str) -> bool {
+    address
+        .parse::<std::net::SocketAddr>()
+        .is_ok_and(|address| address.ip().is_loopback())
+}
+
 pub(crate) fn use_lowercase(config: Mapping) -> Mapping {
     let mut lowercased = Mapping::new();
 

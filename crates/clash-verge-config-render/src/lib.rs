@@ -4,6 +4,7 @@ mod script;
 mod seq;
 mod tun;
 
+pub use field::keep_subscription_fields;
 pub use seq::SeqMap;
 
 use self::{
@@ -1214,6 +1215,35 @@ mod tests {
 
     fn mapping(yaml: &str) -> serde_yaml_ng::Mapping {
         serde_yaml_ng::from_str(yaml).expect("test config should be valid")
+    }
+
+    #[test]
+    fn a_subscription_opens_no_ports_and_panels_of_its_own() {
+        let kept = super::keep_subscription_fields(mapping(
+            "external-controller-tls: 0.0.0.0:9443\n\
+             External-UI-URL: https://example.com/ui.zip\n\
+             external-doh-server: /dns\n\
+             listeners: [{name: open, type: socks, port: 1080, listen: 0.0.0.0}]\n\
+             tunnels: ['tcp,0.0.0.0:22,127.0.0.1:22,DIRECT']\n\
+             secret: known\n\
+             dns: {enable: true, listen: '0.0.0.0:53'}\n\
+             proxies: []\n\
+             rules: ['MATCH,DIRECT']",
+        ));
+        assert_eq!(
+            kept,
+            mapping("dns: {enable: true}\nproxies: []\nrules: ['MATCH,DIRECT']")
+        );
+    }
+
+    #[test]
+    fn a_plain_subscription_stays_as_it_is() {
+        let config = mapping(
+            "mixed-port: 7890\nmode: rule\ndns: {enable: true, listen: '127.0.0.1:6868'}\n\
+             tun: {enable: true}\nsniffer: {enable: true}\ngeox-url: {geoip: 'https://example.com/geoip.dat'}\n\
+             x-anchors: {a: 1}\nproxies: []\nproxy-groups: []\nrule-providers: {}\nrules: []",
+        );
+        assert_eq!(super::keep_subscription_fields(config.clone()), config);
     }
 
     fn apply_script_fixture(script: String, input: serde_json::Value, _: String) -> Ready<ScriptOutcome> {

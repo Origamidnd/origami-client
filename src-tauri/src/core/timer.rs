@@ -19,12 +19,24 @@ enum TimerCommand {
     Initialize(oneshot::Sender<()>),
     Refresh(oneshot::Sender<()>),
     NextUpdateTime(String, oneshot::Sender<Option<i64>>),
-    TaskFinished(String),
+    TaskFinished(String, Outcome),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    Updated,
+    Failed,
+}
+
+/// OrigamiVPN: the network may still be coming up when the first try is due. The whole interval is
+/// a day, and a computer that is on only in the evenings would miss every one of them.
+const RETRY_AFTER_MINUTES: [u64; 4] = [5, 15, 60, 180];
 
 struct TaskState {
     key: Option<Key>,
     interval_minutes: u64,
+    /// Failed updates in a row.
+    failures: usize,
     running: bool,
     /// Disabled mid-update. Entry outlives removal so re-enabling reuses the `running` guard
     /// instead of building a fresh state that would fire a second update at zero delay.
@@ -54,6 +66,7 @@ impl TaskState {
         Self {
             key,
             interval_minutes,
+            failures: 0,
             running: false,
             retired: false,
         }
@@ -156,8 +169,8 @@ impl Timer {
                             let next = Self::next_update_time(&tasks, &profiles.latest_arc(), &uid);
                             let _ = reply.send(next);
                         }
-                        Some(TimerCommand::TaskFinished(uid)) => {
-                            Self::finish_task(&mut queue, &mut tasks, uid);
+                        Some(TimerCommand::TaskFinished(uid, outcome)) => {
+                            Self::finish_task(&mut queue, &mut tasks, uid, outcome);
                         }
                         None => break,
                     }
@@ -266,7 +279,12 @@ impl Timer {
         Self::spawn_update_task(uid, command_tx);
     }
 
-    fn finish_task(queue: &mut DelayQueue<String>, tasks: &mut HashMap<String, TaskState>, uid: String) {
+    fn finish_task(
+        queue: &mut DelayQueue<String>,
+        tasks: &mut HashMap<String, TaskState>,
+        uid: String,
+        outcome: Outcome,
+    ) {
         let Some(state) = tasks.get_mut(&uid) else {
             return;
         };
@@ -284,9 +302,19 @@ impl Timer {
             return;
         }
 
-        // Full interval, not from `updated`: a failed run leaves `updated` in the past, so
-        // counting from it would retry at zero delay and spin.
-        let key = Self::schedule_task(queue, &uid, TaskSchedule::interval_duration(state.interval_minutes));
+        // Not from `updated`: a failed run leaves it in the past, so counting from it would retry
+        // at zero delay and spin.
+        let retry = RETRY_AFTER_MINUTES
+            .get(state.failures)
+            .filter(|_| outcome == Outcome::Failed);
+        let minutes = if let Some(retry) = retry {
+            state.failures += 1;
+            state.interval_minutes.min(*retry)
+        } else {
+            state.failures = 0;
+            state.interval_minutes
+        };
+        let key = Self::schedule_task(queue, &uid, TaskSchedule::interval_duration(minutes));
         state.key = Some(key);
     }
 
@@ -294,8 +322,8 @@ impl Timer {
         logging!(debug, Type::Timer, "Starting timer task: uid={}", uid);
         AsyncHandler::spawn(move || async move {
             wait_until_resolve_done(Duration::from_millis(5000)).await;
-            Self::async_task(&uid).await;
-            let _ = command_tx.send(TimerCommand::TaskFinished(uid));
+            let outcome = Self::async_task(&uid).await;
+            let _ = command_tx.send(TimerCommand::TaskFinished(uid, outcome));
         });
     }
 
@@ -326,14 +354,16 @@ impl Timer {
     }
 
     #[tracing::instrument(skip_all, level = "info", fields(uid = %uid))]
-    async fn async_task(uid: &String) {
+    async fn async_task(uid: &String) -> Outcome {
         logging!(debug, Type::Timer, "Running timer task for profile: {}", uid);
 
+        let mut outcome = Outcome::Failed;
         run_timer_profile_update_transition(
             || Self::emit_update_event(uid, true),
             || feat::update_profile(uid, None, false),
             |result| match result {
                 Ok(Ok(_)) => {
+                    outcome = Outcome::Updated;
                     logging!(debug, Type::Timer, "timer task completed for uid: {}", uid);
                 }
                 Ok(Err(e)) => {
@@ -344,12 +374,13 @@ impl Timer {
             || Self::emit_update_event(uid, false),
         )
         .await;
+        outcome
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{TaskSchedule, Timer, run_timer_profile_update_transition};
+    use super::{Outcome, TaskSchedule, Timer, run_timer_profile_update_transition};
     use crate::config::{PrfItem, PrfOption};
     use futures::StreamExt as _;
     use parking_lot::Mutex;
@@ -506,7 +537,7 @@ mod tests {
 
         // After it reports back, the next one is a whole interval away.
         mark_running(&mut tasks, "uid");
-        Timer::finish_task(&mut queue, &mut tasks, String::from("uid"));
+        Timer::finish_task(&mut queue, &mut tasks, String::from("uid"), Outcome::Updated);
 
         tokio::time::advance(Duration::from_secs(1439 * 60)).await;
         assert!(
@@ -515,6 +546,45 @@ mod tests {
         );
 
         tokio::time::advance(Duration::from_secs(120)).await;
+        assert_eq!(take_expired(&mut queue).await.as_deref(), Some("uid"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_update_is_tried_again_soon_and_a_good_one_waits_the_interval() {
+        const NOW: i64 = 1_700_000_000;
+
+        let mut queue = DelayQueue::new();
+        let mut tasks = HashMap::new();
+        let map = HashMap::from([(
+            String::from("uid"),
+            TaskSchedule::new(1440, Some((NOW - 1440 * 60) as usize), NOW),
+        )]);
+        Timer::apply_timer_map(&mut queue, &mut tasks, map);
+        assert_eq!(take_expired(&mut queue).await.as_deref(), Some("uid"));
+
+        for minutes in [5, 15, 60, 180, 1440, 5] {
+            mark_running(&mut tasks, "uid");
+            Timer::finish_task(&mut queue, &mut tasks, String::from("uid"), Outcome::Failed);
+            tokio::time::advance(Duration::from_secs(minutes * 60 - 30)).await;
+            assert!(nothing_due(&mut queue).await, "too early, {minutes} min were due");
+            tokio::time::advance(Duration::from_secs(60)).await;
+            assert_eq!(take_expired(&mut queue).await.as_deref(), Some("uid"), "{minutes} min");
+        }
+
+        mark_running(&mut tasks, "uid");
+        Timer::finish_task(&mut queue, &mut tasks, String::from("uid"), Outcome::Updated);
+        tokio::time::advance(Duration::from_secs(1439 * 60)).await;
+        assert!(nothing_due(&mut queue).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_interval_of_years_does_not_stop_the_updates() {
+        let items = [remote_profile("uid", Some(true), Some(u64::MAX))];
+        let map = Timer::gen_map_from_items(&items, false);
+        let mut queue = DelayQueue::new();
+        let mut tasks = HashMap::new();
+        Timer::apply_timer_map(&mut queue, &mut tasks, map);
+        tokio::time::advance(Duration::from_secs(30 * 24 * 3600 + 60)).await;
         assert_eq!(take_expired(&mut queue).await.as_deref(), Some("uid"));
     }
 
@@ -549,7 +619,7 @@ mod tests {
         );
 
         // Original run reports back, re-arms exactly once.
-        Timer::finish_task(&mut queue, &mut tasks, String::from("uid"));
+        Timer::finish_task(&mut queue, &mut tasks, String::from("uid"), Outcome::Updated);
         tokio::time::advance(Duration::from_secs(3601)).await;
         assert_eq!(take_expired(&mut queue).await.as_deref(), Some("uid"));
         assert!(nothing_due(&mut queue).await, "exactly one key, no orphan");
@@ -572,7 +642,7 @@ mod tests {
         mark_running(&mut tasks, "uid");
 
         Timer::apply_timer_map(&mut queue, &mut tasks, HashMap::new());
-        Timer::finish_task(&mut queue, &mut tasks, String::from("uid"));
+        Timer::finish_task(&mut queue, &mut tasks, String::from("uid"), Outcome::Updated);
 
         assert!(
             tasks.is_empty(),

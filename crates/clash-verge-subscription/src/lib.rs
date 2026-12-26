@@ -9,6 +9,9 @@ use percent_encoding::percent_decode_str;
 use serde_yaml_ng::Mapping;
 use url::Url;
 
+/// A month. A server that names years would leave the subscription without updates for good.
+const MAX_UPDATE_INTERVAL_HOURS: u64 = 30 * 24;
+
 pub struct SubscriptionDocument<'a> {
     pub body: &'a str,
     pub filename: Option<String>,
@@ -52,7 +55,7 @@ pub fn decode_subscription<'a>(
     });
     let update_interval_minutes = headers.get("profile-update-interval").and_then(|value| {
         let hours = value.to_str().ok()?.parse::<u64>().ok()?;
-        hours.checked_mul(60)
+        Some(hours.min(MAX_UPDATE_INTERVAL_HOURS) * 60)
     });
     let home = headers
         .get("profile-web-page-url")
@@ -262,13 +265,13 @@ mod tests {
     }
 
     #[test]
-    fn ignores_overflowing_server_interval() -> Result<(), Box<dyn std::error::Error>> {
+    fn an_interval_of_years_is_cut_to_a_month() -> Result<(), Box<dyn std::error::Error>> {
         let url = Url::parse("https://example.com/My%20Profile.yaml?token=value")?;
         let mut headers = HeaderMap::new();
         headers.insert("profile-update-interval", HeaderValue::from_str(&u64::MAX.to_string())?);
 
         let document = decode_subscription(&url, &headers, "proxies: []")?;
-        assert_eq!(document.update_interval_minutes, None);
+        assert_eq!(document.update_interval_minutes, Some(30 * 24 * 60));
         assert_eq!(document.filename.as_deref(), Some("My Profile.yaml"));
         Ok(())
     }
