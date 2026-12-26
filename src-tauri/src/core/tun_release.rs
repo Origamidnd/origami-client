@@ -39,6 +39,25 @@ fn adapter_present(name: &str) -> bool {
     NetworkInterface::show().is_ok_and(|list| list.iter().any(|interface| interface.name == name))
 }
 
+/// The adapter was there and is not any more, whatever the core says: switched off in "Network
+/// connections" or by another program.
+#[cfg(target_os = "windows")]
+pub fn was_taken_away(name: &str) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    // A name the system spells differently must not read as a missing adapter.
+    static SEEN: AtomicBool = AtomicBool::new(false);
+    if adapter_present(name) {
+        SEEN.store(true, Ordering::Relaxed);
+        return false;
+    }
+    SEEN.load(Ordering::Relaxed)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub const fn was_taken_away(_name: &str) -> bool {
+    false
+}
+
 /// Before a core with an open TUN is stopped: turns its TUN off and waits for the adapter to go.
 /// Does nothing when the core does not answer or has no TUN; the stop goes on either way.
 #[cfg(target_os = "windows")]

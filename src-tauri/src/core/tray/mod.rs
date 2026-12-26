@@ -89,7 +89,10 @@ pub struct Tray {
 /// The icon for the switches, the core's direct mode and what the link watch found.
 fn icon_kind(tun: bool, system: bool, direct: bool, link: LinkState) -> IconKind {
     // Without the TUN, or in direct mode, nothing is protected: the same icon as with the VPN off.
-    if direct || matches!(link, LinkState::NoServers | LinkState::Taken) || (tun && !system && link == LinkState::NoTun)
+    // Just switched on and not checked yet: neither protected nor broken.
+    if direct
+        || matches!(link, LinkState::NoServers | LinkState::Taken | LinkState::Checking)
+        || (tun && !system && link == LinkState::NoTun)
     {
         return IconKind::Common;
     }
@@ -1170,6 +1173,9 @@ mod icon_tests {
         // Another user has the core.
         assert_eq!(icon_kind(true, false, false, LinkState::Taken), IconKind::Common);
         assert_eq!(icon_kind(false, true, false, LinkState::Taken), IconKind::Common);
+        // Switched on a moment ago.
+        assert_eq!(icon_kind(true, false, false, LinkState::Checking), IconKind::Common);
+        assert_eq!(icon_kind(false, true, false, LinkState::Checking), IconKind::Common);
         // At start the TUN is not confirmed yet, and the system proxy does not need it.
         assert_eq!(icon_kind(false, true, false, LinkState::NoTun), IconKind::SysProxy);
     }

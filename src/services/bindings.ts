@@ -776,6 +776,8 @@ export type LinkState =
   | 'noServers'
   /**  Another user of this computer has the core: there is one for all of them. */
   | 'taken'
+  /**  The VPN was just switched on and nothing has passed through it yet. */
+  | 'checking'
 
 export type ListenerProbe = {
   address: string

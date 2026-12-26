@@ -51,6 +51,16 @@ const HANG_RETRY_MAX: Duration = Duration::from_secs(30 * 60);
 const TUN_WAIT: Duration = Duration::from_secs(35);
 // How often the core is asked about its TUN: while it is missing the window must not say "Protected".
 const TUN_POLL: Duration = Duration::from_secs(2);
+// A core this many looks silent in a row is gone, and its adapter with it. A restart takes less.
+const TUN_SILENT_LOOKS: u32 = 3;
+// How often the VPN switch is looked at, and how soon after switching on the link is checked.
+const SWITCH_POLL: Duration = Duration::from_secs(2);
+const FIRST_CHECK: Duration = Duration::from_secs(3);
+// While "no internet" is shown.
+const INTERNET_POLL: Duration = Duration::from_secs(4);
+// A restart that did not happen (the settings were being written) is tried again, a few times.
+const RESTART_RETRY: Duration = Duration::from_secs(20);
+const RESTART_RETRIES: u32 = 3;
 // How many other servers are asked before a restart for a silent one.
 const OTHER_SERVERS: usize = 6;
 
@@ -90,6 +100,8 @@ pub enum LinkState {
     NoServers,
     /// Another user of this computer has the core: there is one for all of them.
     Taken,
+    /// The VPN was just switched on and nothing has passed through it yet.
+    Checking,
 }
 
 impl LinkState {
@@ -103,6 +115,7 @@ impl LinkState {
             Self::OnlyTelegram => 5,
             Self::NoServers => 6,
             Self::Taken => 7,
+            Self::Checking => 8,
         }
     }
 
@@ -115,6 +128,7 @@ impl LinkState {
             5 => Self::OnlyTelegram,
             6 => Self::NoServers,
             7 => Self::Taken,
+            8 => Self::Checking,
             _ => Self::Ok,
         }
     }
@@ -215,6 +229,43 @@ pub(crate) fn through_vpn(chains: &[String], direct: &HashSet<String>) -> bool {
         .is_some_and(|outbound| !PAST_THE_VPN.contains(&outbound.as_str()) && !direct.contains(outbound))
 }
 
+struct Group<'a> {
+    name: &'a str,
+    is_selector: bool,
+    is_visible: bool,
+    now: Option<&'a str>,
+}
+
+/// The group the home screen shows: the first visible selector, else the first visible group. With
+/// "no VPN" chosen in it a check through it says nothing about the servers the other groups use, so
+/// one that leads to a server is taken then.
+fn group_to_check<'a>(groups: &[Group<'a>], direct: &HashSet<String>) -> Option<&'a str> {
+    let leads_to_server = |group: &Group<'a>| {
+        let mut outbound = group.now;
+        // As many steps as there are groups: they may point at each other.
+        for _ in groups {
+            let next = groups.iter().find(|group| Some(group.name) == outbound);
+            match next {
+                Some(next) => outbound = next.now,
+                None => break,
+            }
+        }
+        outbound.is_some_and(|name| !PAST_THE_VPN.contains(&name) && !direct.contains(name))
+    };
+    let main = groups
+        .iter()
+        .find(|group| group.is_visible && group.is_selector)
+        .or_else(|| groups.iter().find(|group| group.is_visible))?;
+    if leads_to_server(main) {
+        return Some(main.name);
+    }
+    // GLOBAL takes no traffic in the usual mode.
+    let other = groups
+        .iter()
+        .find(|group| group.name != "GLOBAL" && leads_to_server(group));
+    Some(other.unwrap_or(main).name)
+}
+
 /// Up to `count` of the names, from all over the list: it goes country by country.
 fn spread<T>(names: Vec<T>, count: usize) -> Vec<T> {
     let step = names.len().div_ceil(count).max(1);
@@ -224,7 +275,11 @@ fn spread<T>(names: Vec<T>, count: usize) -> Vec<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Outcome {
     Ok,
+    /// The VPN was switched off in the middle of it.
+    Off,
     Restarted,
+    /// The core refused the restart.
+    NotRestarted,
     NoInternet,
     Failed,
     Conflict,
@@ -233,9 +288,9 @@ enum Outcome {
 impl Outcome {
     const fn state(self) -> LinkState {
         match self {
-            Self::Ok | Self::Restarted => LinkState::Ok,
+            Self::Ok | Self::Off | Self::Restarted => LinkState::Ok,
             Self::NoInternet => LinkState::NoInternet,
-            Self::Failed => LinkState::Down,
+            Self::Failed | Self::NotRestarted => LinkState::Down,
             Self::Conflict => LinkState::Conflict,
         }
     }
@@ -280,10 +335,13 @@ pub(crate) trait Env: Send + Sync + 'static {
     fn taken(&self) -> impl Future<Output = bool> + Send;
     fn set_taken(&self, taken: bool) -> impl Future<Output = ()> + Send;
     fn diagnose(&self) -> impl Future<Output = Verdict> + Send;
+    /// Something answers past the VPN.
+    fn internet(&self) -> impl Future<Output = bool> + Send;
     fn flush_dns(&self) -> impl Future<Output = ()> + Send;
     /// Only the connections through the VPN: the ones past it work on, games among them.
     fn close_connections(&self) -> impl Future<Output = ()> + Send;
-    fn restart_core(&self) -> impl Future<Output = ()> + Send;
+    /// False: the core was not restarted.
+    fn restart_core(&self) -> impl Future<Output = bool> + Send;
     fn publish(&self, state: LinkState) -> impl Future<Output = ()> + Send;
     fn notice(&self, key: &'static str);
     fn wall(&self) -> SystemTime;
@@ -341,6 +399,9 @@ async fn recover<E: Env>(env: &E, force: bool, vpn_silent_retry: bool) -> Outcom
             Type::Core,
             "link watch: the VPN failed twice ({verdict:?}), closing its connections"
         );
+        if !env.connected().await {
+            return Outcome::Off;
+        }
         env.close_connections().await;
         time::sleep(SETTLE).await;
         if env.probe().await.passes() {
@@ -363,13 +424,18 @@ async fn restart<E: Env>(env: &E) -> Outcome {
     if look_if_taken(env).await {
         return Outcome::Failed;
     }
-    env.restart_core().await;
+    // Asked again: the checks before this took up to a minute.
+    if !env.connected().await {
+        return Outcome::Off;
+    }
+    let restarted = env.restart_core().await;
     time::sleep(SETTLE).await;
     if env.probe().await.passes() {
-        return Outcome::Restarted;
+        return if restarted { Outcome::Restarted } else { Outcome::Ok };
     }
     match env.diagnose().await {
         Verdict::NoInternet => Outcome::NoInternet,
+        _ if !restarted => Outcome::NotRestarted,
         Verdict::Conflict => Outcome::Conflict,
         Verdict::CoreSilent | Verdict::VpnSilent => Outcome::Failed,
     }
@@ -395,6 +461,8 @@ struct Planner {
     vpn_silent_since: Option<Instant>,
     // One restart per stretch of a silent VPN; the link working again starts a new stretch.
     vpn_silent_restarted: bool,
+    // Restarts in a row that the core refused.
+    not_restarted: u32,
 }
 
 impl Planner {
@@ -408,10 +476,10 @@ impl Planner {
             no_internet_since: None,
             vpn_silent_since: None,
             vpn_silent_restarted: false,
+            not_restarted: 0,
         }
     }
 
-    /// Returns the new state when it changed.
     /// The core reaches its servers: whatever failed before is over, even if names do not resolve.
     const fn servers_reached(&mut self) {
         self.fails = 0;
@@ -420,8 +488,10 @@ impl Planner {
         self.no_internet_since = None;
         self.vpn_silent_since = None;
         self.vpn_silent_restarted = false;
+        self.not_restarted = 0;
     }
 
+    /// Returns the new state when it changed.
     fn report(&mut self, state: LinkState) -> Option<LinkState> {
         if state == LinkState::Ok {
             self.servers_reached();
@@ -443,15 +513,23 @@ impl Planner {
         }
     }
 
-    fn may_run(&mut self, now: Instant) -> bool {
-        if self
-            .last_run
-            .is_some_and(|last| now.saturating_duration_since(last) < MIN_INTERVAL)
-        {
-            return false;
+    /// The moment to wait for when the last run was too recent.
+    fn too_early(&mut self, now: Instant) -> Option<Instant> {
+        let allowed = self.last_run.map(|last| last + MIN_INTERVAL);
+        if allowed.is_some_and(|allowed| now < allowed) {
+            return allowed;
         }
         self.last_run = Some(now);
-        true
+        None
+    }
+
+    /// The same try once more after a restart that did not happen.
+    fn once_more(&mut self, pending: Pending, now: Instant) -> Option<Pending> {
+        self.not_restarted += 1;
+        (self.not_restarted <= RESTART_RETRIES).then_some(Pending {
+            at: now + RESTART_RETRY,
+            ..pending
+        })
     }
 
     const fn after_run(&mut self, outcome: Outcome) -> LinkState {
@@ -660,28 +738,51 @@ impl<E: Env> Watch<E> {
             return true;
         }
         if self.tun.next_restart.is_none_or(|next| now >= next) {
-            let pause = self.tun.pause.unwrap_or(HANG_RETRY);
-            self.tun.next_restart = Some(now + pause);
-            self.tun.pause = Some((pause * 2).min(HANG_RETRY_MAX));
-            self.tun.restarted = true;
             logging!(
                 warn,
                 Type::Core,
                 "link watch: the core runs without its TUN, restarting it"
             );
-            self.env.restart_core().await;
+            if self.env.restart_core().await {
+                let pause = self.tun.pause.unwrap_or(HANG_RETRY);
+                self.tun.next_restart = Some(now + pause);
+                self.tun.pause = Some((pause * 2).min(HANG_RETRY_MAX));
+                self.tun.restarted = true;
+            } else {
+                self.tun.next_restart = Some(now + RESTART_RETRY);
+            }
         }
         false
+    }
+
+    async fn switched_off(&mut self) {
+        self.confirm = None;
+        self.just_connected = false;
+        self.dns_fails = 0;
+        self.only_telegram = 0;
+        self.tun = TunWatch::default();
+        self.report(LinkState::Ok).await;
+    }
+
+    /// What was found before the VPN was switched off or on says nothing about it now.
+    async fn look_at_the_switch(&mut self) {
+        let connected = self.env.connected().await;
+        match (std::mem::replace(&mut self.was_connected, connected), connected) {
+            (true, false) => self.switched_off().await,
+            (false, true) => {
+                self.just_connected = true;
+                self.confirm = Some(Instant::now() + FIRST_CHECK);
+                self.report(LinkState::Checking).await;
+            }
+            _ => {}
+        }
     }
 
     async fn check_link(&mut self) {
         self.confirm = None;
         let just_connected = std::mem::take(&mut self.just_connected);
         if !self.env.connected().await {
-            self.dns_fails = 0;
-            self.only_telegram = 0;
-            self.tun = TunWatch::default();
-            self.report(LinkState::Ok).await;
+            self.switched_off().await;
             return;
         }
         let reach = self.env.probe().await;
@@ -705,6 +806,9 @@ impl<E: Env> Watch<E> {
             // The system may still be taking up the new DNS: a failed lookup now is no sign of another VPN.
             if just_connected {
                 self.planner.servers_reached();
+                if reach == Reach::Everything {
+                    self.report(LinkState::Ok).await;
+                }
                 return;
             }
             if let Some(state) = self.servers_reached().await {
@@ -739,7 +843,11 @@ impl<E: Env> Watch<E> {
     }
 
     async fn run_pending(&mut self, pending: Pending) {
-        if !self.env.connected().await || !self.planner.may_run(Instant::now()) {
+        if !self.env.connected().await {
+            return;
+        }
+        if let Some(at) = self.planner.too_early(Instant::now()) {
+            self.pending = Some(Pending { at, ..pending });
             return;
         }
         let outcome = recover(&self.env, pending.force, pending.vpn_silent_retry).await;
@@ -751,9 +859,12 @@ impl<E: Env> Watch<E> {
             pending.force,
             pending.vpn_silent_retry
         );
+        if outcome == Outcome::NotRestarted {
+            self.pending = self.planner.once_more(pending, Instant::now());
+        }
         let state = self.planner.after_run(outcome);
         // A passed probe here is not the whole answer either: names may still fail for programs.
-        let state = if state == LinkState::Ok {
+        let state = if state == LinkState::Ok && outcome != Outcome::Off {
             self.servers_reached().await
         } else {
             Some(state)
@@ -772,6 +883,10 @@ impl<E: Env> Watch<E> {
         tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut probe = time::interval_at(start + LINK_PROBE, LINK_PROBE);
         probe.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut switch = time::interval_at(start + SWITCH_POLL, SWITCH_POLL);
+        switch.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut internet = time::interval_at(start + INTERNET_POLL, INTERNET_POLL);
+        internet.set_missed_tick_behavior(MissedTickBehavior::Delay);
         self.pending = Some(Pending {
             at: start + STARTUP_CHECK + SETTLE,
             reason: Reason::Startup,
@@ -786,19 +901,25 @@ impl<E: Env> Watch<E> {
             tokio::select! {
                 _ = tick.tick() => {
                     self.on_tick();
-                    let connected = self.env.connected().await;
-                    let switched_on = connected && !self.was_connected;
-                    self.was_connected = connected;
-                    if self.confirm.is_none() && connected {
-                        // The sooner a lost TUN is seen, the less goes past the VPN.
-                        if self.env.tun().await == Some(false) {
-                            self.confirm = Some(Instant::now());
-                        } else if switched_on {
-                            self.confirm = Some(Instant::now() + LINK_CONFIRM);
-                            self.just_connected = true;
-                        }
+                    // The sooner a lost TUN or a dead core is seen, the less goes past the VPN.
+                    if self.confirm.is_none()
+                        && self.env.connected().await
+                        && self.env.tun().await != Some(true)
+                    {
+                        self.confirm = Some(Instant::now());
                     }
                     continue;
+                }
+                _ = switch.tick() => {
+                    self.look_at_the_switch().await;
+                    continue;
+                }
+                _ = internet.tick(), if self.planner.state == LinkState::NoInternet => {
+                    if !self.env.internet().await {
+                        continue;
+                    }
+                    self.on_tick();
+                    self.check_link().await;
                 }
                 _ = probe.tick() => {
                     self.on_tick();
@@ -847,9 +968,13 @@ pub(crate) async fn watch<E: Env>(env: E) {
 async fn watch_tun<E: Env>(env: E) {
     let mut poll = time::interval(TUN_POLL);
     poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut silent = 0;
     loop {
         poll.tick().await;
-        look_at_tun(&env).await;
+        silent = if look_at_tun(&env).await { 0 } else { silent + 1 };
+        if silent == TUN_SILENT_LOOKS {
+            env.set_tun_ready(false).await;
+        }
     }
 }
 
@@ -864,12 +989,14 @@ pub async fn look_who_has_the_core() {
     look_if_taken(&real::CoreEnv).await;
 }
 
-async fn look_at_tun<E: Env>(env: &E) {
+/// False when the core says nothing, as while it is being restarted: what was shown stays.
+async fn look_at_tun<E: Env>(env: &E) -> bool {
     env.set_has_servers(env.has_servers().await).await;
-    // A core that is being restarted says nothing: what was shown stays.
-    if let Some(ready) = env.tun().await {
+    let ready = env.tun().await;
+    if let Some(ready) = ready {
         env.set_tun_ready(ready).await;
     }
+    ready.is_some()
 }
 
 /// The network adapter is asked for and works, so all programs go through the core.
@@ -943,9 +1070,10 @@ pub fn start() {
 
 mod real {
     use super::{
-        API_DEADLINE, DIRECT_URLS, Env, FAILED_DELAY_MS, HAS_SERVERS, LinkState, OTHER_SERVERS, Ordering,
+        API_DEADLINE, DIRECT_URLS, Env, FAILED_DELAY_MS, Group, HAS_SERVERS, LinkState, OTHER_SERVERS, Ordering,
         PROBE_DEADLINE, PROBE_TIMEOUT_MS, PROBE_URL, Reach, STATE, SYSTEM_DNS_DEADLINE, SYSTEM_DNS_HOSTS, TAKEN,
-        TUN_READY, TUN_SWITCHING, Verdict, current, direct_names_now, loopback_conflict, reach, spread, through_vpn,
+        TUN_READY, TUN_SWITCHING, Verdict, current, direct_names_now, group_to_check, loopback_conflict, reach, spread,
+        through_vpn,
     };
     use crate::{
         config::Config,
@@ -985,15 +1113,19 @@ mod real {
         )
     }
 
-    /// The group the home screen shows: the first visible selector, else the first visible group.
     async fn main_group() -> Option<String> {
         let view = crate::cmd::get_proxy_view().await.ok()?;
-        let visible = |hidden: Option<bool>| !hidden.unwrap_or(false);
-        view.groups
+        let groups: Vec<Group> = view
+            .groups
             .iter()
-            .find(|group| visible(group.hidden) && group.proxy_type == "Selector")
-            .or_else(|| view.groups.iter().find(|group| visible(group.hidden)))
-            .map(|group| group.name.to_string())
+            .map(|group| Group {
+                name: &group.name,
+                is_selector: group.proxy_type == "Selector",
+                is_visible: !group.hidden.unwrap_or(false),
+                now: group.now.as_deref(),
+            })
+            .collect();
+        group_to_check(&groups, &direct_names_now().await).map(str::to_owned)
     }
 
     // The VPN adapter's own range (Mihomo's default 198.18.0.1/30 lies in it): it comes and goes
@@ -1073,7 +1205,9 @@ mod real {
             }
             // The core reports the TUN as off until it has one, and once it gave up on it.
             match time::timeout(API_DEADLINE, Handle::mihomo().get_base_config()).await {
-                Ok(Ok(config)) => Some(config.tun.enable),
+                Ok(Ok(config)) => {
+                    Some(config.tun.enable && !crate::core::tun_release::was_taken_away(&config.tun.device))
+                }
                 _ => None,
             }
         }
@@ -1145,12 +1279,17 @@ mod real {
             if loopback_conflict(&logs) {
                 return Verdict::Conflict;
             }
-            let direct = futures::future::join_all(DIRECT_URLS.iter().map(|url| passes("DIRECT", url))).await;
-            if direct.contains(&true) {
+            if self.internet().await {
                 Verdict::VpnSilent
             } else {
                 Verdict::NoInternet
             }
+        }
+
+        async fn internet(&self) -> bool {
+            futures::future::join_all(DIRECT_URLS.iter().map(|url| passes("DIRECT", url)))
+                .await
+                .contains(&true)
         }
 
         async fn flush_dns(&self) {
@@ -1190,11 +1329,17 @@ mod real {
             );
         }
 
-        async fn restart_core(&self) {
+        async fn restart_core(&self) -> bool {
             logging!(info, Type::Core, "link watch: restarting the core");
             match CoreManager::global().restart_core().await {
-                Ok(()) => Handle::refresh_clash(),
-                Err(error) => logging!(warn, Type::Core, "link watch: core restart failed: {error:#}"),
+                Ok(()) => {
+                    Handle::refresh_clash();
+                    true
+                }
+                Err(error) => {
+                    logging!(warn, Type::Core, "link watch: core restart failed: {error:#}");
+                    false
+                }
             }
         }
 
@@ -1286,6 +1431,8 @@ mod tests {
         // The next probes that fail anyway, as on a lossy line.
         failing_probes: u32,
         only_telegram: bool,
+        // The next restarts that the core refuses.
+        refused_restarts: u32,
         // Servers other than the chosen one.
         others: bool,
         no_servers: bool,
@@ -1330,6 +1477,7 @@ mod tests {
                     network: vec![Ipv4Addr::new(192, 168, 1, 5)],
                     failing_probes: 0,
                     only_telegram: false,
+                    refused_restarts: 0,
                     others: false,
                     no_servers: false,
                 })),
@@ -1349,6 +1497,12 @@ mod tests {
 
         fn state(&self) -> LinkState {
             self.calls.lock().published.last().copied().unwrap_or_default()
+        }
+
+        /// What the window and the tray show.
+        fn seen(&self) -> LinkState {
+            let ready = self.calls.lock().tun_ready.last().copied().unwrap_or_default();
+            shown(self.state(), ready, !self.net.lock().no_servers, false)
         }
     }
 
@@ -1426,9 +1580,18 @@ mod tests {
             self.calls.lock().closes += 1;
         }
 
-        async fn restart_core(&self) {
+        async fn internet(&self) -> bool {
+            let net = self.net.lock();
+            net.core && net.internet
+        }
+
+        async fn restart_core(&self) -> bool {
             self.calls.lock().restarts += 1;
             let mut net = self.net.lock();
+            if net.refused_restarts > 0 {
+                net.refused_restarts -= 1;
+                return false;
+            }
             if net.restart_fixes_vpn {
                 net.vpn = true;
             }
@@ -1441,6 +1604,7 @@ mod tests {
             if net.restart_clears_conflict {
                 net.conflict = false;
             }
+            true
         }
 
         async fn publish(&self, state: LinkState) {
@@ -1462,6 +1626,184 @@ mod tests {
 
     async fn advance(duration: Duration) {
         time::sleep(duration).await;
+    }
+
+    /// Both watches of the app, as `start` runs them.
+    fn spawn_both(fake: &Fake) -> [tokio::task::JoinHandle<()>; 2] {
+        [fake.spawn(), tokio::spawn(watch_tun(fake.clone()))]
+    }
+
+    /// Seconds until `done`, at most `limit`.
+    async fn seconds_until(limit: u64, done: impl Fn() -> bool) -> u64 {
+        for second in 0..limit {
+            if done() {
+                return second;
+            }
+            advance(Duration::from_secs(1)).await;
+        }
+        limit
+    }
+
+    /// The worst case over the moments between two checks at which the trouble can begin.
+    async fn worst<F, Fut>(run: F) -> u64
+    where
+        F: Fn(Fake, Duration) -> Fut,
+        Fut: Future<Output = u64>,
+    {
+        let mut worst = 0;
+        for offset in 0..30 {
+            let fake = Fake::new();
+            let tasks = spawn_both(&fake);
+            worst = worst.max(run(fake, Duration::from_secs(120 + offset)).await);
+            tasks.iter().for_each(tokio::task::JoinHandle::abort);
+        }
+        worst
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dead_core_does_not_read_as_protected_for_long() {
+        let worst = worst(|fake, begin| async move {
+            advance(begin).await;
+            assert_eq!(fake.seen(), LinkState::Ok);
+            fake.net.lock().core = false;
+            seconds_until(200, || fake.seen() != LinkState::Ok).await
+        })
+        .await;
+        assert!(worst <= 10, "read as protected for {worst} s");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_core_that_hangs_right_after_a_check_is_still_restarted_soon() {
+        let worst = worst(|fake, begin| async move {
+            fake.net.lock().restart_fixes_core = true;
+            advance(begin).await;
+            fake.net.lock().network = vec![Ipv4Addr::new(10, 0, 0, 7)];
+            let flushes = fake.calls.lock().flushes;
+            seconds_until(60, || fake.calls.lock().flushes > flushes).await;
+            fake.net.lock().core = false;
+            seconds_until(1200, || fake.restarts() > 0).await
+        })
+        .await;
+        assert!(worst <= 60, "waited {worst} s for the restart");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_restart_is_tried_again_soon_and_not_announced() {
+        let fake = Fake::new();
+        let tasks = spawn_both(&fake);
+        advance(Duration::from_secs(121)).await;
+        {
+            let mut net = fake.net.lock();
+            net.core = false;
+            net.refused_restarts = 1;
+            net.restart_fixes_core = true;
+        }
+        seconds_until(MIN.as_secs(), || fake.restarts() == 1).await;
+        assert_eq!(fake.restarts(), 1);
+        assert!(fake.calls.lock().notices.is_empty());
+        advance(Duration::from_secs(45)).await;
+        assert_eq!(fake.restarts(), 2);
+        assert_eq!(fake.seen(), LinkState::Ok);
+        assert_eq!(fake.calls.lock().notices, vec!["origami.recovery.restartedHang"]);
+        tasks.iter().for_each(tokio::task::JoinHandle::abort);
+    }
+
+    #[test]
+    fn a_group_that_leads_past_the_vpn_is_not_the_one_to_check() {
+        let group = |name, now| Group {
+            name,
+            is_selector: true,
+            is_visible: true,
+            now: Some(now),
+        };
+        let direct = HashSet::from(["Без VPN".to_owned()]);
+        let check = |groups: &[Group<'static>]| group_to_check(groups, &direct);
+        assert_eq!(check(&[group("Main", "Auto"), group("Auto", "FI")]), Some("Main"));
+        assert_eq!(check(&[group("Main", "Без VPN"), group("AI", "FI")]), Some("AI"));
+        assert_eq!(check(&[group("GLOBAL", "DIRECT"), group("AI", "FI")]), Some("AI"));
+        // Everything past the VPN, on purpose, and groups that only point at each other.
+        assert_eq!(check(&[group("Main", "DIRECT"), group("AI", "Main")]), Some("Main"));
+        assert_eq!(check(&[group("A", "B"), group("B", "A")]), Some("A"));
+        assert_eq!(check(&[]), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn nothing_is_cut_after_the_vpn_was_switched_off() {
+        // Off at any moment of a recovery that is under way.
+        for off_after in 0..25 {
+            let fake = Fake::new();
+            let tasks = spawn_both(&fake);
+            advance(Duration::from_secs(121)).await;
+            {
+                let mut net = fake.net.lock();
+                net.vpn = false;
+                net.network = vec![Ipv4Addr::new(10, 0, 0, 7)];
+            }
+            let flushes = fake.calls.lock().flushes;
+            seconds_until(60, || fake.calls.lock().flushes > flushes).await;
+            advance(Duration::from_secs(off_after)).await;
+            fake.net.lock().connected = false;
+            let cut = |fake: &Fake| {
+                let calls = fake.calls.lock();
+                (calls.closes, calls.restarts)
+            };
+            let before = cut(&fake);
+            advance(MIN).await;
+            assert_eq!(cut(&fake), before, "off {off_after} s after the recovery began");
+            assert_eq!(fake.state(), LinkState::Ok);
+            tasks.iter().for_each(tokio::task::JoinHandle::abort);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_returned_internet_is_noticed_soon() {
+        let worst = worst(|fake, begin| async move {
+            advance(MIN * 2).await;
+            fake.net.lock().internet = false;
+            advance(begin).await;
+            assert_eq!(fake.seen(), LinkState::NoInternet);
+            fake.net.lock().internet = true;
+            seconds_until(200, || fake.seen() == LinkState::Ok).await
+        })
+        .await;
+        assert!(worst <= 6, "\"no internet\" stayed for {worst} s");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn switching_off_and_on_clears_the_old_trouble() {
+        let worst = worst(|fake, begin| async move {
+            fake.net.lock().vpn = false;
+            advance(begin).await;
+            assert_eq!(fake.seen(), LinkState::Down);
+            fake.net.lock().connected = false;
+            advance(Duration::from_secs(5)).await;
+            assert_eq!(fake.seen(), LinkState::Ok);
+            {
+                let mut net = fake.net.lock();
+                net.connected = true;
+                net.vpn = true;
+            }
+            advance(Duration::from_secs(3)).await;
+            seconds_until(200, || fake.seen() == LinkState::Ok).await
+        })
+        .await;
+        assert!(worst <= 5, "the old trouble stayed for {worst} s");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dead_server_does_not_read_as_protected_after_switching_on() {
+        let worst = worst(|fake, begin| async move {
+            {
+                let mut net = fake.net.lock();
+                net.connected = false;
+                net.vpn = false;
+            }
+            advance(begin).await;
+            fake.net.lock().connected = true;
+            seconds_until(200, || fake.seen() != LinkState::Ok).await
+        })
+        .await;
+        assert!(worst <= 3, "read as protected for {worst} s");
     }
 
     #[test]
@@ -2191,9 +2533,14 @@ proxies:
 
         async fn close_connections(&self) {}
 
-        async fn restart_core(&self) {
+        async fn internet(&self) -> bool {
+            true
+        }
+
+        async fn restart_core(&self) -> bool {
             self.restarts.lock()[self.me] += 1;
             *self.owner.lock() = Some(self.me);
+            true
         }
 
         async fn publish(&self, _state: LinkState) {}
