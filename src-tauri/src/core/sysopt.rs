@@ -1,5 +1,5 @@
 use crate::{
-    config::{Config, MixedPort},
+    config::{Config, IVerge, MixedPort},
     core::{
         ai_guard,
         handle::Handle,
@@ -34,6 +34,8 @@ const fn proxy_apply_steps(sys_enabled: bool, auto_enabled: bool) -> [ProxyApply
         [ProxyApplyStep::Sysproxy, ProxyApplyStep::Autoproxy]
     }
 }
+
+const AI_GUARD_INTERVAL: Duration = Duration::from_secs(10);
 
 /// Maximum guard drain time before OS state is unknown.
 const GUARD_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
@@ -231,6 +233,22 @@ where
     }
 }
 
+/// Whether to put the proxy back when another program changes it. For the AI script always: without
+/// it AI sites go direct, whatever the setting for the proxy itself says.
+fn is_guarded(verge: &IVerge) -> bool {
+    ai_guard::is_on(verge)
+        || (verge.enable_system_proxy.unwrap_or_default() && verge.enable_proxy_guard.unwrap_or_default())
+}
+
+fn guard_interval(verge: &IVerge) -> Duration {
+    let chosen = Duration::from_secs(verge.proxy_guard_duration.unwrap_or(30).max(1));
+    if ai_guard::is_on(verge) {
+        chosen.min(AI_GUARD_INTERVAL)
+    } else {
+        chosen
+    }
+}
+
 async fn ai_script(server_port: u16, core_port: u16, rest: ai_guard::Rest) -> Result<Autoproxy> {
     let door_port = ai_guard::door_port().await?;
     Ok(Autoproxy {
@@ -345,24 +363,24 @@ impl Sysopt {
         logging!(info, Type::Core, "Refreshing system proxy guard...");
         let verge = Config::verge().await.latest_arc();
         let mut guard = self.guard.lock().await;
-        if !verge.enable_system_proxy.unwrap_or_default() && !ai_guard::is_on(&verge) {
-            logging!(info, Type::Core, "System proxy is disabled.");
+        if !is_guarded(&verge) {
+            logging!(info, Type::Core, "System proxy or its guard is disabled.");
             let _drained = Self::drain_guard(&guard).await;
             return true;
         }
-        if !verge.enable_proxy_guard.unwrap_or_default() {
-            logging!(info, Type::Core, "System proxy guard is disabled.");
-            let _drained = Self::drain_guard(&guard).await;
-            return true;
-        }
+        let is_running = Self::start_guard(&mut guard, &verge).await;
+        drop(guard);
+        is_running
+    }
+
+    async fn start_guard(guard: &mut GuardMonitor, verge: &IVerge) -> bool {
+        let interval = guard_interval(verge);
         logging!(
             info,
             Type::Core,
-            "Updating system proxy with duration: {} seconds",
-            verge.proxy_guard_duration.unwrap_or(30)
+            "Starting system proxy guard, a look every {interval:?}"
         );
-        guard.set_interval(Duration::from_secs(verge.proxy_guard_duration.unwrap_or(30)));
-        logging!(info, Type::Core, "Starting system proxy guard...");
+        guard.set_interval(interval);
         if !guard.start() {
             logging!(
                 warn,
@@ -430,7 +448,7 @@ impl Sysopt {
             verge.enable_system_proxy.unwrap_or_default(),
             verge.proxy_auto_config.unwrap_or_default(),
             verge.proxy_host.as_deref().unwrap_or("127.0.0.1"),
-            verge.enable_proxy_guard.unwrap_or_default(),
+            is_guarded(&verge),
         );
 
         let (sys, auto, guard_type) = {
@@ -524,6 +542,10 @@ impl Sysopt {
         let (earlier_step_completed, error) = match applied {
             Ok(Ok(())) => {
                 guard.set_guard_type(guard_type);
+                // Not every caller starts the guard afterwards, and this script is never left alone.
+                if ai_script_on {
+                    Self::start_guard(&mut guard, &verge).await;
+                }
                 return Ok(());
             }
             Ok(Err(failure)) => failure,
@@ -559,16 +581,18 @@ impl Sysopt {
             self.reset_sysproxy.store(false, Ordering::SeqCst);
         });
         let mut proxy_state = self.proxy_state_lock.lock().await;
-        let guard = self.guard.lock().await;
+        let mut guard = self.guard.lock().await;
         let drained = Self::drain_guard(&guard).await;
 
         // OrigamiVPN: the core stops or restarts, and AI sites must not slip past it meanwhile.
         if let Some(auto) = ai_script_without_core().await {
             proxy_state.0.enable = false;
             proxy_state.1 = auto.clone();
-            return tokio::task::spawn_blocking(move || auto.set_auto_proxy())
-                .await?
-                .map_err(anyhow::Error::from);
+            guard.set_guard_type(GuardType::Autoproxy(auto.clone()));
+            let written = tokio::task::spawn_blocking(move || auto.set_auto_proxy()).await?;
+            // Also after a failed write: the guard tries again.
+            Self::start_guard(&mut guard, &Config::verge().await.latest_arc()).await;
+            return written.map_err(anyhow::Error::from);
         }
 
         // 直接关闭所有代理
@@ -601,15 +625,36 @@ mod tests {
     use super::{
         AuthoritativeState, BYPASS_SEPARATOR, DEFAULT_BYPASS, OsProxyState, ProxyApplyStep, SystemProxyStateUnknown,
         authoritative_state, authoritative_state_from, classify_os_proxy_state, disable_both,
-        disable_until_the_last_write_is_ours, first_failure, format_bypass, is_step_needed, proxy_apply_steps,
-        recover_from_failed_write, target_is_already_in_place,
+        disable_until_the_last_write_is_ours, first_failure, format_bypass, guard_interval, is_guarded, is_step_needed,
+        proxy_apply_steps, recover_from_failed_write, target_is_already_in_place,
     };
+    use crate::config::IVerge;
     use parking_lot::Mutex;
     use std::collections::VecDeque;
     use sysproxy::{Autoproxy, Sysproxy};
 
     #[cfg(target_os = "macos")]
     use super::skip_without_network_service;
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_ai_script_is_put_back_whatever_the_setting_for_the_proxy_says() {
+        let verge = |ai: bool, proxy: bool, guard: bool| IVerge {
+            origami_ai_only: Some(ai),
+            enable_system_proxy: Some(proxy),
+            enable_proxy_guard: Some(guard),
+            proxy_guard_duration: Some(60),
+            ..IVerge::default()
+        };
+        assert!(is_guarded(&verge(true, false, false)));
+        assert!(is_guarded(&verge(true, true, false)));
+        assert!(guard_interval(&verge(true, true, false)).as_secs() <= 10);
+
+        assert!(is_guarded(&verge(false, true, true)));
+        assert!(!is_guarded(&verge(false, true, false)));
+        assert!(!is_guarded(&verge(false, false, true)));
+        assert_eq!(guard_interval(&verge(false, true, true)).as_secs(), 60);
+    }
 
     #[cfg(target_os = "macos")]
     #[test]

@@ -185,6 +185,13 @@ pub fn origami_take_turned_off_at_start() -> bool {
     crate::feat::take_turned_off_at_start()
 }
 
+/// OrigamiVPN: what happens to an AI site a browser opens now.
+#[tauri::command]
+#[specta::specta]
+pub async fn origami_get_ai_way() -> crate::core::ai_guard::AiWay {
+    crate::core::ai_guard::ai_way().await
+}
+
 /// OrigamiVPN: what the start did about damaged settings files, once, for the window to say.
 #[tauri::command]
 #[specta::specta]

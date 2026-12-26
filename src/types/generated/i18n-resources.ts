@@ -356,6 +356,7 @@ export interface TranslationResources {
       }
       home: {
         ai: {
+          bypassed: string
           closed: string
           through: string
         }

@@ -43,6 +43,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::origami_get_link_state,
             cmd::origami_take_turned_off_at_start,
             cmd::origami_take_start_notices,
+            cmd::origami_get_ai_way,
             cmd::origami_take_new_subscription,
             cmd::origami_get_clock_skew,
             cmd::origami_refresh_usage,

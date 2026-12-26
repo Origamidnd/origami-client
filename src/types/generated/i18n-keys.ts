@@ -301,6 +301,7 @@ export const translationKeys = [
   'origami.home.clock.who',
   'origami.home.ai.through',
   'origami.home.ai.closed',
+  'origami.home.ai.bypassed',
   'origami.welcome.title',
   'origami.welcome.lead',
   'origami.welcome.login',

@@ -835,6 +835,16 @@ async fn look_at_tun<E: Env>(env: &E) {
     }
 }
 
+/// The network adapter is asked for and works, so all programs go through the core.
+pub async fn is_tun_up() -> bool {
+    let is_wanted = crate::config::Config::verge()
+        .await
+        .latest_arc()
+        .enable_tun_mode
+        .unwrap_or(false);
+    is_wanted && crate::core::runstate::RUN_STATE.state().tun_capable() && TUN_READY.load(Ordering::Relaxed)
+}
+
 /// The TUN is about to be switched on: nothing is protected until the core confirms it.
 pub async fn tun_requested() {
     TUN_SWITCHING.store(true, Ordering::Release);

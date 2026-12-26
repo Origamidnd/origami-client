@@ -329,6 +329,10 @@ export async function origamiTakeNewSubscription() {
   return commands.origamiTakeNewSubscription()
 }
 
+export async function origamiGetAiWay() {
+  return commands.origamiGetAiWay()
+}
+
 export async function origamiTakeStartNotices() {
   return commands.origamiTakeStartNotices()
 }

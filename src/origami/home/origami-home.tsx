@@ -6,6 +6,7 @@ import { getVersion } from 'tauri-plugin-mihomo-api'
 import { BaseErrorBoundary } from '@/components/base'
 import { useProfiles } from '@/hooks/use-profiles'
 import { useVerge } from '@/hooks/use-verge'
+import { origamiGetAiWay } from '@/services/cmds'
 import { showNotice } from '@/services/notice-service'
 import { useQuery } from '@/services/query-client'
 import { openExternalUrl } from '@/utils/open-external-url'
@@ -36,17 +37,20 @@ import { Welcome } from './welcome'
 const LONG_WORD = 12
 
 /** The link watch looks at the core only while the VPN is on, and AI sites need it with the VPN off. */
-const useCoreAnswers = (enabled: boolean) =>
+const useAiWay = (enabled: boolean) =>
   useQuery({
-    queryKey: ['origamiCoreAnswers'],
-    queryFn: () =>
-      getVersion().then(
-        () => true,
-        () => false,
-      ),
+    queryKey: ['origamiAiWay'],
+    queryFn: async () => {
+      const way = await origamiGetAiWay()
+      if (way !== 'through') return way
+      return getVersion().then(
+        () => way,
+        () => 'closed' as const,
+      )
+    },
     enabled,
     refetchInterval: 5000,
-  }).data ?? true
+  }).data ?? 'through'
 
 const StateFrame = ({
   state,
@@ -68,12 +72,8 @@ const StateFrame = ({
   const needsService = mode === 'tun' && tunNeedsService
   const { verge } = useVerge()
   const aiOnly = isAiOnly(verge)
-  const coreAnswers = useCoreAnswers(aiOnly && !connected)
-  const direct = useDirectMode()
-  const hasServers = useLinkState() !== 'noServers'
-  const note = aiOnly
-    ? aiNote(state, coreAnswers && hasServers && !direct)
-    : null
+  const aiWay = useAiWay(aiOnly)
+  const note = aiOnly ? aiNote(state, aiWay) : null
 
   const word = t(`origami.home.state.${state}`)
   const line =

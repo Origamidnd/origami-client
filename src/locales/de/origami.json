@@ -128,7 +128,8 @@
     },
     "ai": {
       "through": "AI sites still go only through the VPN.",
-      "closed": "AI sites stay closed until the VPN works."
+      "closed": "AI sites stay closed until the VPN works.",
+      "bypassed": "Another program changed the system proxy settings, so AI sites may open directly now. OrigamiVPN is putting the protection back."
     }
   },
   "welcome": {

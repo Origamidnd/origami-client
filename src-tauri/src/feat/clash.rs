@@ -61,6 +61,7 @@ pub async fn change_clash_mode(mode: String) -> Result<(), String> {
     let json_value = serde_json::json!({
         "mode": mode
     });
+    let _shut = crate::core::ai_guard::shut_while_switching();
     if let Err(err) = handle::Handle::mihomo().patch_base_config(&json_value).await {
         logging!(error, Type::Core, "change clash mode failed: {err}");
         return Err(err.to_string().into());

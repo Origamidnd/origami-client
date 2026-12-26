@@ -39,20 +39,25 @@ describe('isBrowserScript', () => {
 
 describe('aiNote', () => {
   it('says AI sites are closed when they have no way through the VPN', () => {
-    expect(aiNote('off')).toBe('through')
-    expect(aiNote('noTun')).toBe('through')
-    expect(aiNote('down')).toBe('closed')
-    expect(aiNote('expired')).toBe('closed')
-    expect(aiNote('noServers')).toBe('closed')
+    expect(aiNote('off', 'through')).toBe('through')
+    expect(aiNote('noTun', 'through')).toBe('through')
+    expect(aiNote('down', 'through')).toBe('closed')
+    expect(aiNote('expired', 'through')).toBe('closed')
+    expect(aiNote('noServers', 'closed')).toBe('closed')
     // The core would send them direct, so the door to it is shut.
-    expect(aiNote('direct')).toBe('closed')
-    expect(aiNote('on')).toBe(null)
-    expect(aiNote('noInternet')).toBe(null)
+    expect(aiNote('direct', 'closed')).toBe('closed')
+    expect(aiNote('on', 'through')).toBe(null)
+    expect(aiNote('noInternet', 'through')).toBe(null)
   })
 
   it('says AI sites are closed when the core cannot pass them with the VPN off', () => {
-    expect(aiNote('off', false)).toBe('closed')
-    expect(aiNote('noTun', false)).toBe('closed')
-    expect(aiNote('on', false)).toBe(null)
+    expect(aiNote('off', 'closed')).toBe('closed')
+    expect(aiNote('noTun', 'closed')).toBe('closed')
+    expect(aiNote('on', 'closed')).toBe(null)
+  })
+
+  it('promises nothing while another program keeps our script out', () => {
+    for (const state of ['off', 'on', 'down', 'direct'] as const)
+      expect(aiNote(state, 'bypassed')).toBe('bypassed')
   })
 })

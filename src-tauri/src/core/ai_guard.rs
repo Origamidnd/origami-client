@@ -9,17 +9,27 @@
 //! there as long as the app is. Only AI sites go through it, since behind it the core cannot tell
 //! which program is asking.
 use crate::{
-    config::{IVerge, MixedPort},
+    config::{Config, IVerge, MixedPort, coverage},
+    core::handle::Handle,
     process::AsyncHandler,
 };
 use clash_verge_logging::{Type, logging};
 use serde::Deserialize;
-use std::{net::Ipv4Addr, sync::LazyLock, time::Duration};
+use std::{
+    mem::DropGuard,
+    net::Ipv4Addr,
+    sync::{
+        LazyLock,
+        atomic::{AtomicU32, Ordering},
+    },
+    time::Duration,
+};
+use tauri_plugin_mihomo::models::{Proxies, ProxyType};
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _, copy_bidirectional},
     net::{TcpListener, TcpStream},
-    sync::OnceCell,
-    time::timeout,
+    sync::{Notify, OnceCell},
+    time::{sleep, timeout},
 };
 
 const AI_SITES_JSON: &str = include_str!("../../../src/origami/ai/ai-sites.json");
@@ -36,13 +46,20 @@ pub static AI_SITES: LazyLock<AiSites> = LazyLock::new(|| serde_json::from_str(A
 static DOOR: OnceCell<u16> = OnceCell::const_new();
 const CLOSED: &[u8] = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 const REQUEST_WAIT: Duration = Duration::from_secs(5);
+/// A live core answers a request for a tunnel at once, before it looks for a server.
+const FIRST_ANSWER_WAIT: Duration = Duration::from_secs(10);
+const ASK_CORE_WAIT: Duration = Duration::from_secs(3);
+
+// How many mode changes are under way, and the call for the open connections to end.
+static SWITCHING: AtomicU32 = AtomicU32::new(0);
+static LET_GO: Notify = Notify::const_new();
 
 /// The door's port; opened on the first call and kept until the app closes.
 pub async fn door_port() -> std::io::Result<u16> {
     DOOR.get_or_try_init(|| async {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let port = listener.local_addr()?.port();
-        AsyncHandler::spawn(move || keep_door(listener, MixedPort::desired));
+        AsyncHandler::spawn(move || keep_door(listener, way));
         logging!(info, Type::Core, "the AI door is open on port {port}");
         Ok(port)
     })
@@ -50,31 +67,190 @@ pub async fn door_port() -> std::io::Result<u16> {
     .copied()
 }
 
-async fn keep_door<F, Fut>(listener: TcpListener, core_port: F)
+/// The core changes its mode before the app writes that down, so the door is shut in between. What
+/// is open goes as well: the core picks the way for each request of a plain HTTP connection anew.
+pub fn shut_while_switching() -> impl Drop {
+    SWITCHING.fetch_add(1, Ordering::SeqCst);
+    LET_GO.notify_waiters();
+    DropGuard::new((), |()| {
+        SWITCHING.fetch_sub(1, Ordering::SeqCst);
+    })
+}
+
+/// The core's port while the core would send an AI site through the VPN, nothing while it would not.
+pub async fn way() -> Option<u16> {
+    if SWITCHING.load(Ordering::SeqCst) > 0 {
+        return None;
+    }
+    let runtime = Config::runtime().await.data_arc();
+    let clash = Config::clash().await.data_arc();
+    let mode = clash.0.get("mode").and_then(|mode| mode.as_str()).unwrap_or("rule");
+    let is_open = match way_by_mode(mode, runtime.config.as_ref().is_none_or(coverage::can_protect)) {
+        ByMode::Open => true,
+        ByMode::Shut => false,
+        ByMode::AskCore => matches!(
+            timeout(ASK_CORE_WAIT, Handle::mihomo().get_proxies()).await,
+            Ok(Ok(proxies)) if leads_out(&proxies, "GLOBAL", 0)
+        ),
+    };
+    if is_open {
+        Some(MixedPort::desired().await)
+    } else {
+        None
+    }
+}
+
+/// What happens to an AI site a browser opens now, for the window to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AiWay {
+    Through,
+    Closed,
+    /// Another program took our script out of the system, and nothing else holds AI sites.
+    Bypassed,
+}
+
+pub async fn ai_way() -> AiWay {
+    let has_adapter = crate::core::link_watch::is_tun_up().await;
+    let script = tokio::task::spawn_blocking(sysproxy::Autoproxy::get_auto_proxy).await;
+    let is_script_there = match script {
+        Ok(Ok(auto)) => is_our_script(&auto),
+        // Could not be read: that says nothing about it.
+        _ => true,
+    };
+    way_now(is_script_there, has_adapter, way().await.is_some())
+}
+
+const fn way_now(is_script_there: bool, has_adapter: bool, is_open: bool) -> AiWay {
+    match (is_script_there, is_open) {
+        (true, false) => AiWay::Closed,
+        (true, true) => AiWay::Through,
+        // The rules of the core hold AI sites, as long as it goes by them.
+        (false, true) if has_adapter => AiWay::Through,
+        (false, _) => AiWay::Bypassed,
+    }
+}
+
+fn is_our_script(auto: &sysproxy::Autoproxy) -> bool {
+    auto.enable && auto.url.starts_with("http://127.0.0.1:") && auto.url.contains("/commands/ai/")
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum ByMode {
+    Open,
+    Shut,
+    /// "Global" sends everything to what is picked there, and that can be "direct".
+    AskCore,
+}
+
+const fn way_by_mode(mode: &str, can_protect: bool) -> ByMode {
+    if !can_protect || mode.eq_ignore_ascii_case("direct") {
+        ByMode::Shut
+    } else if mode.eq_ignore_ascii_case("global") {
+        ByMode::AskCore
+    } else {
+        ByMode::Open
+    }
+}
+
+/// Whether what is picked in the group ends at a server, through any groups in between.
+fn leads_out(proxies: &Proxies, name: &str, depth: u8) -> bool {
+    let Some(proxy) = proxies.proxies.get(name).filter(|_| depth < 16) else {
+        return false;
+    };
+    match proxy.proxy_type {
+        ProxyType::Direct | ProxyType::Pass | ProxyType::PassRule | ProxyType::Compatible | ProxyType::Dns => false,
+        // It uses its members in turn.
+        ProxyType::LoadBalance => proxy
+            .all
+            .as_ref()
+            .is_some_and(|all| !all.is_empty() && all.iter().all(|member| leads_out(proxies, member, depth + 1))),
+        ProxyType::Selector | ProxyType::URLTest | ProxyType::Fallback | ProxyType::Relay => {
+            proxy.now.as_ref().is_some_and(|now| leads_out(proxies, now, depth + 1))
+        }
+        _ => true,
+    }
+}
+
+async fn keep_door<F, Fut>(listener: TcpListener, way: F)
 where
     F: Fn() -> Fut + Copy + Send + 'static,
-    Fut: Future<Output = u16> + Send,
+    Fut: Future<Output = Option<u16>> + Send,
 {
     loop {
         match listener.accept().await {
             Ok((client, _)) => {
-                tokio::spawn(async move { pass_on(client, core_port().await).await });
+                tokio::spawn(async move { pass_on(client, way).await });
             }
             // Out of handles, say: the next one may do.
-            Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
+            Err(_) => sleep(Duration::from_millis(200)).await,
         }
     }
 }
 
-async fn pass_on(mut client: TcpStream, core_port: u16) {
-    if let Ok(mut core) = TcpStream::connect((Ipv4Addr::LOCALHOST, core_port)).await {
-        let _ = copy_bidirectional(&mut client, &mut core).await;
-        return;
+async fn pass_on<F, Fut>(mut client: TcpStream, way: F)
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = Option<u16>>,
+{
+    // Registered before the look at the mode, so a change right after it is not missed.
+    let mut let_go = std::pin::pin!(LET_GO.notified());
+    let_go.as_mut().enable();
+
+    let core = match way().await {
+        Some(port) => TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.ok(),
+        None => None,
+    };
+    let Some(mut core) = core else {
+        let _ = timeout(REQUEST_WAIT, client.read(&mut [0; 4096])).await;
+        return say_closed(client).await;
+    };
+    let is_answered = tokio::select! {
+        is_answered = first_answer(&mut client, &mut core) => is_answered,
+        () = &mut let_go => false,
+    };
+    if !is_answered {
+        return say_closed(client).await;
     }
-    // An answer, not a drop: a dropped connection is what sends .NET programs around.
-    let _ = timeout(REQUEST_WAIT, client.read(&mut [0; 4096])).await;
+    tokio::select! {
+        _ = copy_bidirectional(&mut client, &mut core) => {}
+        () = let_go => {}
+    }
+}
+
+/// An answer, not a drop: a dropped connection is what sends .NET programs around.
+async fn say_closed(mut client: TcpStream) {
     let _ = client.write_all(CLOSED).await;
     let _ = client.shutdown().await;
+}
+
+/// Passes the request on and the first bytes of the answer back; false when the core gave none. A
+/// hung core keeps its port open, and one that dies takes the connection with it.
+async fn first_answer(client: &mut TcpStream, core: &mut TcpStream) -> bool {
+    let (mut from_client, mut from_core) = ([0; 4096], [0; 4096]);
+    let mut is_asked = false;
+    loop {
+        tokio::select! {
+            read = client.read(&mut from_client) => match read {
+                Ok(size) if size > 0 => {
+                    if core.write_all(&from_client[..size]).await.is_err() {
+                        return false;
+                    }
+                    is_asked = true;
+                }
+                // The program has gone, or has nothing more to say before the answer.
+                _ => return false,
+            },
+            read = core.read(&mut from_core) => {
+                return match read {
+                    Ok(size) if size > 0 => client.write_all(&from_core[..size]).await.is_ok(),
+                    _ => false,
+                };
+            }
+            // Browsers open connections ahead and stay silent for a while: that is not a hung core.
+            () = sleep(FIRST_ANSWER_WAIT), if is_asked => return false,
+        }
+    }
 }
 
 /// Where the script sends what is not an AI site.
@@ -267,7 +443,7 @@ mod tests {
         let core_port = core.local_addr().unwrap().port();
         let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let port = door.local_addr().unwrap().port();
-        tokio::spawn(keep_door(door, move || std::future::ready(core_port)));
+        tokio::spawn(keep_door(door, move || std::future::ready(Some(core_port))));
 
         let served = tokio::spawn(async move {
             let (mut stream, _) = core.accept().await.unwrap();
@@ -280,6 +456,106 @@ mod tests {
 
         // The core is gone together with its port, the door is not.
         assert!(ask(port).await.starts_with("HTTP/1.1 503"));
+    }
+
+    async fn door_to(core_port: u16) -> u16 {
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = door.local_addr().unwrap().port();
+        tokio::spawn(keep_door(door, move || std::future::ready(Some(core_port))));
+        port
+    }
+
+    #[tokio::test]
+    async fn the_door_is_shut_while_the_core_would_send_ai_sites_direct() {
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = door.local_addr().unwrap().port();
+        tokio::spawn(keep_door(door, || std::future::ready(None)));
+        assert!(ask(port).await.starts_with("HTTP/1.1 503"));
+    }
+
+    #[test]
+    fn a_direct_mode_and_settings_without_servers_shut_the_door() {
+        assert_eq!(way_by_mode("rule", true), ByMode::Open);
+        assert_eq!(way_by_mode("direct", true), ByMode::Shut);
+        assert_eq!(way_by_mode("Direct", true), ByMode::Shut);
+        assert_eq!(way_by_mode("global", true), ByMode::AskCore);
+        for mode in ["rule", "global", "direct"] {
+            assert_eq!(way_by_mode(mode, false), ByMode::Shut);
+        }
+    }
+
+    #[test]
+    fn a_script_taken_out_of_the_system_is_not_called_protection() {
+        assert_eq!(way_now(true, false, true), AiWay::Through);
+        assert_eq!(way_now(true, false, false), AiWay::Closed);
+        assert_eq!(way_now(false, false, true), AiWay::Bypassed);
+        assert_eq!(way_now(false, false, false), AiWay::Bypassed);
+        assert_eq!(way_now(false, true, true), AiWay::Through);
+        assert_eq!(way_now(false, true, false), AiWay::Bypassed);
+
+        let script = |enable: bool, url: &str| sysproxy::Autoproxy {
+            enable,
+            url: url.into(),
+        };
+        let ours = script_url(33331, 40001, 7897, Rest::Direct);
+        assert!(is_our_script(&script(true, &ours)));
+        assert!(!is_our_script(&script(false, &ours)));
+        assert!(!is_our_script(&script(
+            true,
+            "http://proxy.example/commands/ai/1/2/vpn"
+        )));
+        assert!(!is_our_script(&script(true, "")));
+    }
+
+    #[test]
+    fn global_leads_out_only_when_its_choice_ends_at_a_server() {
+        let with_global_on = |now: &str| -> Proxies {
+            serde_json::from_value(serde_json::json!({ "proxies": {
+                "GLOBAL": { "type": "Selector", "now": now, "all": ["DIRECT", "Auto", "Mixed", "Straight", "Loop"] },
+                "Auto": { "type": "URLTest", "now": "SE", "all": ["SE"] },
+                "Straight": { "type": "Selector", "now": "DIRECT", "all": ["SE", "DIRECT"] },
+                "Mixed": { "type": "LoadBalance", "all": ["SE", "DIRECT"] },
+                "Loop": { "type": "Selector", "now": "Loop", "all": ["Loop"] },
+                "SE": { "type": "Vless" },
+                "DIRECT": { "type": "Direct" },
+            }}))
+            .unwrap()
+        };
+        for (now, leads) in [
+            ("SE", true),
+            ("Auto", true),
+            ("DIRECT", false),
+            ("Straight", false),
+            ("Mixed", false),
+            ("Loop", false),
+            ("gone", false),
+        ] {
+            assert_eq!(leads_out(&with_global_on(now), "GLOBAL", 0), leads, "{now}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_core_that_dies_before_it_answers_is_a_closed_door_not_a_drop() {
+        let core = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = door_to(core.local_addr().unwrap().port()).await;
+        tokio::spawn(async move {
+            let (mut stream, _) = core.accept().await.unwrap();
+            let _ = stream.read(&mut [0; 256]).await;
+        });
+        let answer = ask(port).await;
+        assert!(answer.starts_with("HTTP/1.1 503"), "the program got {answer:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hung_core_is_a_closed_door_in_the_end() {
+        let core = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = door_to(core.local_addr().unwrap().port()).await;
+        let answer = timeout(Duration::from_secs(60), ask(port)).await;
+        assert!(
+            answer.is_ok_and(|text| text.starts_with("HTTP/1.1 503")),
+            "it waits for ever"
+        );
+        drop(core);
     }
 
     #[test]

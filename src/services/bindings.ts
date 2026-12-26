@@ -85,6 +85,8 @@ export const commands = {
   /**  OrigamiVPN: what the start did about damaged settings files, once, for the window to say. */
   origamiTakeStartNotices: () =>
     __TAURI_INVOKE<StartNotice[]>('origami_take_start_notices'),
+  /**  OrigamiVPN: what happens to an AI site a browser opens now. */
+  origamiGetAiWay: () => __TAURI_INVOKE<AiWay>('origami_get_ai_way'),
   /**  OrigamiVPN: the subscription a link has just added, once, for the window that settles it. */
   origamiTakeNewSubscription: () =>
     __TAURI_INVOKE<string | null>('origami_take_new_subscription'),
@@ -239,6 +241,13 @@ export const commands = {
 }
 
 /* Types */
+/**  What happens to an AI site a browser opens now, for the window to say. */
+export type AiWay =
+  | 'through'
+  | 'closed'
+  /**  Another program took our script out of the system, and nothing else holds AI sites. */
+  | 'bypassed'
+
 export type AutoProxy = {
   enable: boolean
   url: string

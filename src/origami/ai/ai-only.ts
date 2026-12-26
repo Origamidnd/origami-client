@@ -1,3 +1,4 @@
+import type { AiWay } from '@/services/bindings'
 import getSystem from '@/utils/get-system'
 
 import type { HomeState } from '../home/home-state'
@@ -25,18 +26,15 @@ export const isBrowserScript = (
 
 /**
  * What Home adds about AI sites while the switch is on, or nothing where it is plain already.
- * `canPass`: the core answers, has servers and is not told to send everything direct. Otherwise the
- * door for AI sites is shut (core/ai_guard.rs).
+ * `way`: what the door for AI sites does now, or that they do not come to it (core/ai_guard.rs).
  */
-export const aiNote = (
-  state: HomeState,
-  canPass = true,
-): 'through' | 'closed' | null => {
+export const aiNote = (state: HomeState, way: AiWay): AiWay | null => {
+  if (way === 'bypassed') return way
   switch (state) {
     // Only the rest of the traffic goes past the core.
     case 'off':
     case 'noTun':
-      return canPass ? 'through' : 'closed'
+      return way
     case 'down':
     case 'conflict':
     case 'noServers':
