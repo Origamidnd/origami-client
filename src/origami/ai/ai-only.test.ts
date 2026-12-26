@@ -48,4 +48,10 @@ describe('aiNote', () => {
     expect(aiNote('on')).toBe(null)
     expect(aiNote('noInternet')).toBe(null)
   })
+
+  it('says AI sites are closed when the core is down with the VPN off', () => {
+    expect(aiNote('off', false)).toBe('closed')
+    expect(aiNote('noTun', false)).toBe('closed')
+    expect(aiNote('on', false)).toBe(null)
+  })
 })

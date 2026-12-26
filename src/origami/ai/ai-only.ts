@@ -26,12 +26,13 @@ export const isBrowserScript = (
 /** What Home adds about AI sites while the switch is on, or nothing where it is plain already. */
 export const aiNote = (
   state: HomeState,
+  coreAnswers = true,
 ): 'through' | 'closed' | 'direct' | null => {
   switch (state) {
-    // The core works, only the rest of the traffic goes past it.
+    // Only the rest of the traffic goes past the core, as long as there is one.
     case 'off':
     case 'noTun':
-      return 'through'
+      return coreAnswers ? 'through' : 'closed'
     case 'down':
     case 'conflict':
     case 'onlyTelegram':

@@ -512,7 +512,11 @@ const handlers: Record<string, (args: any) => unknown> = {
     'mixed-port': 7897,
     mixedPort: 7897,
   }),
-  'plugin:mihomo|get_version': () => ({ meta: true, version: 'v1.19.0' }),
+  // `?nocore=1`: the core does not answer.
+  'plugin:mihomo|get_version': () => {
+    if (params.get('nocore') === '1') throw new Error('no core')
+    return { meta: true, version: 'v1.19.0' }
+  },
   // `?link=down|noInternet`; read from `params`, since preview.ts drops the query from the URL.
   origami_get_link_state: () => params.get('link') ?? 'ok',
   // clock=ahead / clock=behind opens with the wrong-clock warning on the home screen.

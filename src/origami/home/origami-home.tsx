@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { getVersion } from 'tauri-plugin-mihomo-api'
 
 import { BaseErrorBoundary } from '@/components/base'
 import { useProfiles } from '@/hooks/use-profiles'
 import { useVerge } from '@/hooks/use-verge'
 import { showNotice } from '@/services/notice-service'
+import { useQuery } from '@/services/query-client'
 import { openExternalUrl } from '@/utils/open-external-url'
 
 import { aiNote, isAiOnly } from '../ai/ai-only'
@@ -32,6 +34,19 @@ import { Welcome } from './welcome'
 // Long words take the smaller size so the band keeps its height in every state.
 const LONG_WORD = 12
 
+/** The link watch looks at the core only while the VPN is on, and AI sites need it with the VPN off. */
+const useCoreAnswers = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['origamiCoreAnswers'],
+    queryFn: () =>
+      getVersion().then(
+        () => true,
+        () => false,
+      ),
+    enabled,
+    refetchInterval: 5000,
+  }).data ?? true
+
 const StateFrame = ({
   state,
   busy,
@@ -50,7 +65,9 @@ const StateFrame = ({
   const backToRule = useBackToRule()
   const needsService = mode === 'tun' && tunNeedsService
   const { verge } = useVerge()
-  const note = isAiOnly(verge) ? aiNote(state) : null
+  const aiOnly = isAiOnly(verge)
+  const coreAnswers = useCoreAnswers(aiOnly && !connected)
+  const note = aiOnly ? aiNote(state, coreAnswers) : null
 
   const word = t(`origami.home.state.${state}`)
   const line =
