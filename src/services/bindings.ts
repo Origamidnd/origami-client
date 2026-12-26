@@ -253,6 +253,8 @@ export type AiWay =
   | 'closed'
   /**  Another program took our script out of the system, and nothing else holds AI sites. */
   | 'bypassed'
+  /**  Browsers do not look at the system's proxy on this desktop, so the script holds nothing. */
+  | 'unsupported'
 
 export type AutoProxy = {
   enable: boolean

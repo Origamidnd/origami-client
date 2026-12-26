@@ -149,13 +149,23 @@ pub(super) async fn apply(config_write: &MutexGuard<'_, ()>, patch: Patch<'_>, e
     .await;
     if let Err(error) = result {
         transaction.rollback();
-        if !Arc::ptr_eq(&original_runtime, &runtime.data_arc()) {
-            announce(Refresh::Clash);
+        let has_core_new_settings = !Arc::ptr_eq(&original_runtime, &runtime.data_arc());
+        if has_core_new_settings {
             // The Core already loaded this runtime; restoring its file would only hide that state.
             let runtime_path = crate::utils::dirs::app_home_dir()?.join(crate::constants::files::RUNTIME_CONFIG);
             snapshots.retain(|snapshot| snapshot.path != runtime_path);
         }
-        return match restore_files(&snapshots).await {
+        let restored = restore_files(&snapshots).await;
+        if has_core_new_settings {
+            // OrigamiVPN: the switch is back where it was, and the core has to be as well: without the
+            // rules for AI sites, say, they would go direct with "only through the VPN" on.
+            let reloaded = Box::pin(manager.update_config_in_patch(&update)).await;
+            announce(Refresh::Clash);
+            if let Err(reload_error) = reloaded {
+                return Err(proxy_control::rollback_failure(error, reload_error));
+            }
+        }
+        return match restored {
             Ok(()) => Err(error),
             Err(rollback_error) => Err(proxy_control::rollback_failure(error, rollback_error)),
         };

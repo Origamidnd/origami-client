@@ -95,10 +95,16 @@ pub async fn way() -> Option<u16> {
             Ok(Ok(proxies)) if leads_out(&proxies, "GLOBAL", 0)
         ),
     };
-    if is_open {
-        Some(MixedPort::desired().await)
-    } else {
-        None
+    if !is_open {
+        return None;
+    }
+    let port = MixedPort::desired().await;
+    // The core runs on when its port was taken by another program, and that one has its own way.
+    match timeout(ASK_CORE_WAIT, Handle::mihomo().get_base_config()).await {
+        Ok(Ok(config)) if config.mixed_port != port => None,
+        Err(_) => None,
+        // An answer that could not be read says nothing about the port.
+        Ok(_) => Some(port),
     }
 }
 
@@ -110,6 +116,8 @@ pub enum AiWay {
     Closed,
     /// Another program took our script out of the system, and nothing else holds AI sites.
     Bypassed,
+    /// Browsers do not look at the system's proxy on this desktop, so the script holds nothing.
+    Unsupported,
 }
 
 pub async fn ai_way() -> AiWay {
@@ -120,7 +128,38 @@ pub async fn ai_way() -> AiWay {
         // Could not be read: that says nothing about it.
         _ => true,
     };
-    way_now(is_script_there, has_adapter, way().await.is_some())
+    let is_open = way().await.is_some();
+    if !do_browsers_read_the_script() {
+        return match way_now(false, has_adapter, is_open) {
+            AiWay::Bypassed => AiWay::Unsupported,
+            way => way,
+        };
+    }
+    way_now(is_script_there, has_adapter, is_open)
+}
+
+fn do_browsers_read_the_script() -> bool {
+    !cfg!(target_os = "linux") || is_desktop_with_a_proxy(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default())
+}
+
+/// The desktops where Chromium asks the system for its proxy. On the others (Hyprland, Sway, i3,
+/// Xfce) it looks only at the environment variables it was started with.
+fn is_desktop_with_a_proxy(desktop: &str) -> bool {
+    const KNOWN: [&str; 10] = [
+        "gnome",
+        "unity",
+        "cinnamon",
+        "x-cinnamon",
+        "deepin",
+        "pantheon",
+        "ukui",
+        "mate",
+        "budgie",
+        "kde",
+    ];
+    desktop
+        .split(':')
+        .any(|name| KNOWN.contains(&name.to_ascii_lowercase().as_str()))
 }
 
 const fn way_now(is_script_there: bool, has_adapter: bool, is_open: bool) -> AiWay {
@@ -346,6 +385,16 @@ mod tests {
                     .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-'),
                 "{value}"
             );
+        }
+    }
+
+    #[test]
+    fn a_desktop_where_browsers_do_not_ask_the_system_is_not_called_protected() {
+        for desktop in ["GNOME", "ubuntu:GNOME", "KDE", "X-Cinnamon", "Budgie:GNOME"] {
+            assert!(is_desktop_with_a_proxy(desktop), "{desktop}");
+        }
+        for desktop in ["Hyprland", "sway", "i3", "XFCE", "niri", ""] {
+            assert!(!is_desktop_with_a_proxy(desktop), "{desktop}");
         }
     }
 
