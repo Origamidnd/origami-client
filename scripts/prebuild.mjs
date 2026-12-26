@@ -9,6 +9,7 @@ import AdmZip from 'adm-zip'
 import { HttpsProxyAgent } from 'https-proxy-agent'
 import { extract } from 'tar'
 
+import { checkPinned } from './pinned-downloads.mjs'
 import { resolveServiceRelease } from './service-release.mjs'
 import { log_debug, log_error, log_info, log_success } from './utils.mjs'
 
@@ -274,10 +275,12 @@ function mihomo() {
     exeFile: `${name}${isWin ? '.exe' : ''}`,
     zipFile: `${name}-${META_VERSION}.${urlExt}`,
     downloadURL: `${META_URL_PREFIX}/${META_VERSION}/${name}-${META_VERSION}.${urlExt}`,
+    // Another version through MIHOMO_VERSION is for a test build only.
+    pinned: META_VERSION === PINNED_META_VERSION,
   }
 }
 
-async function downloadFile(url, outPath) {
+async function downloadFile(url, outPath, { pinned = false } = {}) {
   const options = {}
   const httpProxy =
     process.env.HTTP_PROXY ||
@@ -299,6 +302,7 @@ async function downloadFile(url, outPath) {
   }
 
   const buf = Buffer.from(await response.arrayBuffer())
+  if (pinned) checkPinned(url, buf)
   await fsp.mkdir(path.dirname(outPath), { recursive: true })
 
   if (url.endsWith('.gz') || url.endsWith('.tgz')) {
@@ -322,7 +326,7 @@ async function downloadFile(url, outPath) {
 }
 
 async function resolveSidecar(binInfo) {
-  const { name, targetFile, zipFile, exeFile, downloadURL } = binInfo
+  const { name, targetFile, zipFile, exeFile, downloadURL, pinned } = binInfo
   const sidecarPath = path.join(SIDECAR_DIR, targetFile)
   await fsp.mkdir(SIDECAR_DIR, { recursive: true })
 
@@ -338,7 +342,7 @@ async function resolveSidecar(binInfo) {
 
   try {
     if (!fs.existsSync(tempZip)) {
-      await downloadFile(downloadURL, tempZip)
+      await downloadFile(downloadURL, tempZip, { pinned })
     }
 
     if (zipFile.endsWith('.zip')) {
@@ -410,7 +414,7 @@ async function resolveSidecar(binInfo) {
 }
 
 async function resolveResource(binInfo) {
-  const { file, downloadURL, localPath, dir } = binInfo
+  const { file, downloadURL, localPath, dir, pinned } = binInfo
   const baseDir = dir ?? RESOURCES_DIR
   const targetPath = path.join(baseDir, file)
 
@@ -425,7 +429,7 @@ async function resolveResource(binInfo) {
       return
     }
     await fsp.mkdir(baseDir, { recursive: true })
-    await downloadFile(downloadURL, targetPath)
+    await downloadFile(downloadURL, targetPath, { pinned })
     await updateHashCache(targetPath)
   }
 
@@ -459,7 +463,7 @@ const resolvePlugin = async () => {
   if (!FORCE && fs.existsSync(pluginPath)) return
   try {
     if (!fs.existsSync(tempZip)) {
-      await downloadFile(url, tempZip)
+      await downloadFile(url, tempZip, { pinned: true })
     }
     const zip = new AdmZip(tempZip)
     zip
@@ -612,7 +616,7 @@ async function resolveServiceBundle() {
   await fsp.mkdir(SERVICE_DIR, { recursive: true })
 
   try {
-    await downloadFile(downloadURL, tempArchive)
+    await downloadFile(downloadURL, tempArchive, { pinned: true })
 
     if (platform === 'win32') {
       const zip = new AdmZip(tempArchive)
@@ -695,6 +699,7 @@ const resolveEnableLoopback = () =>
   resolveResource({
     file: 'enableLoopback.exe',
     downloadURL: `https://github.com/Kuingsmile/uwp-tool/releases/download/latest/enableLoopback.exe`,
+    pinned: true,
   })
 
 const resolveSetDnsScript = () =>

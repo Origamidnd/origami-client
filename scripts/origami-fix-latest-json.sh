@@ -9,8 +9,10 @@ set -euo pipefail
 repo=$1 tag=$2 in=$3 out=$4 notes=${5:-}
 
 # The release is still a draft, so it is found by tag among all releases, not by /releases/tags/<tag>.
+# --jq runs on every page of the list by itself, so the pages are put together after it.
 assets=$(gh api "repos/$repo/releases" --paginate \
-  --jq "[.[] | select(.tag_name == \"$tag\") | .assets[] | {key: (.id | tostring), value: .name}] | from_entries")
+  --jq ".[] | select(.tag_name == \"$tag\") | .assets[] | {key: (.id | tostring), value: .name}" |
+  jq -s 'from_entries')
 
 if [[ -n $notes ]]; then
   notes_text=$(cat "$notes")
