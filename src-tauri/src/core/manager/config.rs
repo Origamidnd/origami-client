@@ -5,15 +5,17 @@ use crate::{
     config::{Config, IProfiles, mihomo_yaml, profiles::save_profiles, runtime::IRuntime},
     constants::timing,
     core::{
-        handle,
+        ai_guard, handle,
         validate::{CoreConfigValidator, ValidationOutcome, ValidationSkipReason},
     },
+    enhance::use_ai_only,
     utils::{dirs, help},
 };
 use anyhow::{Result, anyhow};
 use clash_verge_draft::DraftTransaction;
 use clash_verge_logging::{Type, logging};
 use clash_verge_service_ipc::StageRuntimeOutcome;
+use serde_yaml_ng::Mapping;
 use std::{
     collections::HashSet,
     mem::DropGuard,
@@ -130,6 +132,16 @@ where
     }
 }
 
+/// What the core runs when there is no subscription it can use: no servers, everything goes direct.
+/// AI sites must not, once the person asked for that.
+fn bare_config(clash: &Mapping, ai_only: bool) -> Mapping {
+    if ai_only {
+        use_ai_only(clash.clone())
+    } else {
+        clash.clone()
+    }
+}
+
 impl CoreManager {
     pub(crate) fn claim_config_update(
         &self,
@@ -161,7 +173,8 @@ impl CoreManager {
         use crate::constants::files::RUNTIME_CONFIG;
 
         let runtime_path = dirs::app_home_dir()?.join(RUNTIME_CONFIG);
-        let clash_config = &Config::clash().await.latest_arc().0;
+        let ai_only = ai_guard::is_on(&Config::verge().await.latest_arc());
+        let clash_config = &bare_config(&Config::clash().await.latest_arc().0, ai_only);
 
         Config::runtime().await.edit_draft(|d| {
             *d = IRuntime {
@@ -306,7 +319,14 @@ impl CoreManager {
             return Ok(ValidationOutcome::invalid_from_message(message));
         }
 
-        self.validate_and_apply(transaction).await
+        let outcome = self.validate_and_apply(transaction).await?;
+        if outcome.is_valid() {
+            match profiles {
+                Some(profiles) => Config::keep_whole_file(profiles).await,
+                None => Config::keep_whole_file(&Config::profiles().await.latest_arc()).await,
+            }
+        }
+        Ok(outcome)
     }
 
     pub(crate) async fn update_runtime_config<F>(&self, f: F) -> Result<ValidationOutcome>
@@ -499,6 +519,27 @@ mod tests {
             transaction.rollback();
             assert_eq!(runtime.data_arc().exists_keys.contains("replacement"), replaced);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn without_a_subscription_ai_sites_are_closed_and_not_direct() -> anyhow::Result<()> {
+        let clash = serde_yaml_ng::from_str("mode: rule\nmixed-port: 7897\n")?;
+        let rules = |ai_only| {
+            super::bare_config(&clash, ai_only)
+                .get("rules")
+                .and_then(serde_yaml_ng::Value::as_sequence)
+                .cloned()
+                .unwrap_or_default()
+        };
+        let closed = rules(true);
+        assert!(closed.contains(&"DOMAIN-KEYWORD,claude,REJECT".into()));
+        assert!(
+            closed
+                .iter()
+                .all(|rule| rule.as_str().is_some_and(|rule| rule.ends_with(",REJECT")))
+        );
+        assert!(rules(false).is_empty());
         Ok(())
     }
 

@@ -23,25 +23,28 @@ export const isBrowserScript = (
   auto.url.startsWith(`http://127.0.0.1:${serverPort}/commands/ai/`) &&
   auto.url.endsWith(`/${corePort}/vpn`)
 
-/** What Home adds about AI sites while the switch is on, or nothing where it is plain already. */
+/**
+ * What Home adds about AI sites while the switch is on, or nothing where it is plain already.
+ * `canPass`: the core answers, has servers and is not told to send everything direct. Otherwise the
+ * door for AI sites is shut (core/ai_guard.rs).
+ */
 export const aiNote = (
   state: HomeState,
-  coreAnswers = true,
-): 'through' | 'closed' | 'direct' | null => {
+  canPass = true,
+): 'through' | 'closed' | null => {
   switch (state) {
-    // Only the rest of the traffic goes past the core, as long as there is one.
+    // Only the rest of the traffic goes past the core.
     case 'off':
     case 'noTun':
-      return coreAnswers ? 'through' : 'closed'
+      return canPass ? 'through' : 'closed'
     case 'down':
     case 'conflict':
+    case 'noServers':
+    case 'direct':
     case 'onlyTelegram':
     case 'noTraffic':
     case 'expired':
       return 'closed'
-    // The core itself was told to send everything direct.
-    case 'direct':
-      return 'direct'
     default:
       return null
   }

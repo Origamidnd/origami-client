@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 
-import { DialogRef } from '@/components/base'
+import type { DialogRef } from '@/components/base'
 import { WindowControls } from '@/components/layout/window-controller'
 import { UpdateViewer } from '@/components/setting/mods/update-viewer'
 import { useProfiles } from '@/hooks/use-profiles'
@@ -28,7 +28,7 @@ import { NewSubscriptionDialog } from '../subscription/new-subscription-dialog'
 import { openSupportChat } from '../support-chat'
 import { Ic } from '../ui/icons'
 import { useExpiryReminder } from '../use-expiry-reminder'
-import { useTurnedOffNotice } from '../use-turned-off-notice'
+import { useStartNotices } from '../use-start-notices'
 
 const OS = getSystem()
 
@@ -187,7 +187,7 @@ const Tabs = () => {
 // Background reminders and the dialogs they open: the chrome is mounted while the window is open.
 const BackgroundJobs = () => {
   useExpiryReminder()
-  useTurnedOffNotice()
+  useStartNotices()
   useAutoVariantWatch()
   useSimpleModeSync()
   useLinkBackRefresh()

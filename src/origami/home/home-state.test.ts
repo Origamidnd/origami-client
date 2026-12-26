@@ -55,6 +55,11 @@ describe('homeState', () => {
       homeState({ ...base, connected: true, direct: true, link: 'noInternet' }),
     ).toBe('noInternet')
     expect(homeState({ ...base, direct: true })).toBe('off')
+    // The subscription could not be read: the core has no server to send anything to.
+    const noServers = { ...base, connected: true, link: 'noServers' } as const
+    expect(homeState(noServers)).toBe('noServers')
+    expect(homeState({ ...noServers, direct: true })).toBe('noServers')
+    expect(homeState({ ...noServers, connected: false })).toBe('off')
   })
 
   it('gives a missing adapter a moment before calling it trouble', () => {
@@ -96,6 +101,7 @@ describe('state looks', () => {
     expect(bandTone('noTun')).toBe('danger')
     expect(bandTone('direct')).toBe('danger')
     expect(craneState('noTun')).toBe('down')
+    expect(bandTone('noServers')).toBe('danger')
     expect(craneState('direct')).toBe('down')
     expect(craneState('onlyTelegram')).toBe('expired')
   })

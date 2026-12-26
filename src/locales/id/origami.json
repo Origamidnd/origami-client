@@ -48,7 +48,10 @@
       "onlyTelegram": "Telegram only",
       "onlyTelegramLine": "Nothing else opens through the VPN. The subscription has probably ended: renew it and everything works again.",
       "noTraffic": "Out of traffic",
-      "noTrafficLine": "The VPN lets nothing through, and another server will not help. Renew the subscription and everything works again."
+      "noTrafficLine": "The VPN lets nothing through, and another server will not help. Renew the subscription and everything works again.",
+      "noServers": "VPN does not protect yet",
+      "noServersLine": "The subscription settings could not be read, so sites open directly for now. The app is downloading the subscription again. If that takes more than a couple of minutes, update it on the \"Subscriptions\" tab.",
+      "openSubscription": "Open the subscription"
     },
     "mode": {
       "proxy": "Browser and apps",
@@ -125,8 +128,7 @@
     },
     "ai": {
       "through": "AI sites still go only through the VPN.",
-      "closed": "AI sites stay closed until the VPN works.",
-      "direct": "AI sites open directly too."
+      "closed": "AI sites stay closed until the VPN works."
     }
   },
   "welcome": {
@@ -649,5 +651,11 @@
     "keep": "Keep the previous one",
     "use": "Use the new one",
     "switched": "Switched to the new subscription \"{{name}}\": the previous one has ended"
+  },
+  "startNotice": {
+    "title": "OrigamiVPN: settings recovery",
+    "settingsRestored": "A settings file was damaged, so I put back its last working copy. Check that everything is in place.",
+    "settingsLost": "A settings file was damaged and had no spare copy, so the settings are reset. If the subscription is gone, sign in or add it again.",
+    "subscriptionRestored": "The subscription file was damaged, the VPN runs on the previous copy. The subscription will update by itself."
   }
 }

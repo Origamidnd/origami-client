@@ -101,6 +101,7 @@ async fn resolve_setup() {
 
     // OrigamiVPN: after the core, so the first checks find it running.
     crate::core::link_watch::start();
+    AsyncHandler::spawn(feat::cure_broken_subscription);
 
     Handle::refresh_clash();
     refresh_tray_menu().await;

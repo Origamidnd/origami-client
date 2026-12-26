@@ -1,4 +1,4 @@
-use crate::utils::dirs;
+use crate::utils::{dirs, help};
 use anyhow::{Context as _, Result, bail};
 use std::{io::ErrorKind, path::PathBuf};
 
@@ -34,11 +34,11 @@ pub(crate) async fn restore_files(snapshots: &[FileSnapshot]) -> Result<()> {
     let mut errors = Vec::new();
     for snapshot in snapshots {
         let result = match &snapshot.content {
-            Some(content) => tokio::fs::write(&snapshot.path, content).await,
+            Some(content) => help::write_atomic(&snapshot.path, content).await,
             None => match tokio::fs::remove_file(&snapshot.path).await {
                 Ok(()) => Ok(()),
                 Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-                Err(error) => Err(error),
+                Err(error) => Err(error.into()),
             },
         };
         if let Err(error) = result {

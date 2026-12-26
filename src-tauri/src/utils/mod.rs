@@ -17,6 +17,7 @@ pub mod resolve;
 pub mod schtasks;
 pub mod server;
 pub mod singleton;
+pub mod spare;
 pub mod speed;
 pub(crate) mod startup;
 pub mod tmpl;

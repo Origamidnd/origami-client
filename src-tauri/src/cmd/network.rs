@@ -185,6 +185,13 @@ pub fn origami_take_turned_off_at_start() -> bool {
     crate::feat::take_turned_off_at_start()
 }
 
+/// OrigamiVPN: what the start did about damaged settings files, once, for the window to say.
+#[tauri::command]
+#[specta::specta]
+pub fn origami_take_start_notices() -> Vec<crate::utils::spare::StartNotice> {
+    crate::utils::spare::take_notices()
+}
+
 /// OrigamiVPN: the subscription a link has just added, once, for the window that settles it.
 #[tauri::command]
 #[specta::specta]

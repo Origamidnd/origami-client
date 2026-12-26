@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 import { getVersion } from 'tauri-plugin-mihomo-api'
 
 import { BaseErrorBoundary } from '@/components/base'
@@ -63,11 +64,16 @@ const StateFrame = ({
     useConnection()
   const openServers = useOpenServers()
   const backToRule = useBackToRule()
+  const navigate = useNavigate()
   const needsService = mode === 'tun' && tunNeedsService
   const { verge } = useVerge()
   const aiOnly = isAiOnly(verge)
   const coreAnswers = useCoreAnswers(aiOnly && !connected)
-  const note = aiOnly ? aiNote(state, coreAnswers) : null
+  const direct = useDirectMode()
+  const hasServers = useLinkState() !== 'noServers'
+  const note = aiOnly
+    ? aiNote(state, coreAnswers && hasServers && !direct)
+    : null
 
   const word = t(`origami.home.state.${state}`)
   const line =
@@ -122,6 +128,17 @@ const StateFrame = ({
           >
             <Ic name="chev" />
             {t('origami.home.state.pickServer')}
+          </button>
+        )
+      case 'noServers':
+        return (
+          <button
+            type="button"
+            className="a3-btn a3-btn--lg a3-btn--primary"
+            onClick={() => void navigate('/profile')}
+          >
+            <Ic name="refresh" />
+            {t('origami.home.state.openSubscription')}
           </button>
         )
       case 'direct':
@@ -188,6 +205,7 @@ const StateFrame = ({
             {main}
             {(state === 'down' ||
               state === 'direct' ||
+              state === 'noServers' ||
               state === 'onlyTelegram' ||
               state === 'noTraffic' ||
               (state === 'expired' && connected)) && (

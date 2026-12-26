@@ -12,6 +12,7 @@ export type HomeState =
   | 'noInternet'
   | 'conflict'
   | 'noTun'
+  | 'noServers'
   | 'direct'
   | 'onlyTelegram'
   | 'noTraffic'
@@ -44,6 +45,7 @@ export const homeState = ({
   // does not work before anything else. Off or on, renewing is the one thing that helps.
   if (expired) return 'expired'
   if (!connected) return 'off'
+  if (link === 'noServers') return 'noServers'
   if (link === 'noInternet') return 'noInternet'
   if (direct) return 'direct'
   if (link === 'noTun' && tunGrace) return 'connecting'
@@ -63,6 +65,7 @@ const LOOKS: Record<
   noInternet: { tone: 'warn', crane: 'noInternet' },
   conflict: { tone: 'danger', crane: 'down' },
   noTun: { tone: 'danger', crane: 'down' },
+  noServers: { tone: 'danger', crane: 'down' },
   direct: { tone: 'danger', crane: 'down' },
   onlyTelegram: { tone: 'danger', crane: 'expired' },
   noTraffic: { tone: 'danger', crane: 'expired' },

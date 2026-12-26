@@ -85,6 +85,9 @@ pub enum LinkState {
     NoTun,
     /// The VPN passes Telegram and nothing else: what is left after a subscription ends.
     OnlyTelegram,
+    /// The core runs on settings without a way through the VPN (the subscription could not be read):
+    /// everything goes direct, and every check passes.
+    NoServers,
 }
 
 impl LinkState {
@@ -96,6 +99,7 @@ impl LinkState {
             Self::Conflict => 3,
             Self::NoTun => 4,
             Self::OnlyTelegram => 5,
+            Self::NoServers => 6,
         }
     }
 
@@ -106,6 +110,7 @@ impl LinkState {
             3 => Self::Conflict,
             4 => Self::NoTun,
             5 => Self::OnlyTelegram,
+            6 => Self::NoServers,
             _ => Self::Ok,
         }
     }
@@ -114,13 +119,15 @@ impl LinkState {
 static STATE: AtomicU8 = AtomicU8::new(0);
 // Not ready until the core has said so.
 static TUN_READY: AtomicBool = AtomicBool::new(false);
+static HAS_SERVERS: AtomicBool = AtomicBool::new(true);
 // The switch is being turned on: a look at it now may still see the old setting.
 static TUN_SWITCHING: AtomicBool = AtomicBool::new(false);
 
 /// What to show for the link found by the checks and the state of the TUN. Kept apart from the
 /// checks: they take long, wait and restart the core, and the TUN goes away in the middle of it.
-const fn shown(link: LinkState, tun_ready: bool) -> LinkState {
+const fn shown(link: LinkState, tun_ready: bool, has_servers: bool) -> LinkState {
     match link {
+        _ if !has_servers => LinkState::NoServers,
         LinkState::NoInternet => link,
         _ if tun_ready => link,
         _ => LinkState::NoTun,
@@ -132,6 +139,7 @@ pub fn current() -> LinkState {
     shown(
         LinkState::from_u8(STATE.load(Ordering::Relaxed)),
         TUN_READY.load(Ordering::Relaxed),
+        HAS_SERVERS.load(Ordering::Relaxed),
     )
 }
 
@@ -257,6 +265,9 @@ pub(crate) trait Env: Send + Sync + 'static {
     /// None: the core does not answer, which is the other checks' business.
     fn tun(&self) -> impl Future<Output = Option<bool>> + Send;
     fn set_tun_ready(&self, ready: bool) -> impl Future<Output = ()> + Send;
+    /// False: the core's settings have no way through the VPN at all.
+    fn has_servers(&self) -> impl Future<Output = bool> + Send;
+    fn set_has_servers(&self, has: bool) -> impl Future<Output = ()> + Send;
     fn diagnose(&self) -> impl Future<Output = Verdict> + Send;
     fn flush_dns(&self) -> impl Future<Output = ()> + Send;
     /// Only the connections through the VPN: the ones past it work on, games among them.
@@ -613,6 +624,11 @@ impl<E: Env> Watch<E> {
     /// core is restarted, with a growing pause between the tries.
     async fn tun_is_up(&mut self) -> bool {
         let now = Instant::now();
+        // Without servers the settings have no TUN either, and a restart brings neither.
+        if !self.env.has_servers().await {
+            self.tun = TunWatch::default();
+            return true;
+        }
         if self.env.tun().await != Some(false) {
             if self.tun.restarted {
                 self.env.notice(Reason::Startup.restarted_notice());
@@ -812,6 +828,7 @@ async fn watch_tun<E: Env>(env: E) {
 }
 
 async fn look_at_tun<E: Env>(env: &E) {
+    env.set_has_servers(env.has_servers().await).await;
     // A core that is being restarted says nothing: what was shown stays.
     if let Some(ready) = env.tun().await {
         env.set_tun_ready(ready).await;
@@ -879,9 +896,9 @@ pub fn start() {
 
 mod real {
     use super::{
-        API_DEADLINE, DIRECT_URLS, Env, FAILED_DELAY_MS, LinkState, OTHER_SERVERS, Ordering, PROBE_DEADLINE,
-        PROBE_TIMEOUT_MS, PROBE_URL, Reach, STATE, SYSTEM_DNS_DEADLINE, SYSTEM_DNS_HOSTS, TUN_READY, TUN_SWITCHING,
-        Verdict, current, direct_names_now, loopback_conflict, reach, spread, through_vpn,
+        API_DEADLINE, DIRECT_URLS, Env, FAILED_DELAY_MS, HAS_SERVERS, LinkState, OTHER_SERVERS, Ordering,
+        PROBE_DEADLINE, PROBE_TIMEOUT_MS, PROBE_URL, Reach, STATE, SYSTEM_DNS_DEADLINE, SYSTEM_DNS_HOSTS, TUN_READY,
+        TUN_SWITCHING, Verdict, current, direct_names_now, loopback_conflict, reach, spread, through_vpn,
     };
     use crate::{
         config::Config,
@@ -1016,6 +1033,16 @@ mod real {
 
         async fn set_tun_ready(&self, ready: bool) {
             show_after(|| TUN_READY.store(ready, Ordering::Relaxed)).await;
+        }
+
+        async fn has_servers(&self) -> bool {
+            let runtime = Config::runtime().await.data_arc();
+            // Not built yet says nothing about it.
+            runtime.config.as_ref().is_none_or(crate::config::coverage::can_protect)
+        }
+
+        async fn set_has_servers(&self, has: bool) {
+            show_after(|| HAS_SERVERS.store(has, Ordering::Relaxed)).await;
         }
 
         async fn system_dns(&self) -> bool {
@@ -1206,6 +1233,7 @@ mod tests {
         only_telegram: bool,
         // Servers other than the chosen one.
         others: bool,
+        no_servers: bool,
     }
 
     #[derive(Debug, Default)]
@@ -1215,6 +1243,7 @@ mod tests {
         restarts: u32,
         closes: u32,
         tun_ready: Vec<bool>,
+        has_servers: bool,
         published: Vec<LinkState>,
         notices: Vec<&'static str>,
     }
@@ -1247,6 +1276,7 @@ mod tests {
                     failing_probes: 0,
                     only_telegram: false,
                     others: false,
+                    no_servers: false,
                 })),
                 calls: Arc::new(Mutex::new(Calls::default())),
                 base: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
@@ -1304,6 +1334,14 @@ mod tests {
 
         async fn set_tun_ready(&self, ready: bool) {
             self.calls.lock().tun_ready.push(ready);
+        }
+
+        async fn has_servers(&self) -> bool {
+            !self.net.lock().no_servers
+        }
+
+        async fn set_has_servers(&self, has: bool) {
+            self.calls.lock().has_servers = has;
         }
 
         async fn diagnose(&self) -> Verdict {
@@ -1414,11 +1452,11 @@ mod tests {
 
     #[test]
     fn a_missing_tun_never_reads_as_fine() {
-        assert_eq!(shown(LinkState::Ok, true), LinkState::Ok);
-        assert_eq!(shown(LinkState::Ok, false), LinkState::NoTun);
+        assert_eq!(shown(LinkState::Ok, true, true), LinkState::Ok);
+        assert_eq!(shown(LinkState::Ok, false, true), LinkState::NoTun);
         // The servers are not the trouble then, and picking another one would not help.
-        assert_eq!(shown(LinkState::Down, false), LinkState::NoTun);
-        assert_eq!(shown(LinkState::NoInternet, false), LinkState::NoInternet);
+        assert_eq!(shown(LinkState::Down, false, true), LinkState::NoTun);
+        assert_eq!(shown(LinkState::NoInternet, false, true), LinkState::NoInternet);
     }
 
     #[tokio::test(start_paused = true)]
@@ -1526,7 +1564,7 @@ mod tests {
             let ready = fake.calls.lock().tun_ready.last().copied().unwrap_or(false);
             // "The VPN does not answer, pick a server" would be wrong at any moment of it.
             let expected = if ready { LinkState::Ok } else { LinkState::NoTun };
-            assert_eq!(shown(state, ready), expected);
+            assert_eq!(shown(state, ready, true), expected);
         }
         assert_eq!(fake.restarts(), 1);
         assert_eq!(fake.calls.lock().tun_ready.last(), Some(&true));
@@ -1879,6 +1917,34 @@ proxies:
         advance(MIN * 2).await;
         assert_eq!(fake.state(), LinkState::Ok);
         task.abort();
+    }
+
+    /// Every check passes on settings without servers: the traffic goes direct, and it does arrive.
+    #[tokio::test(start_paused = true)]
+    async fn settings_without_servers_are_never_shown_as_protected() {
+        for link in [LinkState::Ok, LinkState::NoInternet, LinkState::Down] {
+            for tun_ready in [true, false] {
+                assert_eq!(shown(link, tun_ready, false), LinkState::NoServers);
+            }
+        }
+        assert_eq!(LinkState::from_u8(LinkState::NoServers.to_u8()), LinkState::NoServers);
+
+        let fake = Fake::new();
+        {
+            let mut net = fake.net.lock();
+            net.no_servers = true;
+            net.tun_missing = true;
+        }
+        let task = fake.spawn();
+        let looks = tokio::spawn(watch_tun(fake.clone()));
+        advance(MIN * 20).await;
+        assert!(!fake.calls.lock().has_servers);
+        assert_eq!(fake.restarts(), 0, "a restart brings no servers");
+        fake.net.lock().no_servers = false;
+        advance(TUN_POLL * 2).await;
+        assert!(fake.calls.lock().has_servers);
+        task.abort();
+        looks.abort();
     }
 
     #[tokio::test(start_paused = true)]

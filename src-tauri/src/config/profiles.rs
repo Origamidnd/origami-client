@@ -8,7 +8,7 @@ use crate::{
     process::AsyncHandler,
     utils::{
         dirs::{self, PathBufExec as _},
-        help,
+        help, spare,
     },
 };
 use anyhow::{Context as _, Result, bail};
@@ -26,15 +26,12 @@ use std::num::NonZeroUsize;
 use std::{
     collections::HashMap,
     panic::AssertUnwindSafe,
-    path::{Component, Path},
+    path::{Component, Path, PathBuf},
     sync::OnceLock,
     time::{Duration, Instant},
 };
 use tauri_plugin_mihomo::models::{Proxies, ProxyType};
-use tokio::{
-    fs,
-    sync::{oneshot, watch},
-};
+use tokio::sync::{oneshot, watch};
 use tristr::alias::String;
 
 pub(crate) static PROFILE_WRITE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -58,6 +55,7 @@ pub(crate) async fn cleanup_profile_files(files: Vec<String>) {
     };
     for file in files {
         let path = dir.join(file.as_str());
+        spare::forget(&path).await;
         if let Err(error) = path.remove_if_exists().await {
             logging!(
                 warn,
@@ -78,7 +76,7 @@ pub(crate) async fn load_profiles() -> IProfiles {
         }
     };
 
-    match help::read_yaml::<IProfiles>(&path).await {
+    match spare::read_or_spare(&path, |path| async move { help::read_yaml::<IProfiles>(&path).await }).await {
         Ok(mut profiles) => {
             let items = profiles.items.get_or_insert_with(Vec::new);
             let mut home_changed = false;
@@ -116,12 +114,10 @@ pub(crate) async fn load_profiles() -> IProfiles {
 }
 
 pub(crate) async fn save_profiles(profiles: &IProfiles) -> Result<()> {
-    help::save_yaml(
-        &dirs::profiles_path()?,
-        profiles,
-        Some("# Profiles Config for Clash Verge"),
-    )
-    .await
+    let path = dirs::profiles_path()?;
+    help::save_yaml(&path, profiles, Some("# Profiles Config for Clash Verge")).await?;
+    spare::keep(&path).await;
+    Ok(())
 }
 
 async fn append_item(profiles: &mut IProfiles, item: &mut PrfItem) -> Result<()> {
@@ -140,7 +136,7 @@ async fn append_item(profiles: &mut IProfiles, item: &mut PrfItem) -> Result<()>
             .ok_or_else(|| anyhow::anyhow!("file field is required when file_data is provided"))?;
         let path = dirs::app_profiles_dir()?.join(file.as_str());
 
-        fs::write(&path, file_data.as_bytes())
+        help::write_atomic(&path, file_data.as_bytes())
             .await
             .with_context(|| format!("failed to write to file \"{file}\""))?;
     }
@@ -212,6 +208,19 @@ pub(crate) fn raise_short_update_intervals(profiles: &mut IProfiles, min_minutes
     }
 
     raised
+}
+
+/// The file of the subscription in use; none when there is no subscription.
+pub(crate) fn current_file(profiles: &IProfiles) -> Result<Option<PathBuf>> {
+    let Some(current) = profiles.current.as_ref() else {
+        return Ok(None);
+    };
+    let file = profiles
+        .get_item(current)?
+        .file
+        .as_ref()
+        .context("failed to get the file field")?;
+    Ok(Some(dirs::app_profiles_dir()?.join(file.as_str())))
 }
 
 pub(crate) async fn current_mapping(profiles: &IProfiles) -> Result<Mapping> {
@@ -306,7 +315,7 @@ pub(crate) async fn save_remote_refresh(uid: &str, url: &str, refresh: RemotePro
             .file
             .get_or_insert_with(|| format!("{}.yaml", help::get_uid("R")).into());
         let path = dirs::app_profiles_dir()?.join(file.as_str());
-        fs::write(&path, refresh.body.as_bytes())
+        help::write_atomic(&path, refresh.body.as_bytes())
             .await
             .with_context(|| format!("failed to write to file \"{file}\""))?;
         save_profiles(&profiles).await?;

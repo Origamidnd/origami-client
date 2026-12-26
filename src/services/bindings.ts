@@ -82,6 +82,9 @@ export const commands = {
   /**  OrigamiVPN: true once when the VPN was on and the app had to turn it off at startup. */
   origamiTakeTurnedOffAtStart: () =>
     __TAURI_INVOKE<boolean>('origami_take_turned_off_at_start'),
+  /**  OrigamiVPN: what the start did about damaged settings files, once, for the window to say. */
+  origamiTakeStartNotices: () =>
+    __TAURI_INVOKE<StartNotice[]>('origami_take_start_notices'),
   /**  OrigamiVPN: the subscription a link has just added, once, for the window that settles it. */
   origamiTakeNewSubscription: () =>
     __TAURI_INVOKE<string | null>('origami_take_new_subscription'),
@@ -741,6 +744,11 @@ export type LinkState =
   | 'noTun'
   /**  The VPN passes Telegram and nothing else: what is left after a subscription ends. */
   | 'onlyTelegram'
+  /**
+   *  The core runs on settings without a way through the VPN (the subscription could not be read):
+   *  everything goes direct, and every check passes.
+   */
+  | 'noServers'
 
 export type ListenerProbe = {
   address: string
@@ -1245,6 +1253,15 @@ export type SidecarFailureSnapshot_Serialize = {
   revision: number
   detail: string | null
 }
+
+/**  What the start did about damaged files: said once a window can say it. */
+export type StartNotice =
+  /**  The settings came from the spare copy. */
+  | 'settingsRestored'
+  /**  There was no copy either: the settings are the default ones. */
+  | 'settingsLost'
+  /**  The subscription file came from the spare copy. */
+  | 'subscriptionRestored'
 
 export type SystemInfo = {
   system_name: string

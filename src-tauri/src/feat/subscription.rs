@@ -177,6 +177,71 @@ where
     }
 }
 
+// The network may only be coming up right after the start.
+const CURE_FIRST: Duration = Duration::from_secs(10);
+const CURE_LONGEST: Duration = Duration::from_secs(5 * 60);
+
+/// OrigamiVPN: the app has started on a subscription file that could not be read or was cut, and no
+/// good copy was there. Downloads it again until the core has servers.
+pub async fn cure_broken_subscription() {
+    if Config::is_subscription_whole().await {
+        return;
+    }
+    let Some(uid) = Config::profiles().await.latest_arc().current.clone() else {
+        return;
+    };
+    logging!(
+        warn,
+        Type::Config,
+        "the subscription file is damaged, downloading it again"
+    );
+    cure(
+        || async {
+            let is_current = Config::profiles().await.latest_arc().current.as_ref() == Some(&uid);
+            !is_current || handle::Handle::global().is_exiting() || Config::is_subscription_whole().await
+        },
+        || update_profile(&uid, None, false),
+        || async {
+            let runtime = Config::runtime().await.latest_arc();
+            runtime
+                .config
+                .as_ref()
+                .is_some_and(crate::config::coverage::can_protect)
+        },
+    )
+    .await;
+}
+
+async fn cure<O, OF, D, DF, W, WF>(is_over: O, download: D, works: W)
+where
+    O: Fn() -> OF,
+    OF: Future<Output = bool>,
+    D: Fn() -> DF,
+    DF: Future<Output = Result<()>>,
+    W: Fn() -> WF,
+    WF: Future<Output = bool>,
+{
+    let mut pause = CURE_FIRST;
+    loop {
+        sleep(pause).await;
+        if is_over().await {
+            return;
+        }
+        match download().await {
+            // A subscription may have no rule for everything else by design: then it is as it should be.
+            Ok(()) if works().await => return,
+            Ok(()) => {}
+            Err(error) => logging!(
+                warn,
+                Type::Config,
+                "the damaged subscription is not downloaded yet: {}",
+                mask_err(&format!("{error:#}"))
+            ),
+        }
+        pause = (pause * 2).min(CURE_LONGEST);
+    }
+}
+
 /// OrigamiVPN: the current profile's file before an update, so a subscription the core rejects
 /// (a broken template or a panel error page) cannot replace the last working one.
 async fn snapshot_profile_file(uid: &str) -> Option<(std::path::PathBuf, Vec<u8>)> {
@@ -232,7 +297,7 @@ pub async fn update_profile(uid: &str, option: Option<&PrfOption>, is_manual_tri
                     // back), so it still runs the previous one: putting the file back is enough. A
                     // reload here would cut connections and reset Auto on every scheduled update
                     // for as long as the panel serves the broken subscription.
-                    if let Err(err) = tokio::fs::write(&path, bytes).await {
+                    if let Err(err) = crate::utils::help::write_atomic(&path, &bytes).await {
                         let failed = format!("{message}; the previous file could not be put back: {err}");
                         logging!(error, Type::Config, "[订阅更新] {}", failed);
                         handle::Handle::notice(NoticeStatus::UpdateFailed, failed.as_str());
@@ -289,6 +354,41 @@ mod tests {
         .await?;
         assert!(outcome.is_valid());
         Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_damaged_subscription_is_downloaded_until_it_works() {
+        let asked = AtomicUsize::new(0);
+        let started = Instant::now();
+        cure(
+            || async { false },
+            || async {
+                match asked.fetch_add(1, Ordering::Relaxed) {
+                    0..3 => bail!("no internet yet"),
+                    _ => Ok(()),
+                }
+            },
+            // The first download brings nothing useful.
+            || async { asked.load(Ordering::Relaxed) > 4 },
+        )
+        .await;
+        assert_eq!(asked.load(Ordering::Relaxed), 5);
+        assert_eq!(started.elapsed(), CURE_FIRST * (1 + 2 + 4 + 8 + 16));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_subscription_cured_by_the_person_is_left_alone() {
+        let asked = AtomicUsize::new(0);
+        cure(
+            || async { true },
+            || async {
+                asked.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            },
+            || async { false },
+        )
+        .await;
+        assert_eq!(asked.load(Ordering::Relaxed), 0);
     }
 
     #[tokio::test(start_paused = true)]

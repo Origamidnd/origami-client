@@ -141,6 +141,18 @@ pub async fn save_yaml<T: Serialize + Sync>(path: &Path, data: &T, prefix: Optio
 
 /// Atomic replace with pre-serialized content; the payload must not need the encryption scope.
 pub async fn save_yaml_str(path: &Path, yaml_str: &str, prefix: Option<&str>) -> Result<()> {
+    match prefix {
+        Some(prefix) => write_parts(path, &[prefix.as_bytes(), b"\n\n", yaml_str.as_bytes()]).await,
+        None => write_parts(path, &[yaml_str.as_bytes()]).await,
+    }
+}
+
+/// OrigamiVPN: the file is either the old one or the whole new one, also after a power cut.
+pub async fn write_atomic(path: &Path, content: &[u8]) -> Result<()> {
+    write_parts(path, &[content]).await
+}
+
+async fn write_parts(path: &Path, parts: &[&[u8]]) -> Result<()> {
     let (temporary, file) = loop {
         let temporary = path.with_extension(format!("tmp-{}-{}", std::process::id(), nanoid!()));
         match std::fs::OpenOptions::new()
@@ -171,14 +183,16 @@ pub async fn save_yaml_str(path: &Path, yaml_str: &str, prefix: Option<&str>) ->
             .await
             .with_context(|| format!("failed to write temporary file for \"{}\"", path.display()))
     }
-    if let Some(prefix) = prefix {
-        write_chunk(&mut file, prefix.as_bytes(), path).await?;
-        write_chunk(&mut file, b"\n\n", path).await?;
+    for part in parts {
+        write_chunk(&mut file, part, path).await?;
     }
-    write_chunk(&mut file, yaml_str.as_bytes(), path).await?;
     file.flush()
         .await
         .with_context(|| format!("failed to flush temporary file for \"{}\"", path.display()))?;
+    // OrigamiVPN: without it a power cut soon after can leave the new name on an empty file.
+    file.sync_all()
+        .await
+        .with_context(|| format!("failed to store temporary file for \"{}\"", path.display()))?;
     drop(file);
 
     match tokio::fs::symlink_metadata(path).await {

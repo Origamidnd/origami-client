@@ -1,4 +1,4 @@
-use super::{IClashTemp, IProfiles, IVerge, MixedPort, mihomo_yaml};
+use super::{IClashTemp, IProfiles, IVerge, MixedPort, coverage, mihomo_yaml};
 use crate::core::notify::NoticeStatus;
 use crate::{
     config::{
@@ -12,11 +12,14 @@ use crate::{
         handle::{self, Handle},
         listener::MIXED_PORT_KEY,
         tray,
-        validate::CoreConfigValidator,
+        validate::{CoreConfigValidator, ValidationOutcome},
     },
     enhance,
     process::AsyncHandler,
-    utils::{dirs, help},
+    utils::{
+        dirs, help,
+        spare::{self, StartNotice},
+    },
 };
 use anyhow::{Result, anyhow};
 use backon::{ExponentialBuilder, Retryable as _};
@@ -152,13 +155,76 @@ impl Config {
     }
 
     async fn generate_and_validate() -> Result<Option<(NoticeStatus, String)>> {
+        let file = match super::profiles::current_file(&Self::profiles().await.latest_arc()) {
+            Ok(file) => file,
+            Err(error) => {
+                logging!(warn, Type::Config, "no file of the current subscription: {error:#}");
+                None
+            }
+        };
+        let start = start_with_a_copy(
+            Self::try_start_config,
+            || async {
+                match &file {
+                    Some(file) => spare::put_back(file).await,
+                    None => false,
+                }
+            },
+            || async {
+                if let Some(file) = &file {
+                    spare::undo_put_back(file).await;
+                }
+            },
+        )
+        .await;
+        match start {
+            Start::Fresh => {
+                Self::keep_whole_file(&Self::profiles().await.latest_arc()).await;
+                Ok(None)
+            }
+            Start::Copy => {
+                logging!(
+                    warn,
+                    Type::Config,
+                    "the subscription file is damaged, its last good copy is used"
+                );
+                spare::add_notice(StartNotice::SubscriptionRestored);
+                Ok(None)
+            }
+            Start::Refused((status, message)) => {
+                logging!(warn, Type::Config, "[首次启动] 使用默认最小配置启动: {message}");
+                CoreManager::global().use_default_config(status, &message).await?;
+                Ok(Some((status, message)))
+            }
+        }
+    }
+
+    /// Remembers the subscription file the core has just taken, as the copy to go back to.
+    pub(crate) async fn keep_whole_file(profiles: &IProfiles) {
+        if Self::is_subscription_whole().await
+            && let Ok(Some(file)) = super::profiles::current_file(profiles)
+        {
+            Box::pin(spare::keep(&file)).await;
+        }
+    }
+
+    /// A file cut in the middle may still start the core, with everything going direct.
+    pub(crate) async fn is_subscription_whole() -> bool {
+        Self::runtime()
+            .await
+            .latest_arc()
+            .config
+            .as_ref()
+            .is_some_and(coverage::is_whole)
+    }
+
+    /// Builds the core's settings from the subscription and checks them; the refusal says what to show.
+    /// Ok(false): the core takes them, but something is missing in them.
+    async fn try_start_config() -> std::result::Result<bool, Refusal> {
         if let Err(err) = Self::generate().await {
             let error_msg: String = err.to_string().into();
             logging!(error, Type::Config, "生成运行时配置失败: {}", error_msg);
-            CoreManager::global()
-                .use_default_config(NoticeStatus::ConfigValidateBootError, &error_msg)
-                .await?;
-            return Ok(Some((NoticeStatus::ConfigValidateBootError, error_msg)));
+            return Err((NoticeStatus::ConfigValidateBootError, error_msg));
         }
         logging!(debug, Type::Config, "生成运行时配置成功");
 
@@ -168,42 +234,21 @@ impl Config {
             Err(error) => Err(error),
         };
 
-        if let Ok(yaml) = &config_result {
-            logging!(debug, Type::Config, "开始验证配置");
-
-            match CoreConfigValidator::global().validate_config_outcome_with(yaml).await {
-                Ok(outcome) if outcome.is_valid() => {
-                    logging!(debug, Type::Config, "配置验证成功");
-                    Ok(None)
-                }
-                Ok(outcome) => {
-                    let error_msg: String = outcome.to_string().into();
-                    logging!(
-                        warn,
-                        Type::Config,
-                        "[首次启动] 配置验证未通过，使用默认最小配置启动: {}",
-                        error_msg
-                    );
-                    CoreManager::global()
-                        .use_default_config(NoticeStatus::ConfigValidateBootError, &error_msg)
-                        .await?;
-                    Ok(Some((NoticeStatus::ConfigValidateBootError, error_msg)))
-                }
-                Err(err) => {
-                    logging!(warn, Type::Config, "验证过程执行失败: {err:#}");
-                    CoreManager::global()
-                        .use_default_config(NoticeStatus::ConfigValidateProcessTerminated, "")
-                        .await?;
-                    Ok(Some((NoticeStatus::ConfigValidateProcessTerminated, String::new())))
-                }
+        let yaml = config_result.map_err(|error| {
+            logging!(warn, Type::Config, "生成配置文件失败: {error:#}");
+            (NoticeStatus::ConfigValidateError, String::new())
+        })?;
+        logging!(debug, Type::Config, "开始验证配置");
+        match check_patiently(|| CoreConfigValidator::global().validate_config_outcome_with(&yaml)).await {
+            Ok(outcome) if outcome.is_valid() => {
+                logging!(debug, Type::Config, "配置验证成功");
+                Ok(Self::is_subscription_whole().await)
             }
-        } else {
-            let error_msg = config_result.err().map_or_default(|err| err.to_string());
-            logging!(warn, Type::Config, "生成配置文件失败，使用默认配置: {error_msg}");
-            CoreManager::global()
-                .use_default_config(NoticeStatus::ConfigValidateError, "")
-                .await?;
-            Ok(Some((NoticeStatus::ConfigValidateError, String::new())))
+            Ok(outcome) => Err((NoticeStatus::ConfigValidateBootError, outcome.to_string().into())),
+            Err(err) => {
+                logging!(warn, Type::Config, "验证过程执行失败: {err:#}");
+                Err((NoticeStatus::ConfigValidateProcessTerminated, String::new()))
+            }
         }
     }
 
@@ -326,6 +371,69 @@ impl Config {
     }
 }
 
+type Refusal = (NoticeStatus, String);
+
+#[derive(Debug, PartialEq, Eq)]
+enum Start {
+    /// The subscription file as it is.
+    Fresh,
+    /// The last good copy of it.
+    Copy,
+    /// Neither: nothing to run but the bare settings.
+    Refused(Refusal),
+}
+
+/// OrigamiVPN: a damaged subscription file must not leave the core without a single server while its
+/// last good copy lies next to it.
+async fn start_with_a_copy<T, TF, P, PF, U, UF>(try_start: T, put_back: P, undo: U) -> Start
+where
+    T: Fn() -> TF,
+    TF: Future<Output = std::result::Result<bool, Refusal>>,
+    P: FnOnce() -> PF,
+    PF: Future<Output = bool>,
+    U: FnOnce() -> UF,
+    UF: Future<Output = ()>,
+{
+    let first = try_start().await;
+    if first == Ok(true) || !put_back().await {
+        return first.map_or_else(Start::Refused, |_| Start::Fresh);
+    }
+    if try_start().await == Ok(true) {
+        return Start::Copy;
+    }
+    // The file is not to blame, and it is the newer one.
+    undo().await;
+    match first {
+        Ok(_) => try_start().await.map_or_else(Start::Refused, |_| Start::Fresh),
+        Err(refusal) => Start::Refused(refusal),
+    }
+}
+
+const CHECK_TRIES: u32 = 4;
+const CHECK_PAUSE: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// A check that did not run (another one is running, the core's file is held by an antivirus) says
+/// nothing about the settings, so it is asked again; a refusal is final at once.
+async fn check_patiently<F, Fut>(check: F) -> Result<ValidationOutcome>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = Result<ValidationOutcome>>,
+{
+    let mut tries = 1;
+    loop {
+        let outcome = check().await;
+        let is_answer = matches!(
+            outcome,
+            Ok(ValidationOutcome::Valid | ValidationOutcome::Invalid { .. })
+        );
+        if is_answer || tries >= CHECK_TRIES {
+            return outcome;
+        }
+        tries += 1;
+        sleep(CHECK_PAUSE).await;
+    }
+}
+
 fn sanitize_tunnels_proxy(config: &mut Mapping) {
     if !config
         .get("tunnels")
@@ -386,5 +494,77 @@ fn collect_names(config: &Mapping, list_key: &str, out: &mut HashSet<String>) {
         {
             out.insert(n.into());
         }
+    }
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::*;
+    use parking_lot::Mutex;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    fn refused() -> Refusal {
+        (NoticeStatus::ConfigValidateBootError, "bad file".into())
+    }
+
+    type Tried = std::result::Result<bool, Refusal>;
+
+    async fn start(try_file: fn(&str) -> Tried, has_copy: bool) -> (Start, std::string::String) {
+        let file = Mutex::new("cut".to_owned());
+        let start = start_with_a_copy(
+            || async { try_file(&file.lock()) },
+            || async {
+                if has_copy {
+                    *file.lock() = "copy".to_owned();
+                }
+                has_copy
+            },
+            || async { *file.lock() = "cut".to_owned() },
+        )
+        .await;
+        (start, file.into_inner())
+    }
+
+    #[tokio::test]
+    async fn a_damaged_subscription_starts_from_its_copy() {
+        let cut = || "cut".to_owned();
+        let copy = || "copy".to_owned();
+        assert_eq!(start(|_| Ok(true), true).await, (Start::Fresh, cut()));
+        let only_copy = |file: &str| if file == "copy" { Ok(true) } else { Err(refused()) };
+        assert_eq!(start(only_copy, true).await, (Start::Copy, copy()));
+        // Valid YAML, but cut before the rules: the core would send everything direct.
+        assert_eq!(start(|file| Ok(file == "copy"), true).await, (Start::Copy, copy()));
+        assert_eq!(start(|_| Ok(false), true).await, (Start::Fresh, cut()));
+        assert_eq!(start(|_| Ok(false), false).await, (Start::Fresh, cut()));
+        // Something else is broken: the newer file stays.
+        for has_copy in [true, false] {
+            assert_eq!(
+                start(|_| Err(refused()), has_copy).await,
+                (Start::Refused(refused()), cut())
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_check_that_did_not_run_is_asked_again() {
+        let asked = AtomicU32::new(0);
+        let outcome = check_patiently(|| async {
+            match asked.fetch_add(1, Ordering::Relaxed) {
+                0 => Ok(ValidationOutcome::Busy),
+                1 => Err(anyhow!("the core's file is held")),
+                _ => Ok(ValidationOutcome::Valid),
+            }
+        })
+        .await;
+        assert!(outcome.is_ok_and(|outcome| outcome.is_valid()));
+
+        let asked = AtomicU32::new(0);
+        let outcome = check_patiently(|| async {
+            asked.fetch_add(1, Ordering::Relaxed);
+            Ok(ValidationOutcome::invalid_from_message("bad file"))
+        })
+        .await;
+        assert!(outcome.is_ok_and(|outcome| !outcome.is_valid()));
+        assert_eq!(asked.load(Ordering::Relaxed), 1);
     }
 }

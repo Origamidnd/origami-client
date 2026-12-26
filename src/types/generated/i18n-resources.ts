@@ -357,7 +357,6 @@ export interface TranslationResources {
       home: {
         ai: {
           closed: string
-          direct: string
           through: string
         }
         announce: {
@@ -421,6 +420,8 @@ export interface TranslationResources {
           label: string
           noInternet: string
           noInternetLine: string
+          noServers: string
+          noServersLine: string
           noTraffic: string
           noTrafficLine: string
           noTun: string
@@ -431,6 +432,7 @@ export interface TranslationResources {
           onLine: string
           onlyTelegram: string
           onlyTelegramLine: string
+          openSubscription: string
           pickServer: string
           renew: string
           turnOff: string
@@ -871,6 +873,12 @@ export interface TranslationResources {
         variantLeft: string
         variantSwitched: string
         viaVpn: string
+      }
+      startNotice: {
+        settingsLost: string
+        settingsRestored: string
+        subscriptionRestored: string
+        title: string
       }
       subscription: {
         active: string

@@ -38,18 +38,19 @@ describe('isBrowserScript', () => {
 })
 
 describe('aiNote', () => {
-  it('says AI sites are closed only when no server answers', () => {
+  it('says AI sites are closed when they have no way through the VPN', () => {
     expect(aiNote('off')).toBe('through')
     expect(aiNote('noTun')).toBe('through')
     expect(aiNote('down')).toBe('closed')
     expect(aiNote('expired')).toBe('closed')
-    // The core sends everything direct here, AI sites too: say so.
-    expect(aiNote('direct')).toBe('direct')
+    expect(aiNote('noServers')).toBe('closed')
+    // The core would send them direct, so the door to it is shut.
+    expect(aiNote('direct')).toBe('closed')
     expect(aiNote('on')).toBe(null)
     expect(aiNote('noInternet')).toBe(null)
   })
 
-  it('says AI sites are closed when the core is down with the VPN off', () => {
+  it('says AI sites are closed when the core cannot pass them with the VPN off', () => {
     expect(aiNote('off', false)).toBe('closed')
     expect(aiNote('noTun', false)).toBe('closed')
     expect(aiNote('on', false)).toBe(null)

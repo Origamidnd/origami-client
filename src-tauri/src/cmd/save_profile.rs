@@ -8,7 +8,7 @@ use crate::{
         CoreManager, handle,
         validate::{CoreConfigValidator, ValidationOutcome},
     },
-    utils::dirs,
+    utils::{dirs, help},
 };
 use clash_verge_logging::{Type, logging};
 use tokio::fs;
@@ -64,7 +64,9 @@ pub async fn save_profile_file(
     };
 
     // 保存新的配置文件
-    fs::write(&file_path, &file_data).await.stringify_err()?;
+    help::write_atomic(&file_path, file_data.as_bytes())
+        .await
+        .stringify_err()?;
 
     let changes_applied = handle_saved_profile_file(
         &file_path_str,
@@ -92,7 +94,9 @@ async fn restore_original(
     original_existed: bool,
 ) -> CmdResult<()> {
     if original_existed {
-        fs::write(file_path, original_content).await.stringify_err()
+        help::write_atomic(file_path, original_content.as_bytes())
+            .await
+            .stringify_err()
     } else {
         fs::remove_file(file_path).await.stringify_err()
     }

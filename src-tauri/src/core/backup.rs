@@ -285,6 +285,9 @@ pub async fn create_backup() -> Result<(String, PathBuf), Error> {
                 let file_name = file_name_os
                     .to_str()
                     .ok_or_else(|| anyhow::Error::msg("Invalid file name encoding"))?;
+                if crate::utils::spare::is_spare(file_name) {
+                    continue;
+                }
                 let mut entry = archive.start_profile(file_name)?;
                 let file_content = fs::read(&path).await?;
                 entry.write_all(&file_content)?;

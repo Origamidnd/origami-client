@@ -2,7 +2,7 @@ use crate::config::Config;
 use crate::{
     config::{DEFAULT_PAC, deserialize_encrypted, patch_opt_field, serialize_encrypted},
     constants::network,
-    utils::{dirs, help},
+    utils::{dirs, help, spare},
 };
 use anyhow::Result;
 use clash_verge_logging::{Type, logging};
@@ -286,7 +286,12 @@ impl IVerge {
 
     pub async fn validate_and_fix_config() -> Result<()> {
         let config_path = dirs::verge_path()?;
-        let mut config = match help::read_yaml::<Self>(&config_path).await {
+        let mut config = match spare::read_or_spare(
+            &config_path,
+            |path| async move { help::read_yaml::<Self>(&path).await },
+        )
+        .await
+        {
             Ok(config) => config,
             Err(_) => Self::template(),
         };
@@ -349,20 +354,22 @@ impl IVerge {
 
     pub async fn new() -> Self {
         match dirs::verge_path() {
-            Ok(path) => match help::read_yaml::<Self>(&path).await {
-                Ok(mut config) => {
-                    if let Some(start_page) = config.start_page.clone()
-                        && start_page == "/home"
-                    {
-                        config.start_page = Some(String::from("/"));
+            Ok(path) => {
+                match spare::read_or_spare(&path, |path| async move { help::read_yaml::<Self>(&path).await }).await {
+                    Ok(mut config) => {
+                        if let Some(start_page) = config.start_page.clone()
+                            && start_page == "/home"
+                        {
+                            config.start_page = Some(String::from("/"));
+                        }
+                        config
                     }
-                    config
+                    Err(err) => {
+                        logging!(error, Type::Config, "failed to read verge config: {err:#}");
+                        Self::template()
+                    }
                 }
-                Err(err) => {
-                    logging!(error, Type::Config, "failed to read verge config: {err:#}");
-                    Self::template()
-                }
-            },
+            }
             Err(err) => {
                 logging!(error, Type::Config, "failed to get verge config path: {err:#}");
                 Self::template()
@@ -448,7 +455,10 @@ impl IVerge {
     }
 
     pub async fn save_file(&self) -> Result<()> {
-        help::save_yaml(&dirs::verge_path()?, &self, Some("# Clash Verge Config")).await
+        let path = dirs::verge_path()?;
+        help::save_yaml(&path, &self, Some("# Clash Verge Config")).await?;
+        spare::keep(&path).await;
+        Ok(())
     }
 
     #[allow(clippy::cognitive_complexity)]

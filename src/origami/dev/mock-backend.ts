@@ -524,6 +524,8 @@ const handlers: Record<string, (args: any) => unknown> = {
   origami_refresh_usage: () => false,
   origami_take_new_subscription: () => params.get('newsub'),
   origami_take_turned_off_at_start: () => params.get('turnedoff') === '1',
+  // `?notice=settingsLost`: the start found a damaged settings file.
+  origami_take_start_notices: () => params.getAll('notice'),
   origami_open_support_chat: () => null,
   origami_game_titles: ({ paths }) =>
     Object.fromEntries(

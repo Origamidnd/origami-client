@@ -2,7 +2,8 @@ mod ai_only;
 mod chain;
 pub(crate) mod origami_routes;
 
-use self::{ai_only::use_ai_only, chain::load_chain_item, origami_routes::use_origami_routes};
+pub(crate) use self::ai_only::use_ai_only;
+use self::{chain::load_chain_item, origami_routes::use_origami_routes};
 use crate::config::dns::{DnsOverrideState, dns_override_source};
 use crate::core::ai_guard;
 use crate::core::handle::Handle;
