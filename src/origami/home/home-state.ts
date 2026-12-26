@@ -8,6 +8,7 @@ export type HomeState =
   | 'connecting'
   | 'disconnecting'
   | 'on'
+  | 'checking'
   | 'down'
   | 'noInternet'
   | 'conflict'
@@ -16,6 +17,7 @@ export type HomeState =
   | 'taken'
   | 'direct'
   | 'onlyTelegram'
+  | 'partial'
   | 'noTraffic'
   | 'expired'
 
@@ -28,6 +30,7 @@ export const homeState = ({
   direct,
   tunGrace,
   noTraffic,
+  ended,
 }: {
   connected: boolean
   /** A switch that needs the core is on, whatever became of the system proxy since. */
@@ -42,6 +45,8 @@ export const homeState = ({
   tunGrace: boolean
   /** The traffic limit is used up, so it is not the server that is silent. */
   noTraffic: boolean
+  /** The paid days are over and Telegram is all that is left of the subscription. */
+  ended: boolean
 }): HomeState => {
   if (pending === 'on') return 'connecting'
   if (pending === 'off') return 'disconnecting'
@@ -56,6 +61,9 @@ export const homeState = ({
   if (direct) return 'direct'
   if (link === 'noTun' && tunGrace) return 'connecting'
   if (link === 'down' && noTraffic) return 'noTraffic'
+  if (link === 'unknown') return 'checking'
+  // With a paid subscription it is the server that lets nothing else through.
+  if (link === 'onlyTelegram' && !ended) return 'partial'
   return link === 'ok' ? 'on' : link
 }
 
@@ -67,6 +75,7 @@ const LOOKS: Record<
   connecting: { tone: 'neutral', crane: 'connecting' },
   disconnecting: { tone: 'neutral', crane: 'off' },
   on: { tone: 'ok', crane: 'on' },
+  checking: { tone: 'neutral', crane: 'connecting' },
   down: { tone: 'danger', crane: 'down' },
   noInternet: { tone: 'warn', crane: 'noInternet' },
   conflict: { tone: 'danger', crane: 'down' },
@@ -75,6 +84,7 @@ const LOOKS: Record<
   taken: { tone: 'danger', crane: 'down' },
   direct: { tone: 'danger', crane: 'down' },
   onlyTelegram: { tone: 'danger', crane: 'expired' },
+  partial: { tone: 'danger', crane: 'down' },
   noTraffic: { tone: 'danger', crane: 'expired' },
   expired: { tone: 'danger', crane: 'expired' },
 }
@@ -86,8 +96,11 @@ export const craneState = (state: HomeState) => LOOKS[state].crane
 
 type Seen = { state: HomeState; link: LinkState }
 
-const hasEnded = (state: HomeState) =>
-  state === 'expired' || state === 'onlyTelegram'
+const passesLittle = (state: HomeState) =>
+  state === 'expired' || state === 'onlyTelegram' || state === 'partial'
+
+const isFirstLook = (state: HomeState) =>
+  state === 'connecting' || state === 'checking'
 
 /**
  * Whether the site check on screen is about what was before: the subscription ended, was renewed, or
@@ -95,7 +108,8 @@ const hasEnded = (state: HomeState) =>
  * when the link changes. Right after connecting another check runs anyway.
  */
 export const checkIsOutdated = (was: Seen, is: Seen) => {
-  if (is.state === 'on') return hasEnded(was.state) || was.state === 'direct'
-  if (!hasEnded(is.state) || was.state === 'connecting') return false
+  if (is.state === 'on')
+    return passesLittle(was.state) || was.state === 'direct'
+  if (!passesLittle(is.state) || isFirstLook(was.state)) return false
   return was.state !== is.state || was.link !== is.link
 }

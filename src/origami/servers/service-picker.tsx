@@ -7,7 +7,7 @@ import { OwnRoutes } from '../routes/own-routes'
 import { OWN_GROUP } from '../routes/routes'
 import { Gl, Ic } from '../ui/icons'
 
-import { setVariantPinned } from './auto-variant'
+import { isVariantPinned, setVariantPinned } from './auto-variant'
 import { countryLabel } from './country'
 import {
   countryAnswers,
@@ -149,6 +149,7 @@ const PickerBody = ({
     const label = (variant: string) =>
       variant === PLAIN_VARIANT ? country.base : `${country.base}, ${variant}`
     const silent = !checking && !countryAnswers(country)
+    const byHand = isVariantPinned(pinned, service.group.name, country.base)
     return (
       <div key={`${country.category}:${country.base}`}>
         <button
@@ -178,8 +179,8 @@ const PickerBody = ({
                 className="a3-chip"
                 aria-pressed={option.name === now}
                 onClick={() => {
-                  // A variant picked by hand stays; automatic switching skips this country.
-                  setVariantPinned(country.base, true)
+                  // A variant picked by hand stays; automatic switching skips it in this service.
+                  setVariantPinned(service.group.name, country.base, true)
                   onChoose(option.name, label(option.variant))
                 }}
               >
@@ -192,11 +193,10 @@ const PickerBody = ({
               type="button"
               role="checkbox"
               className="a3-vchk"
-              aria-checked={!pinned.has(country.base)}
+              aria-checked={!byHand}
               onClick={() => {
-                const auto = pinned.has(country.base)
-                setVariantPinned(country.base, !auto)
-                if (auto && best.name !== now) {
+                setVariantPinned(service.group.name, country.base, !byHand)
+                if (byHand && best.name !== now) {
                   onChoose(best.name, label(best.variant))
                 }
               }}

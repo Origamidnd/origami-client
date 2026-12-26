@@ -701,8 +701,8 @@
         "uninstallSuccess": "Đã gỡ dịch vụ thành công"
       },
       "updater": {
-        "withClashProxySuccess": "Cập nhật qua proxy Clash thành công",
-        "withClashProxyFailed": "Cập nhật thất bại kể cả khi dùng proxy Clash"
+        "withClashProxySuccess": "Cập nhật qua VPN thành công",
+        "withClashProxyFailed": "Cập nhật thất bại kể cả khi dùng VPN"
       }
     }
   },

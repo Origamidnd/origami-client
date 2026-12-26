@@ -9,7 +9,6 @@ import { useAppRefreshers } from '@/providers/app-data-context'
 import { enhanceProfiles, importProfile } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
-import { isValidUrl } from '@/utils/network'
 import { openExternalUrl } from '@/utils/open-external-url'
 
 import firstLaunchArt from '../assets/first-launch.webp'
@@ -19,19 +18,13 @@ import { ORIGAMI_LINKS } from '../links'
 import { pluralDays } from '../plural-days'
 import { ModeChoice } from '../settings/mode-choice'
 import { markModeAsked } from '../simple-mode'
+import { linkKind } from '../subscription/link-kind'
 import { daysLeft } from '../subscription-status'
 import { Gl, Ic, type IconName } from '../ui/icons'
 import { setWelcomeHeld } from '../welcome-hold'
 
 import { CraneMark } from './crane-mark'
 import { useConnection } from './use-connection'
-
-const looksLikeSubscription = (text: string) =>
-  /^https?:\/\/\S+$/.test(text) && isValidUrl(text)
-
-// The most common wrong paste: the bot itself instead of the subscription link from it.
-const looksLikeBot = (text: string) =>
-  /^(https?:\/\/)?(t\.me|telegram\.me)\//i.test(text)
 
 // The four services the check on Home looks at, in the same order and with the same icons.
 const CHECKS: { id: string; icon: IconName }[] = [
@@ -79,7 +72,7 @@ export const Welcome = () => {
   const { t, i18n } = useTranslation()
   const { profiles, current, mutateProfiles } = useProfiles()
   const { refreshAll } = useAppRefreshers()
-  const { connect } = useConnection()
+  const { connect, connected, disconnect } = useConnection()
   const [url, setUrl] = useState('')
   const [fromClipboard, setFromClipboard] = useState(false)
   const [phase, setPhase] = useState<Phase>('idle')
@@ -92,7 +85,7 @@ export const Welcome = () => {
     readText()
       .then((text) => {
         const value = text?.trim() ?? ''
-        if (!cancelled && looksLikeSubscription(value)) {
+        if (!cancelled && linkKind(value) === 'subscription') {
           setUrl((prev) => prev || value)
           setFromClipboard(true)
         }
@@ -113,7 +106,7 @@ export const Welcome = () => {
       return
     }
     setUrl(value)
-    setFromClipboard(looksLikeSubscription(value))
+    setFromClipboard(linkKind(value) === 'subscription')
     setError(null)
   })
 
@@ -123,11 +116,12 @@ export const Welcome = () => {
       setError(t('origami.welcome.empty'))
       return
     }
-    if (looksLikeBot(value)) {
+    const kind = linkKind(value)
+    if (kind === 'bot') {
       setError(t('origami.welcome.botLink'))
       return
     }
-    if (!looksLikeSubscription(value)) {
+    if (kind !== 'subscription') {
       setError(t('origami.welcome.invalidLink'))
       return
     }
@@ -294,6 +288,25 @@ export const Welcome = () => {
         className="a3-first__main"
         aria-label={t('origami.welcome.label')}
       >
+        {/* The last subscription was removed with the VPN on: without this only the tray turns it off. */}
+        {connected && !adding && (
+          <div
+            className="a3-frame a3-notice is-warn a3-first__on"
+            role="status"
+          >
+            <span className="a3-notice__txt">{t('origami.welcome.vpnOn')}</span>
+            <button
+              type="button"
+              className="a3-btn"
+              onClick={() =>
+                void disconnect().catch((err) => showNotice.error(err))
+              }
+            >
+              <Ic name="power" />
+              {t('origami.home.state.disconnect')}
+            </button>
+          </div>
+        )}
         <h1 className="a3-first__hello">{t('origami.welcome.title')}</h1>
         <p className="a3-first__line">
           {linkMode ? t('origami.welcome.leadClip') : t('origami.welcome.lead')}

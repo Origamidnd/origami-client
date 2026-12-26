@@ -701,8 +701,8 @@
         "uninstallSuccess": "Сервис уңышлы салдырылды"
       },
       "updater": {
-        "withClashProxySuccess": "Update with Clash proxy successfully",
-        "withClashProxyFailed": "Update failed even with Clash proxy"
+        "withClashProxySuccess": "Update through the VPN successfully",
+        "withClashProxyFailed": "Update failed even through the VPN"
       }
     }
   },

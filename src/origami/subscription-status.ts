@@ -1,4 +1,5 @@
-import type { LinkState } from '@/services/bindings'
+import type { ClockSkew } from './clock-skew'
+import type { LinkState } from './link-state'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -25,6 +26,16 @@ export const expiryStage = (
   if (left <= 3 * DAY_MS) return 'soon'
   return null
 }
+
+/**
+ * The stage to tell people about, or nothing while the computer's clock is ahead: by such a clock a
+ * paid subscription looks ended, and the clock is what needs fixing.
+ */
+export const stageByClock = (
+  expire: number | undefined,
+  now: number,
+  skew: ClockSkew | null,
+) => (skew === 'ahead' ? null : expiryStage(expire, now))
 
 export const RENEW_DAYS = 7
 
@@ -63,5 +74,8 @@ export const outOfTraffic = (item: IProfileItem | undefined) => {
 }
 
 /** One reminder per stage for each paid period; renewing changes `expire` and resets it. */
-export const reminderKey = (uid: string, expire: number, stage: ExpiryStage) =>
-  `${uid}:${expire}:${stage}`
+export const reminderKey = (
+  uid: string,
+  expire: number,
+  stage: ExpiryStage | 'onlyTelegram',
+) => `${uid}:${expire}:${stage}`

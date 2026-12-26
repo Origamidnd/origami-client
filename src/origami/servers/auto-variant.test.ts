@@ -53,7 +53,7 @@ it('pins the countries whose variant was already chosen, once', async () => {
   ])
 
   expect(JSON.parse(store.get('origami.variantPinned') ?? '[]')).toEqual([
-    '🇸🇪 Швеция',
+    '🎮 Игры\t🇸🇪 Швеция',
   ])
   expect(pendingSwitches([service('🎮 Игры', '🔷 🇸🇪 Швеция (xHTTP)')])).toEqual(
     [],
@@ -127,7 +127,7 @@ it('does not call the country silent while its servers are measured again', asyn
 it('keeps a server picked by hand even when it goes silent', async () => {
   delays.set(SE, 1e6).set(SE_X, 95)
   const { needsRecheck, setVariantPinned } = await import('./auto-variant')
-  setVariantPinned('🇸🇪 Швеция', true)
+  setVariantPinned('🎮 Игры', '🇸🇪 Швеция', true)
   expect(needsRecheck(service('🎮 Игры', SE))).toBe(false)
 })
 
@@ -154,4 +154,82 @@ it('leaves a service alone when the person changed its server during the check',
     service('▶️ YouTube', SE),
   ])
   expect(kept.map((move) => move.group.name)).toEqual(['▶️ YouTube'])
+})
+
+it('keeps switching the other services when a variant is picked for one', async () => {
+  delays.set(SE, 1e6).set(SE_X, 95)
+  const { pendingSwitches, setVariantPinned } = await import('./auto-variant')
+  setVariantPinned('🎮 Игры', '🇸🇪 Швеция', true)
+  const moves = pendingSwitches([
+    service('🎮 Игры', SE),
+    service('▶️ YouTube', SE),
+  ])
+  expect(moves.map((item) => item.group.name)).toEqual(['▶️ YouTube'])
+})
+
+it('hands an old pin of a country over to the services that use it', async () => {
+  store.set('origami.variantPinned', '["🇸🇪 Швеция","🇫🇮 Финляндия"]')
+  store.set('origami.variantPinnedExisting', '1')
+  const { isVariantPinned, movePinsToServices, usePinnedVariants } =
+    await import('./auto-variant')
+  expect(usePinnedVariants).toBeDefined()
+  movePinsToServices([
+    service('🎮 Игры', SE_X),
+    service('▶️ YouTube', '🔷 🇩🇪 Германия'),
+  ])
+  // Finland is not in use now, for example while one country is on for everything: it waits.
+  const saved = JSON.parse(store.get('origami.variantPinned') ?? '[]')
+  expect(saved).toEqual(['🇫🇮 Финляндия', '🎮 Игры\t🇸🇪 Швеция'])
+  expect(isVariantPinned(new Set(saved), '🎮 Игры', '🇸🇪 Швеция')).toBe(true)
+  expect(isVariantPinned(new Set(saved), '▶️ YouTube', '🇸🇪 Швеция')).toBe(false)
+})
+
+it('measures twice before a switch, whoever asks for the check', async () => {
+  const { findSwitches } = await import('./auto-variant')
+  const games = service('🎮 Игры', SE)
+  const members = (games as { servers: never[] }).servers
+  const lists: string[][] = []
+  // The first answer of the server in use got lost, the second one came.
+  const answers = [1e6, 60]
+  const measure = async (list: { ref: { name: string } }[]) => {
+    lists.push(list.map((member) => member.ref.name))
+    delays.set(SE, answers.shift() ?? 60).set(SE_X, 95)
+    return [games]
+  }
+  expect(await findSwitches(members, measure as never)).toEqual([])
+  expect(lists).toEqual([
+    [SE, SE_X, '🔷 🇩🇪 Германия'],
+    [SE, SE_X],
+  ])
+
+  delays.clear()
+  answers.push(1e6, 1e6)
+  const moves = await findSwitches(members, measure as never)
+  expect(moves.map((item) => item.to.name)).toEqual([SE_X])
+})
+
+it('says a switch is done only after it went through', async () => {
+  const { applyMoves } = await import('./auto-variant')
+  const said: string[] = []
+  const country = {
+    base: '🇸🇪 Швеция',
+    variants: [{ name: SE, delay: 80 }],
+  }
+  const item = {
+    group: { name: '🎮 Игры', now: SE },
+    country,
+    to: { name: SE_X, variant: 'xHTTP' },
+  } as never
+  const say = (key: string) => void said.push(key)
+  await applyMoves(
+    [item],
+    async () => {
+      expect(said).toEqual([])
+      return true
+    },
+    say,
+  )
+  expect(said).toEqual(['origami.servers.autoVariantSwitched'])
+  await applyMoves([item], async () => false, say)
+  expect(said.at(-1)).toBe('origami.servers.autoVariantFailed')
 })

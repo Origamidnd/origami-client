@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { explainSubscriptionError } from './errors'
+import { explainSubscriptionError, updateFailures } from './errors'
 
 describe('explainSubscriptionError', () => {
   it.each([
@@ -27,6 +27,18 @@ describe('explainSubscriptionError', () => {
     ['subscription device limit reached', 'origami.errors.deviceLimit'],
     [
       {
+        code: 'PROFILE_UPDATE_FAILED',
+        detail:
+          'subscription rejected, the previous one is kept: proxy group [0] not found',
+      },
+      'origami.notices.profileKept',
+    ],
+    [
+      '导入订阅失败: failed to fetch remote profile with status 404 Not Found',
+      'origami.errors.notFound',
+    ],
+    [
+      {
         code: 'PROFILE_IMPORT_FAILED',
         detail: '导入订阅失败: subscription device limit reached',
       },
@@ -48,5 +60,26 @@ describe('explainSubscriptionError', () => {
         'Subscription server uses legacy TLS; TLS 1.0/1.1 is insecure, connection refused',
       ),
     ).toBeNull()
+  })
+})
+
+describe('updateFailures', () => {
+  it('names each reason once, with the subscriptions it is about', () => {
+    expect(
+      updateFailures([
+        { name: 'Home', error: 'subscription device limit reached' },
+        { name: 'Work', error: 'operation timed out' },
+        { name: 'Old', error: 'subscription device limit reached' },
+      ]),
+    ).toEqual([
+      { names: ['Home', 'Old'], reason: 'origami.errors.deviceLimit' },
+      { names: ['Work'], reason: 'origami.errors.network' },
+    ])
+  })
+
+  it('keeps an unknown error as it is', () => {
+    expect(updateFailures([{ name: 'Home', error: 'odd thing' }])).toEqual([
+      { names: ['Home'], reason: null, detail: 'odd thing' },
+    ])
   })
 })

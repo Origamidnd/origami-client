@@ -1,4 +1,4 @@
-import { isReachable } from './targets'
+import { CHECK_TARGETS, isReachable } from './targets'
 
 export type Delays = (number | undefined)[]
 
@@ -24,10 +24,11 @@ export const probeUntilSettled = async (
   probe: () => Promise<Delays>,
   auto: boolean,
   clock: AutoCheckClock,
+  isLast: () => boolean = () => true,
 ): Promise<Delays> => {
   const started = clock.now()
   let results = await probe()
-  for (let attempt = 1; auto; attempt++) {
+  for (let attempt = 1; auto && isLast(); attempt++) {
     if (results.every((delay) => isReachable(delay))) break
     const noneAnswers = !results.some((delay) => isReachable(delay))
     const more = noneAnswers
@@ -35,7 +36,28 @@ export const probeUntilSettled = async (
       : attempt < AUTO_CHECK_ATTEMPTS
     if (!more) break
     await clock.sleep(AUTO_CHECK_RETRY_MS)
+    if (!isLast()) break
     results = await probe()
   }
   return results
 }
+
+/** Checks may overlap; only the one started last may show what it found. */
+export const createTurns = () => {
+  let last = 0
+  return {
+    next: () => {
+      last += 1
+      const mine = last
+      return () => mine === last
+    },
+  }
+}
+
+/** The servers the checked services go through: a result is about these and no others. */
+export const serverPicks = (
+  groups: readonly { name: string; now?: string | null }[],
+) =>
+  CHECK_TARGETS.map(
+    (target) => groups.find((group) => group.name === target.group)?.now ?? '',
+  ).join('\n')

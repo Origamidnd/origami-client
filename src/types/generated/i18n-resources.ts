@@ -334,6 +334,8 @@ export interface TranslationResources {
         config: string
         details: string
         fixed: string
+        fixedOff: string
+        notFixed: string
         refresh: string
         reinstall: string
         restart: string
@@ -411,6 +413,8 @@ export interface TranslationResources {
         state: {
           backToRule: string
           cancel: string
+          checking: string
+          checkingLine: string
           conflict: string
           conflictLine: string
           connect: string
@@ -441,6 +445,8 @@ export interface TranslationResources {
           onlyTelegram: string
           onlyTelegramLine: string
           openSubscription: string
+          partial: string
+          partialLine: string
           pickServer: string
           renew: string
           takeBack: string
@@ -519,6 +525,7 @@ export interface TranslationResources {
         unit: string
       }
       programs: {
+        addSubscription: string
         auto: string
         change: string
         cols: {
@@ -550,8 +557,10 @@ export interface TranslationResources {
           joined: string
           withFolder: string
         }
+        noSubscription: string
         notFound: string
         off: string
+        offBand: string
         proxyHint: string
         search: string
         set: {
@@ -580,6 +589,7 @@ export interface TranslationResources {
       reminder: {
         expired: string
         lastDay: string
+        onlyTelegram: string
         soon: string
         title: string
       }
@@ -590,6 +600,7 @@ export interface TranslationResources {
         commentLabel: string
         commentPlaceholder: string
         done: string
+        empty: string
         errors: {
           failed: string
           noSubscription: string
@@ -602,6 +613,10 @@ export interface TranslationResources {
           app: string
           site: string
         }
+        leaveClose: string
+        leaveStay: string
+        leaveText: string
+        leaveTitle: string
         next: string
         nothing: string
         pick: string
@@ -615,6 +630,7 @@ export interface TranslationResources {
         sendsTitle: string
         sent: string
         sentTitle: string
+        siteNotFound: string
         start: string
         step: string
         summary: string
@@ -689,6 +705,7 @@ export interface TranslationResources {
         autoNowShort: string
         autoTitle: string
         autoVariant: string
+        autoVariantFailed: string
         autoVariantLeft: string
         autoVariantSwitched: string
         blocks: {
@@ -797,13 +814,17 @@ export interface TranslationResources {
           updates: string
         }
         service: {
+          checking: string
           hint: string
           install: string
           missing: string
           ok: string
+          outdated: string
           reinstall: string
           reinstalled: string
+          silent: string
           title: string
+          update: string
         }
         silentStart: {
           hint: string
@@ -826,6 +847,8 @@ export interface TranslationResources {
           byManager: string
           check: string
           checked: string
+          checking: string
+          failed: string
           latest: string
           latestChecked: string
           newPackage: string
@@ -835,6 +858,7 @@ export interface TranslationResources {
         }
       }
       simple: {
+        allSilent: string
         autoHint: string
         autoNow: string
         autoShort: string
@@ -864,9 +888,13 @@ export interface TranslationResources {
         direct: string
         flow: string
         foot: string
+        gone: string
+        keptOne: string
         leadAuto: string
         leadPicked: string
         legend: string
+        moveFailed: string
+        moving: string
         noVpn: string
         orOwn: string
         rechecking: string
@@ -882,6 +910,7 @@ export interface TranslationResources {
         sheetHint: string
         silent: string
         title: string
+        variantFailed: string
         variantLeft: string
         variantSwitched: string
         viaVpn: string
@@ -974,6 +1003,7 @@ export interface TranslationResources {
           serversLoad: string
         }
         title: string
+        vpnOn: string
       }
     }
     profiles: {

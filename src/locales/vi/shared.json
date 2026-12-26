@@ -94,7 +94,7 @@
     "notifications": {
       "importSuccess": "Đã nhập cấu hình thành công",
       "importSubscriptionSuccess": "Đã nhập đăng ký thành công",
-      "importWithClashProxy": "Đã nhập cấu hình qua proxy Clash",
+      "importWithClashProxy": "Đã nhập cấu hình qua VPN",
       "updateAvailable": "Có bản cập nhật",
       "saved": "Đã lưu thành công",
       "common": {

@@ -5,12 +5,20 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useProfiles } from '@/hooks/use-profiles'
-import { reinstallService, restartCore, updateProfile } from '@/services/cmds'
+import { useVerge } from '@/hooks/use-verge'
+import {
+  getRuntimeState,
+  reinstallService,
+  restartCore,
+  updateProfile,
+} from '@/services/cmds'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
 
 import { openSendDiagnostics } from '../check/send-diagnostics-store'
+import { showSubscriptionError } from '../subscription/show-error'
 
+import { tryFix } from './fix'
 import { closeCoreTrouble, useCoreTrouble } from './store'
 
 /** Plain-words dialog for a core that would not start or stopped, with the fixes that usually work. */
@@ -18,17 +26,25 @@ export const CoreTroubleDialog = () => {
   const { t } = useTranslation()
   const trouble = useCoreTrouble()
   const { current } = useProfiles()
+  const { verge } = useVerge()
   const [busy, setBusy] = useState(false)
   const [details, setDetails] = useState(false)
 
   const attempt = useLockFn(async (fix: () => Promise<unknown>) => {
     setBusy(true)
     try {
-      await fix()
+      const outcome = await tryFix(fix, {
+        running: async () => (await getRuntimeState()).mode !== 'NotRunning',
+        vpnOn: () => !!(verge?.enable_tun_mode || verge?.enable_system_proxy),
+      })
+      if (outcome === 'notFixed') {
+        showNotice.error('origami.coreTrouble.notFixed')
+        return
+      }
       closeCoreTrouble()
-      showNotice.success('origami.coreTrouble.fixed')
+      showNotice.success(`origami.coreTrouble.${outcome}`)
     } catch (error) {
-      showNotice.error(error)
+      showSubscriptionError(error)
     } finally {
       setBusy(false)
     }
@@ -43,21 +59,28 @@ export const CoreTroubleDialog = () => {
 
   const reinstall = () =>
     attempt(async () => {
-      await mutate(() => reinstallService(), {
+      const { value } = await mutate(() => reinstallService(), {
         id: 'reinstall-service',
         errorNotice: false,
       })
+      if (value.status === 'sidecar') {
+        // The service did not take the core, which runs without it; the same words as in Settings.
+        showNotice.warning(
+          'settings.feedback.notifications.clashService.permissionFallback',
+          { reason: value.reason },
+          0,
+        )
+        return
+      }
       await mutate(() => restartCore(), {
         id: 'restart-core',
         errorNotice: false,
       })
     })
 
-  const refresh = () =>
-    attempt(async () => {
-      if (!current?.uid) return
-      await updateProfile(current.uid, current.option ?? undefined)
-    })
+  const uid = current?.type === 'remote' ? current.uid : undefined
+  const refresh = (id: string) =>
+    attempt(() => updateProfile(id, current?.option ?? undefined))
 
   return (
     <Dialog
@@ -71,8 +94,12 @@ export const CoreTroubleDialog = () => {
         <div className="o-trouble__title">{t('origami.coreTrouble.title')}</div>
         <p>{t(`origami.coreTrouble.${trouble.kind}`)}</p>
         <div className="o-trouble__fixes">
-          {trouble.kind === 'config' ? (
-            <Button variant="contained" disabled={busy} onClick={refresh}>
+          {trouble.kind === 'config' && uid ? (
+            <Button
+              variant="contained"
+              disabled={busy}
+              onClick={() => refresh(uid)}
+            >
               {t('origami.coreTrouble.refresh')}
             </Button>
           ) : (

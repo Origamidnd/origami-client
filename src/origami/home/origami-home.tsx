@@ -12,9 +12,10 @@ import { useQuery } from '@/services/query-client'
 import { openExternalUrl } from '@/utils/open-external-url'
 
 import { aiNote, isAiOnly } from '../ai/ai-only'
+import { useClockSkew } from '../clock-skew'
 import { useLinkState } from '../link-state'
 import { ORIGAMI_LINKS } from '../links'
-import { expiryStage, inGrace, outOfTraffic } from '../subscription-status'
+import { inGrace, outOfTraffic, stageByClock } from '../subscription-status'
 import { Ic } from '../ui/icons'
 import { useBackToRule, useDirectMode } from '../use-core-mode'
 import { useNow } from '../use-now'
@@ -128,6 +129,7 @@ const StateFrame = ({
           </button>
         )
       case 'down':
+      case 'partial':
         return (
           <button
             type="button"
@@ -225,6 +227,7 @@ const StateFrame = ({
           <div className="a3-power-row">
             {main}
             {(state === 'down' ||
+              state === 'partial' ||
               state === 'direct' ||
               state === 'noServers' ||
               (state === 'taken' && wantsVpn) ||
@@ -287,16 +290,15 @@ const Home = () => {
   const { current } = useProfiles()
   const { verge } = useVerge()
   const now = useNow()
+  const skew = useClockSkew()
   // The core was asked to connect or disconnect and has not answered yet.
   const [pending, setPending] = useState<'on' | 'off' | null>(null)
   const cancelRef = useRef(false)
 
   const expired =
     current?.type === 'remote' &&
-    expiryStage(current.extra?.expire, now) === 'expired'
+    stageByClock(current.extra?.expire, now, skew) === 'expired'
   const tunGrace = useTunGrace(connected && link === 'noTun')
-  // Without an end near, what does not pass is trouble with one address: people browse as before.
-  const unpaid = link !== 'onlyTelegram' || inGrace(link, current, now)
   const state = homeState({
     connected,
     wanted:
@@ -304,11 +306,12 @@ const Home = () => {
       !!verge?.enable_system_proxy ||
       isAiOnly(verge),
     pending,
-    link: unpaid ? link : 'ok',
+    link,
     expired,
     direct,
     tunGrace,
     noTraffic: outOfTraffic(current),
+    ended: skew !== 'ahead' && inGrace(link, current, now),
   })
 
   const toggle = async () => {
@@ -333,7 +336,8 @@ const Home = () => {
   }
 
   return (
-    <div className="a3-home">
+    <div className={`a3-home${skew ? ' has-clock' : ''}`}>
+      <ClockPlate />
       <StateFrame
         state={state}
         busy={pending !== null}
@@ -350,7 +354,6 @@ const Home = () => {
         <SubscriptionFrame />
       </div>
       <div className="a3-strip">
-        <ClockPlate />
         <AnnouncePlate />
         <AutostartGate />
       </div>

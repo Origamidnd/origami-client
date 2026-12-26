@@ -375,7 +375,7 @@
 
 .a3-country {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) 20px 64px;
+  grid-template-columns: 38px minmax(0, 1fr) 20px minmax(64px, auto);
   align-items: center;
   width: 100%;
   min-height: 34px;
@@ -602,7 +602,7 @@
 
   // Two columns are narrow: a long name takes a second line instead of an ellipsis.
   .a3-country {
-    grid-template-columns: 34px minmax(0, 1fr) 18px 58px;
+    grid-template-columns: 34px minmax(0, 1fr) 18px minmax(58px, auto);
     padding: 4px 2px;
   }
 
@@ -613,6 +613,10 @@
   @media (max-width: $narrow) {
     grid-template-columns: 1fr;
   }
+}
+
+.a3-simple__note {
+  margin-bottom: 10px;
 }
 
 .a3-simple {

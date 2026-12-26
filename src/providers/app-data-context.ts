@@ -31,7 +31,7 @@ export interface CoreDataStatusContextType {
 }
 
 export interface RefreshersContextType {
-  refreshProxy: () => Promise<unknown>
+  refreshProxy: () => Promise<{ data: ProxyViewV1 | undefined }>
   refreshClashConfig: () => Promise<unknown>
   refreshRules: () => Promise<unknown>
   refreshSysproxy: () => Promise<unknown>

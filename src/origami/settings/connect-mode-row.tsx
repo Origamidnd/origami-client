@@ -9,7 +9,7 @@ const MODES: ConnectMode[] = ['tun', 'proxy']
 /** What goes through the VPN. The whole computer suits nearly everyone, so Home does not ask. */
 export const ConnectModeRow = () => {
   const { t } = useTranslation()
-  const { mode, changeMode, tunNeedsService } = useConnection()
+  const { shownMode: mode, changeMode, tunNeedsService } = useConnection()
   const title = t('origami.home.mode.short')
   const hint =
     mode === 'proxy'

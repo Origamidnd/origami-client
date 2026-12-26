@@ -7,14 +7,24 @@ import { useVerge } from '@/hooks/use-verge'
 import type { IOrigamiRoute } from '@/services/bindings'
 import { showNotice } from '@/services/notice-service'
 
+import { changeProgram } from '../apps/change-program'
 import { CraneMark } from '../home/crane-mark'
 import { useConnection } from '../home/use-connection'
 import { Gl, Ic } from '../ui/icons'
 
-import { familyOf, folderName, withProgramChoice } from './linked'
 import {
+  familyOf,
+  folderName,
+  type LinkedProgram,
+  type ProgramChoice,
+  withProgramChoice,
+} from './linked'
+import {
+  changeRoute,
   cleanValue,
   recentProcesses,
+  removeRoute,
+  routeKey,
   type RouteKind,
   type RouteVia,
   upsertRoute,
@@ -64,7 +74,7 @@ export const Seg = <T extends string>({
 export const OwnRoutes = () => {
   const { t } = useTranslation()
   const { verge, patchVerge } = useVerge()
-  const { mode } = useConnection()
+  const { shownMode: mode } = useConnection()
   const routes = verge?.origami_routes ?? []
   const [kind, setKind] = useState<RouteKind>('app')
   const [via, setVia] = useState<RouteVia>('direct')
@@ -86,10 +96,13 @@ export const OwnRoutes = () => {
 
   const save = async (
     update: (saved: IOrigamiRoute[]) => IOrigamiRoute[] | null,
+    program?: LinkedProgram,
+    choice: ProgramChoice = 'auto',
   ) => {
     setSaving(true)
     try {
-      await updateRoutes(patchVerge, update)
+      if (program) await changeProgram(patchVerge, update, program, choice)
+      else await updateRoutes(patchVerge, update)
       return true
     } catch (error) {
       showNotice.error(error)
@@ -109,10 +122,13 @@ export const OwnRoutes = () => {
     }
     const path =
       pickedPath && cleanValue('app', pickedPath) === clean ? pickedPath : null
-    const added = await save((saved) =>
-      kind === 'app'
-        ? withProgramChoice(saved, clean, path, via)
-        : upsertRoute(saved, { kind, value: clean, via }),
+    const added = await save(
+      (saved) =>
+        kind === 'app'
+          ? withProgramChoice(saved, clean, path, via)
+          : upsertRoute(saved, { kind, value: clean, via }),
+      kind === 'app' ? { name: clean, path } : undefined,
+      via,
     )
     if (added) {
       setValue('')
@@ -137,6 +153,9 @@ export const OwnRoutes = () => {
 
   const hasApps = routes.some((route) => route.kind === 'app')
 
+  const programOf = (route: IOrigamiRoute) =>
+    route.kind === 'app' && route.value ? { name: route.value } : undefined
+
   const kindOf = (route: IOrigamiRoute) => {
     if (route.kind !== 'app') return t('origami.routes.site')
     const what =
@@ -160,7 +179,7 @@ export const OwnRoutes = () => {
       ) : (
         <ul className="a3-rules__list">
           {routes.map((route) => (
-            <li key={`${route.kind}:${route.value}`}>
+            <li key={routeKey(route)}>
               <span className="a3-rules__name">
                 <b title={route.value}>{route.value}</b>
                 <span className="a3-meta">{kindOf(route)}</span>
@@ -169,8 +188,10 @@ export const OwnRoutes = () => {
                 label={t('origami.routes.viaFor', { name: route.value })}
                 value={route.via as RouteVia}
                 onChange={(next) =>
-                  void save((saved) =>
-                    upsertRoute(saved, { ...route, via: next }),
+                  void save(
+                    (saved) => changeRoute(saved, route, next),
+                    programOf(route),
+                    next,
                   )
                 }
                 options={[
@@ -187,11 +208,9 @@ export const OwnRoutes = () => {
                 })}
                 disabled={saving}
                 onClick={() =>
-                  void save((saved) =>
-                    saved.filter(
-                      (item) =>
-                        item.kind !== route.kind || item.value !== route.value,
-                    ),
+                  void save(
+                    (saved) => removeRoute(saved, route),
+                    programOf(route),
                   )
                 }
               >

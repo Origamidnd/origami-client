@@ -4,7 +4,9 @@ import {
   AUTO_CHECK_ATTEMPTS,
   type AutoCheckClock,
   type Delays,
+  createTurns,
   probeUntilSettled,
+  serverPicks,
 } from './auto-check'
 import { FAILED_DELAY } from './targets'
 
@@ -66,5 +68,47 @@ describe('probeUntilSettled', () => {
     await probeUntilSettled(probe, false, clock)
     expect(probes).toBe(1)
     expect(clock.elapsed()).toBe(0)
+  })
+
+  it('stops trying once a newer check has started', async () => {
+    const clock = fakeClock()
+    const turns = createTurns()
+    const isLast = turns.next()
+    let probes = 0
+    const probe = async () => {
+      probes += 1
+      if (probes === 2) turns.next()
+      return ALL_FAIL
+    }
+    await probeUntilSettled(probe, true, clock, isLast)
+    expect(probes).toBe(2)
+    expect(isLast()).toBe(false)
+  })
+})
+
+describe('serverPicks', () => {
+  const group = (name: string, now: string, type = 'Selector') => ({
+    name,
+    now,
+    type,
+  })
+
+  it('changes when a checked service goes through another server', () => {
+    const before = serverPicks([group('▶️ YouTube', 'Финляндия')])
+    expect(serverPicks([group('▶️ YouTube', 'Швеция')])).not.toBe(before)
+    expect(serverPicks([group('▶️ YouTube', 'Финляндия')])).toBe(before)
+  })
+
+  it('leaves alone the groups the check does not look at', () => {
+    const before = serverPicks([
+      group('▶️ YouTube', 'Финляндия'),
+      group('🎮 Игры', 'DIRECT'),
+    ])
+    expect(
+      serverPicks([
+        group('▶️ YouTube', 'Финляндия'),
+        group('🎮 Игры', 'Швеция'),
+      ]),
+    ).toBe(before)
   })
 })

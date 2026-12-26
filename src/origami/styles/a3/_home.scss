@@ -459,6 +459,35 @@
   }
 }
 
+// A wrong clock makes the VPN and the days left look wrong, so it is said above everything else.
+.a3-home.has-clock {
+  grid-template-rows: auto auto minmax(0, 1fr);
+
+  > .a3-notice {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  > .a3-status,
+  > .a3-facts {
+    grid-row: 2;
+  }
+
+  > .a3-strip {
+    grid-row: 3;
+  }
+
+  @media (max-width: $narrow) {
+    grid-template-rows: auto;
+
+    > .a3-status,
+    > .a3-facts,
+    > .a3-strip {
+      grid-row: auto;
+    }
+  }
+}
+
 // The free strip under the frames: a docked plate takes it; nothing moves, nothing scrolls.
 .a3-strip {
   display: flex;

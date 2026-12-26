@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useTrafficData } from '@/hooks/use-traffic-data'
+import { useVerge } from '@/hooks/use-verge'
 import { useVisibility } from '@/hooks/use-visibility'
 import { useProxiesData } from '@/providers/app-data-context'
 import { showNotice } from '@/services/notice-service'
@@ -9,7 +10,7 @@ import { showNotice } from '@/services/notice-service'
 import { formatSpeed } from '../format-bytes'
 import { hasOtherWay } from '../servers/auto-variant'
 import { countryLabel } from '../servers/country'
-import { serviceTitle } from '../servers/model'
+import { parseServerName, serviceTitle } from '../servers/model'
 import {
   autoNodeOf,
   hasCountryChoice,
@@ -17,8 +18,14 @@ import {
   type ServiceRoute,
 } from '../servers/route'
 import { buildServices } from '../servers/services'
-import { splitServices, trafficFlow, type SimpleSplit } from '../servers/simple'
 import {
+  countryGone,
+  splitServices,
+  trafficFlow,
+  type SimpleSplit,
+} from '../servers/simple'
+import {
+  countryName,
   titlesLine,
   useCheckUpdates,
   useQuietCheck,
@@ -100,7 +107,10 @@ export const ServerFrame = ({ state }: { state: HomeState }) => {
 }
 
 const isLive = (state: HomeState) =>
-  state === 'on' || state === 'expired' || state === 'onlyTelegram'
+  state === 'on' ||
+  state === 'partial' ||
+  state === 'expired' ||
+  state === 'onlyTelegram'
 
 const livePing = (
   state: HomeState,
@@ -137,17 +147,25 @@ const SimpleFrame = ({
 }) => {
   const { t } = useTranslation()
   const { proxyView } = useProxiesData()
+  const { verge } = useVerge()
   const simple = useSimpleMode()
   const [open, setOpen] = useState(false)
   const leader = split.vpn[0]
-  const { checking, runIfOld } = useQuietCheck(leader)
+  const { checking, run, runIfOld } = useQuietCheck(leader)
   useCheckUpdates()
   if (!proxyView || !leader) return null
   const route = routeOf(proxyView, leader)
   const autoNode = autoNodeOf(proxyView, leader)
-  const flow = trafficFlow(split)
+  const flow = trafficFlow(split, verge?.origami_routes ?? [])
+  const gone = countryGone(leader, simple.country)
+  // The groups are not on the chosen country yet, or the core did not take the switch.
+  const moving =
+    !gone &&
+    simple.country !== '' &&
+    parseServerName(leader.group.now ?? '').base !== simple.country
   const silent =
     simple.country !== '' &&
+    !moving &&
     isLive(state) &&
     'delay' in route &&
     route.delay === null
@@ -197,9 +215,17 @@ const SimpleFrame = ({
           ? t('origami.simple.rechecking')
           : silent
             ? t('origami.simple.silent')
-            : simple.country === ''
-              ? t('origami.simple.leadAuto')
-              : t('origami.simple.leadPicked')}
+            : gone
+              ? t('origami.simple.gone', {
+                  country: countryName(simple.country),
+                })
+              : moving
+                ? t('origami.simple.moving', {
+                    country: countryName(simple.country),
+                  })
+                : simple.country === ''
+                  ? t('origami.simple.leadAuto')
+                  : t('origami.simple.leadPicked')}
       </p>
       <dl className="a3-srv__flow">
         <dt className="a3-muted">{t('origami.simple.viaVpn')}</dt>
@@ -218,6 +244,7 @@ const SimpleFrame = ({
           autoNode={autoNode}
           chosen={simple.country}
           checking={checking}
+          onCheck={() => void run()}
           onClose={() => setOpen(false)}
           onChoose={(country) => {
             // The frame itself shows the new country once the sheet closes.

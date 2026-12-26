@@ -24,7 +24,8 @@ import {
   type Service,
 } from './services'
 
-// Countries where the user picked a variant by hand; automatic switching leaves them alone.
+// Where the user picked a variant by hand, as "service<tab>country"; automatic switching leaves
+// it alone there. Entries of older versions hold the country only and count for every service.
 const STORAGE_KEY = 'origami.variantPinned'
 // Set once the choices made before automatic switching existed have been pinned.
 const PINNED_EXISTING_KEY = 'origami.variantPinnedExisting'
@@ -58,11 +59,26 @@ const write = (next: ReadonlySet<string>) => {
   listeners.forEach((listener) => listener())
 }
 
-export const setVariantPinned = (country: string, value: boolean) => {
-  if (pinned.has(country) === value) return
+const pinKey = (service: string, country: string) => `${service}\t${country}`
+
+export const isVariantPinned = (
+  pins: ReadonlySet<string>,
+  service: string,
+  country: string,
+) => pins.has(pinKey(service, country)) || pins.has(country)
+
+export const setVariantPinned = (
+  service: string,
+  country: string,
+  value: boolean,
+) => {
+  if (isVariantPinned(pinned, service, country) === value) return
   const next = new Set(pinned)
-  if (value) next.add(country)
-  else next.delete(country)
+  if (value) next.add(pinKey(service, country))
+  else {
+    next.delete(pinKey(service, country))
+    next.delete(country)
+  }
   write(next)
 }
 
@@ -81,7 +97,7 @@ export const setSimpleLeader = (name: string | null) => {
 
 const watched = (service: Service, country: CountryOption) =>
   simpleLeader === null
-    ? !pinned.has(country.base)
+    ? !isVariantPinned(pinned, service.group.name, country.base)
     : service.group.name === simpleLeader
 
 export const usePinnedVariants = () =>
@@ -123,9 +139,25 @@ export const pinExistingChoicesOnce = (services: Service[]) => {
   const next = new Set(pinned)
   for (const service of services) {
     const country = chosenCountry(service)
-    if (country) next.add(country.base)
+    if (country) next.add(pinKey(service.group.name, country.base))
   }
   if (next.size !== pinned.size) write(next)
+}
+
+/**
+ * A pin used to cover a country in every service. It goes to the services on that country now; one
+ * for a country nobody uses at the moment waits as it is.
+ */
+export const movePinsToServices = (services: Service[]) => {
+  const next = new Set(pinned)
+  for (const service of services) {
+    const country = chosenCountry(service)
+    if (country && pinned.has(country.base)) {
+      next.delete(country.base)
+      next.add(pinKey(service.group.name, country.base))
+    }
+  }
+  if ([...next].some((pin) => !pinned.has(pin))) write(next)
 }
 
 /** Moves to make in every service whose country still switches automatically. */
@@ -204,37 +236,77 @@ export const switchLabel = (move: VariantSwitch) =>
     ? move.country.base
     : `${move.country.base}, ${move.to.variant}`
 
-/** Applies the moves through the given selector and tells the user once per move. */
+type Members = Service['servers']
+
+/**
+ * Measures these servers and finds the moves worth making. Both ends of every move are measured
+ * once more, and only a move the second answer repeats counts. `measure` returns the services as
+ * they are after it, or null to stop.
+ */
+export const findSwitches = async (
+  members: Members,
+  measure: (list: Members) => Promise<Service[] | null>,
+): Promise<VariantSwitch[]> => {
+  const services = await measure(members)
+  const first = services ? pendingSwitches(services) : []
+  if (first.length === 0) return []
+  const ends = new Set(
+    first.flatMap((move) => [move.group.now ?? '', move.to.name]),
+  )
+  const again = await measure(
+    members.filter((member) => ends.has(memberName(member))),
+  )
+  return again
+    ? confirmedSwitches(stillCurrent(first, again), pendingSwitches(again))
+    : []
+}
+
+const switchNotice = (move: VariantSwitch, ok: boolean) => {
+  const left = wentSilent(move.country, move.group.now)
+  if (simpleLeader !== null) {
+    if (!ok) return 'origami.simple.variantFailed'
+    return left
+      ? 'origami.simple.variantLeft'
+      : 'origami.simple.variantSwitched'
+  }
+  if (!ok) return 'origami.servers.autoVariantFailed'
+  return left
+    ? 'origami.servers.autoVariantLeft'
+    : 'origami.servers.autoVariantSwitched'
+}
+
+/** Makes the moves one by one and tells about each once the core has answered. */
+export const applyMoves = async (
+  moves: VariantSwitch[],
+  change: (group: ProxyGroupView, to: string) => Promise<boolean>,
+  say: (key: string, params: Record<string, string>, ok: boolean) => void,
+) => {
+  for (const move of moves) {
+    const ok = await change(move.group, move.to.name)
+    say(
+      switchNotice(move, ok),
+      {
+        service: serviceTitle(move.group.name).title,
+        server: switchLabel(move),
+      },
+      ok,
+    )
+  }
+}
+
 export const useApplySwitches = () => {
   const { refreshProxy } = useAppRefreshers()
-  const { handleProxyGroupChange } = useProxySelection({
+  const { changeProxy } = useProxySelection({
     onSuccess: () => void refreshProxy(),
     onError: () => void refreshProxy(),
   })
-  return (moves: VariantSwitch[]) => {
-    for (const move of moves) {
-      handleProxyGroupChange(move.group, { name: move.to.name })
-      const left = wentSilent(move.country, move.group.now)
-      if (simpleLeader !== null) {
-        showNotice.info(
-          left
-            ? 'origami.simple.variantLeft'
-            : 'origami.simple.variantSwitched',
-          { server: switchLabel(move) },
-        )
-      } else {
-        showNotice.info(
-          left
-            ? 'origami.servers.autoVariantLeft'
-            : 'origami.servers.autoVariantSwitched',
-          {
-            service: serviceTitle(move.group.name).title,
-            server: switchLabel(move),
-          },
-        )
-      }
-    }
-  }
+  return (moves: VariantSwitch[]) =>
+    applyMoves(
+      moves,
+      (group, to) => changeProxy(group.name, to, group.fixed),
+      (key, params, ok) =>
+        ok ? showNotice.info(key, params) : showNotice.warning(key, params),
+    )
 }
 
 /**
@@ -253,7 +325,10 @@ export const useAutoVariantWatch = () => {
   const recheckRef = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => {
-    if (proxyView) pinExistingChoicesOnce(buildServices(proxyView))
+    if (!proxyView) return
+    const services = buildServices(proxyView)
+    pinExistingChoicesOnce(services)
+    movePinsToServices(services)
   }, [proxyView])
 
   // Armed once and left to fire: the proxies refresh more often than the gap between two checks.
@@ -298,25 +373,13 @@ export const useAutoVariantWatch = () => {
       })
       if (members.length === 0) return
       const timeout = settings?.default_latency_timeout || DEFAULT_DELAY_TIMEOUT
-      const measure = async (list: typeof members) => {
+      const moves = await findSwitches(members, async (list) => {
         await delayManager.checkListDelay(list, CHECK_KEY, timeout)
         if (stopped) return null
-        await latestRef.current.refreshProxy()
-        return pendingSwitches(
-          buildServices(latestRef.current.proxyView ?? view),
-        )
-      }
-      const first = await measure(members)
-      if (!first || first.length === 0) return
-      // Measure both ends of every move once more and switch only where the answer holds.
-      const ends = new Set(
-        first.flatMap((move) => [move.group.now ?? '', move.to.name]),
-      )
-      const second = await measure(
-        members.filter((member) => ends.has(memberName(member))),
-      )
-      if (!second) return
-      latestRef.current.apply(confirmedSwitches(first, second))
+        const { data } = await latestRef.current.refreshProxy()
+        return stopped ? null : buildServices(data ?? view)
+      })
+      await latestRef.current.apply(moves)
     }
     const run = async () => {
       if (busy) return

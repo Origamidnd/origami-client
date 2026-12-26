@@ -43,7 +43,7 @@ export const useQuietCheck = (leader: Service | undefined) => {
     const last = readCheckedAt()
     if (!last || Date.now() - last > RECHECK_AFTER_MS) void run()
   }
-  return { checking, runIfOld }
+  return { checking, run, runIfOld }
 }
 
 export const countryName = (base: string) => countryLabel(base).name

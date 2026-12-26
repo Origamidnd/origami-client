@@ -1,8 +1,11 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useVerge } from '@/hooks/use-verge'
 import type { ProxyNodeView } from '@/types/proxy-view'
 
+import { OwnRoutes } from '../routes/own-routes'
+import { OWN_GROUP } from '../routes/routes'
 import { Gl, Ic } from '../ui/icons'
 import { Ping } from '../ui/ping'
 
@@ -12,6 +15,7 @@ import { nodeDelay } from './route'
 import { serviceIcon } from './service-icons'
 import type { Service } from './services'
 import {
+  countryGone,
   isSilent,
   simpleCountries,
   trafficFlow,
@@ -28,22 +32,25 @@ interface CountryListProps {
   /** Two columns, for the Servers tab. */
   wide?: boolean
   onChoose: (country: string) => void
+  onCheck: () => void
 }
 
-/** Auto first, then the countries: the main ones and the rest. Silent countries hide. */
+/** Auto first, then the countries: the main ones and the rest. Silent countries are grey. */
 export const CountryList = ({
   leader,
   autoNode,
-  chosen,
+  chosen: saved,
   checking,
   wide = false,
   onChoose,
+  onCheck,
 }: CountryListProps) => {
   const { t } = useTranslation()
   const countries = simpleCountries(leader)
-  const shown = countries.filter(
-    (country) => checking || country.base === chosen || !isSilent(country),
-  )
+  const allSilent =
+    !checking && countries.length > 0 && countries.every(isSilent)
+  const gone = countryGone(leader, saved)
+  const chosen = gone ? '' : saved
   const autoNow = autoCountry(autoNode)
   const autoDelay = nodeDelay(autoNode)
 
@@ -87,13 +94,32 @@ export const CountryList = ({
 
   return (
     <>
+      {gone && (
+        <div className="a3-hintband a3-simple__note" role="status">
+          <Gl name="bang" />
+          <span>
+            {t('origami.simple.gone', { country: countryName(saved) })}
+          </span>
+        </div>
+      )}
+      {allSilent && (
+        <div className="a3-hintband a3-simple__note" role="status">
+          <Gl name="bang" />
+          <span>
+            {t('origami.simple.allSilent')}{' '}
+            <button type="button" className="a3-link" onClick={onCheck}>
+              {t('origami.servers.check')}
+            </button>
+          </span>
+        </div>
+      )}
       <div className="a3-modes is-one">
         <button
           type="button"
           className="a3-mode"
           aria-pressed={chosen === ''}
           onClick={() => {
-            if (chosen !== '') onChoose('')
+            if (saved !== '') onChoose('')
           }}
         >
           <b>
@@ -119,11 +145,11 @@ export const CountryList = ({
       </div>
       {block(
         'main',
-        shown.filter((country) => country.category === 'main'),
+        countries.filter((country) => country.category === 'main'),
       )}
       {block(
         'rest',
-        shown.filter((country) => country.category !== 'main'),
+        countries.filter((country) => country.category !== 'main'),
       )}
     </>
   )
@@ -133,13 +159,20 @@ const FOCUSABLE =
   'button:not(:disabled), [href], input, select, [tabindex]:not([tabindex="-1"])'
 
 /**
- * The country picker on Home, over the screen. It is a modal window for the keyboard too: focus
- * goes in, Tab stays inside, Escape closes it, and focus returns to "Сменить страну".
+ * A sheet over the screen. It is a modal window for the keyboard too: focus goes in, Tab stays
+ * inside, Escape closes it, and focus returns to the button it was opened with.
  */
-export const CountrySheet = ({
+const SideSheet = ({
+  title,
+  hint,
   onClose,
-  ...props
-}: Omit<CountryListProps, 'wide'> & { onClose: () => void }) => {
+  children,
+}: {
+  title: string
+  hint?: string
+  onClose: () => void
+  children: ReactNode
+}) => {
   const { t } = useTranslation()
   const sheetRef = useRef<HTMLElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -198,9 +231,9 @@ export const CountrySheet = ({
         <div className="a3-pk__head">
           <div className="a3-pk__t">
             <h2 id="a3-simple-title" ref={headingRef} tabIndex={-1}>
-              {t('origami.simple.title')}
+              {title}
             </h2>
-            <p className="a3-meta">{t('origami.simple.sheetHint')}</p>
+            {hint && <p className="a3-meta">{hint}</p>}
           </div>
           <button
             type="button"
@@ -213,11 +246,36 @@ export const CountrySheet = ({
           </button>
         </div>
         <hr className="a3-crease" />
-        <div className="a3-pk__body">
-          <CountryList {...props} />
-        </div>
+        <div className="a3-pk__body">{children}</div>
       </aside>
     </>
+  )
+}
+
+/** The country picker on Home. */
+export const CountrySheet = ({
+  onClose,
+  ...props
+}: Omit<CountryListProps, 'wide'> & { onClose: () => void }) => {
+  const { t } = useTranslation()
+  return (
+    <SideSheet
+      title={t('origami.simple.title')}
+      hint={t('origami.simple.sheetHint')}
+      onClose={onClose}
+    >
+      <CountryList {...props} />
+    </SideSheet>
+  )
+}
+
+/** Own rules in simple mode, where the services with their pickers are not shown. */
+export const OwnRulesSheet = ({ onClose }: { onClose: () => void }) => {
+  const { title, hint } = serviceTitle(OWN_GROUP)
+  return (
+    <SideSheet title={title} hint={hint} onClose={onClose}>
+      <OwnRoutes />
+    </SideSheet>
   )
 }
 
@@ -228,6 +286,8 @@ export const SimpleBoard = ({
   chosen,
   checking,
   onChoose,
+  onCheck,
+  onOwnRules,
   onByGroups,
 }: {
   split: SimpleSplit
@@ -235,18 +295,23 @@ export const SimpleBoard = ({
   chosen: string
   checking: boolean
   onChoose: (country: string) => void
+  onCheck: () => void
+  onOwnRules: () => void
   onByGroups: () => void
 }) => {
   const { t } = useTranslation()
+  const { verge } = useVerge()
+  const routes = verge?.origami_routes ?? []
   const leader = split.vpn[0]
   if (!leader) return null
-  const flow = trafficFlow(split)
+  const flow = trafficFlow(split, routes)
   const autoNow = autoCountry(autoNode)
-  const viaNow = chosen
-    ? countryName(chosen)
-    : autoNow
-      ? t('origami.simple.autoVia', { server: autoNow })
-      : t('origami.simple.autoShort')
+  const viaNow =
+    chosen && !countryGone(leader, chosen)
+      ? countryName(chosen)
+      : autoNow
+        ? t('origami.simple.autoVia', { server: autoNow })
+        : t('origami.simple.autoShort')
 
   const list = (services: Service[]) =>
     services.map((service) => (
@@ -270,6 +335,7 @@ export const SimpleBoard = ({
           checking={checking}
           wide
           onChoose={onChoose}
+          onCheck={onCheck}
         />
       </div>
       <section
@@ -294,6 +360,17 @@ export const SimpleBoard = ({
           <span className="a3-meta">{viaNow}</span>
         </div>
         <ul>{list(flow.vpn)}</ul>
+        <button
+          type="button"
+          className="a3-btn a3-btn--quiet"
+          aria-haspopup="dialog"
+          onClick={onOwnRules}
+        >
+          {serviceTitle(OWN_GROUP).title}
+          {': '}
+          {routes.length || t('origami.routes.noneYet')}
+          <Ic name="chev" />
+        </button>
         <button type="button" className="a3-btn" onClick={onByGroups}>
           <Ic name="sliders" />
           {t('origami.simple.byGroups')}

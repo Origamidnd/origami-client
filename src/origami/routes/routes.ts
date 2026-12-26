@@ -1,5 +1,7 @@
 import type { IOrigamiRoute } from '@/services/bindings'
 
+import { isGenericName } from './linked'
+
 export type RouteKind = 'app' | 'site'
 export type RouteVia = 'direct' | 'vpn'
 
@@ -60,16 +62,36 @@ export const cleanValue = (kind: RouteKind, value: string) =>
 const sameTarget = (a: IOrigamiRoute, kind?: string, value = '') =>
   a.kind === kind && (a.value ?? '').toLowerCase() === value.toLowerCase()
 
+/**
+ * What a route is about. Many programs are called `Launcher.exe`, so for such a name the folder is
+ * part of it, as in `programKey`.
+ */
+export const routeKey = ({ kind, value, folder }: IOrigamiRoute) =>
+  [kind, value, kind === 'app' && isGenericName(value ?? '') ? folder : '']
+    .map((part) => (part ?? '').toLowerCase())
+    .join('|')
+
 /** Adds a route, or changes the way of one already there for the same app or site. */
 export const upsertRoute = (
   routes: IOrigamiRoute[],
   route: IOrigamiRoute,
 ): IOrigamiRoute[] =>
-  routes.some((item) => sameTarget(item, route.kind, route.value))
-    ? routes.map((item) =>
-        sameTarget(item, route.kind, route.value) ? route : item,
-      )
+  routes.some((item) => routeKey(item) === routeKey(route))
+    ? routes.map((item) => (routeKey(item) === routeKey(route) ? route : item))
     : [...routes, route]
+
+/** Sets the way of a saved route and leaves the rest of it as it is saved now. */
+export const changeRoute = (
+  routes: IOrigamiRoute[],
+  route: IOrigamiRoute,
+  via: RouteVia,
+): IOrigamiRoute[] =>
+  routes.map((item) =>
+    routeKey(item) === routeKey(route) ? { ...item, via } : item,
+  )
+
+export const removeRoute = (routes: IOrigamiRoute[], route: IOrigamiRoute) =>
+  routes.filter((item) => routeKey(item) !== routeKey(route))
 
 // The VPN core and this client show up in the connection list too; they are not what people mean.
 const OWN_PROCESSES = /^(verge-mihomo|mihomo|clash|origamivpn|clash-verge)/i

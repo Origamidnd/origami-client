@@ -3,9 +3,13 @@ import { describe, expect, it } from 'vitest'
 import type { ProxyViewV1 } from '@/types/proxy-view'
 
 import {
+  agreedCountry,
+  changedElsewhere,
+  countryGone,
   initialSimple,
   rememberBefore,
   returnMoves,
+  settle,
   simpleCountries,
   simpleMoves,
   splitServices,
@@ -268,15 +272,118 @@ describe('simple mode: everything but Russian sites', () => {
   })
 
   it('lists groups by the way they really go', () => {
-    const off = trafficFlow(splitServices(viewWithRest()))
+    const off = trafficFlow(splitServices(viewWithRest()), [])
     expect(names(off.direct)).toEqual([OTHER, GAMES, '🇷🇺 Ру-сайты'])
     expect(names(off.vpn)).not.toContain(WARFRAME)
     const on = trafficFlow(
       splitServices(viewWithRest({ other: AUTO, games: AUTO })),
+      [],
     )
     expect(names(on.direct)).toEqual(['🇷🇺 Ру-сайты'])
     expect(names(on.vpn)).toEqual(expect.arrayContaining([OTHER, GAMES]))
     // Tied to one country by the subscription: it does not go through the chosen one.
     expect(names(on.vpn)).not.toContain(WARFRAME)
+  })
+})
+
+describe('simple mode: what the screens say', () => {
+  const FI = '🇫🇮 Финляндия'
+
+  it('lists own rules as going through the VPN only when one of them does', () => {
+    const split = splitServices(view({}))
+    const own = '⭐ Свои правила'
+    const rule = (via: string) => ({ kind: 'site', value: 'a.com', via })
+    expect(names(trafficFlow(split, [rule('direct')]).vpn)).not.toContain(own)
+    expect(names(trafficFlow(split, []).vpn)).not.toContain(own)
+    expect(
+      names(trafficFlow(split, [rule('direct'), rule('vpn')]).vpn),
+    ).toContain(own)
+  })
+
+  it('knows the chosen country is no longer in the subscription', () => {
+    const leader = splitServices(view({})).vpn[0]
+    expect(countryGone(leader, '🇩🇪 Германия')).toBe(true)
+    expect(countryGone(leader, FI)).toBe(false)
+    expect(countryGone(leader, '')).toBe(false)
+  })
+
+  it('does not call a group it put on Auto itself a different country', () => {
+    // Games have no Finnish server, so simple mode keeps them on Auto.
+    const split = splitServices(
+      viewWithRest({
+        blocked: SERVERS[0],
+        youtube: SERVERS[0],
+        other: SERVERS[0],
+        games: AUTO,
+      }),
+    )
+    expect(agreedCountry(split)).toBe(FI)
+    expect(vpnAgree(split)).toBe(true)
+  })
+
+  it('still sees a service left on Auto by hand as a different way', () => {
+    const split = splitServices(view({ blocked: SERVERS[0] }))
+    expect(agreedCountry(split)).toBeNull()
+  })
+
+  it('does not count the groups that are still on their way back', () => {
+    const split = splitServices(
+      viewWithRest({
+        blocked: SERVERS[0],
+        youtube: SERVERS[0],
+        other: SERVERS[2],
+      }),
+    )
+    expect(vpnAgree(split)).toBe(false)
+    expect(agreedCountry(split, [OTHER])).toBe(FI)
+  })
+})
+
+describe('simple mode: a choice made elsewhere', () => {
+  const FI = '🇫🇮 Финляндия'
+  const onFinland = {
+    blocked: SERVERS[0],
+    youtube: SERVERS[0],
+    own: SERVERS[0],
+  }
+  const settled = settle(splitServices(view(onFinland)), FI)
+  const look = (nows: Record<string, string>, country = FI) => {
+    const now = view(nows)
+    return changedElsewhere(
+      settled,
+      splitServices(now),
+      country,
+      simpleMoves(now, country),
+    )
+  }
+
+  it('is told from the moves of simple mode itself', () => {
+    expect(look({ ...onFinland, youtube: SERVERS[2] })).toBe('▶️ YouTube')
+    expect(look({ ...onFinland, blocked: SERVERS[2] })).toBe(
+      '🚫 Заблокированные сервисы',
+    )
+  })
+
+  it('is not a new country, a variant switch or a restarted core', () => {
+    expect(look(onFinland, '🇸🇪 Швеция')).toBeNull()
+    // The leading group moved inside its country; the others only follow it.
+    expect(look({ ...onFinland, blocked: SERVERS[1] })).toBeNull()
+    expect(look({ blocked: AUTO, youtube: AUTO, own: SERVERS[0] })).toBeNull()
+  })
+
+  it('is not a server that left the subscription', () => {
+    const now = view({ ...onFinland, youtube: AUTO })
+    const youtube = now.groups.find((item) => item.name === '▶️ YouTube')
+    if (youtube) {
+      youtube.members = youtube.members.filter(
+        (member) => member.name !== SERVERS[0],
+      )
+    }
+    const split = splitServices(now)
+    expect(
+      changedElsewhere(settled, split, FI, [
+        { group: '▶️ YouTube', fixed: null, to: SERVERS[1] },
+      ]),
+    ).toBeNull()
   })
 })

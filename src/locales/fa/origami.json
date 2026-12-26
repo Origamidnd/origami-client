@@ -54,7 +54,11 @@
       "openSubscription": "Open the subscription",
       "taken": "VPN is taken",
       "takenLine": "Another user of this computer opened the app, and the VPN works for one of you at a time. Press \"Turn on here\" to bring it to you.",
-      "takeBack": "Turn on here"
+      "takeBack": "Turn on here",
+      "checking": "Checking…",
+      "checkingLine": "The VPN is on. The app is checking whether it works.",
+      "partial": "Not everything opens",
+      "partialLine": "Only Telegram opens through this server now. Pick another server."
     },
     "mode": {
       "proxy": "Browser and apps",
@@ -176,13 +180,15 @@
     "addedLineNoDate": "{{name}}. Only switching on is left.",
     "afterConnect": "Once it is on, I will check what opens",
     "checkLater": "I will check",
-    "closeHint": "Everything else happens by itself - you can close the window."
+    "closeHint": "Everything else happens by itself - you can close the window.",
+    "vpnOn": "The VPN is still on, though there is no subscription any more."
   },
   "reminder": {
     "title": "OrigamiVPN subscription",
     "soon": "Your subscription ends in {{days}}. Renew it in your account so the VPN keeps working.",
     "lastDay": "Your subscription ends today or tomorrow. Renew it in your account so the VPN keeps working.",
-    "expired": "Your subscription has ended. Renew it in your account to get the VPN back."
+    "expired": "Your subscription has ended. Renew it in your account to get the VPN back.",
+    "onlyTelegram": "The subscription has ended, only Telegram works for now. Renew it in your account and the VPN will work again."
   },
   "errors": {
     "notFound": "Subscription not found. Check the link or get a new one in your account.",
@@ -235,7 +241,11 @@
       "missing": "Not installed",
       "install": "Install",
       "reinstall": "Reinstall",
-      "reinstalled": "Service reinstalled"
+      "reinstalled": "Service reinstalled",
+      "outdated": "Needs an update",
+      "silent": "Does not respond",
+      "checking": "Checking...",
+      "update": "Update"
     },
     "aiOnly": {
       "title": "AI only through the VPN",
@@ -268,7 +278,9 @@
       "latestChecked": "You have the latest, checked {{when}}",
       "available": "Version {{version}} is out",
       "today": "today at {{time}}",
-      "onDate": "{{date}} at {{time}}"
+      "onDate": "{{date}} at {{time}}",
+      "checking": "Checking...",
+      "failed": "Could not check for updates. Try again later."
     },
     "help": {
       "diagnostics": "Something not working?",
@@ -369,7 +381,8 @@
     "colService": "Service",
     "colRoute": "How it goes",
     "colPing": "Ping",
-    "refreshedSub": "Subscription updated"
+    "refreshedSub": "Subscription updated",
+    "autoVariantFailed": "{{service}}: could not switch to {{server}}"
   },
   "report": {
     "title": "A site or game is not working",
@@ -416,7 +429,13 @@
     "done": "Done",
     "again": "Record again",
     "send": "Send",
-    "close": "Close"
+    "close": "Close",
+    "siteNotFound": "This site is not in the recording, so all addresses of the ticked programs will be sent.",
+    "empty": "Nothing to send yet: tick a program or write what happens.",
+    "leaveTitle": "Close the report?",
+    "leaveText": "The report has not been sent yet. If you close it, everything in it will be lost.",
+    "leaveClose": "Close",
+    "leaveStay": "Stay"
   },
   "sendDiagnostics": {
     "title": "Send diagnostics",
@@ -459,7 +478,9 @@
     "send": "Send diagnostics",
     "close": "Close",
     "restarted": "The VPN stopped and restarted on its own",
-    "fixed": "Done, the VPN works again"
+    "fixed": "Done, the VPN works again",
+    "fixedOff": "Done, you can turn the VPN on now",
+    "notFixed": "That did not help: the VPN still does not start"
   },
   "recovery": {
     "restarted": "The network changed or the computer woke up: the VPN reconnected",
@@ -578,7 +599,10 @@
       "other": "{{count}} programs"
     },
     "search": "Find a program",
-    "notFound": "No programs match \"{{query}}\"."
+    "notFound": "No programs match \"{{query}}\".",
+    "offBand": "The VPN is off, so the rules do not apply right now.",
+    "noSubscription": "There is no subscription yet, so the VPN cannot be turned on. Add one, and the programs that use the internet will appear here.",
+    "addSubscription": "Add a subscription"
   },
   "trayHint": {
     "title": "The VPN keeps working",
@@ -640,7 +664,13 @@
       "groupsTitle": "A country for each service",
       "groupsText": "For example, YouTube through Finland and AI through Germany. Games, music and other sites start direct. Set up on the Servers tab.",
       "note": "You can change it any time: with the \"Simple mode\" switch at the top of the window."
-    }
+    },
+    "gone": "\"{{country}}\" is no longer in the subscription, so the server is picked automatically.",
+    "allSilent": "No server answered. Check your internet connection.",
+    "moving": "Switching: {{country}}.",
+    "keptOne": "{{service}}: back on the shared country, because one country is on for everything. To pick another one, press \"Set up by group\" on the Servers tab.",
+    "moveFailed": "Could not switch: {{names}}. Trying again.",
+    "variantFailed": "Could not switch to {{server}}"
   },
   "turnedOff": {
     "title": "The VPN is off",

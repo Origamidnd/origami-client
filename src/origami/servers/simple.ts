@@ -4,6 +4,7 @@
 // returns to what it was. So a new group in the template finds its side by itself; only the Russian
 // group is told by its name. The own rules group follows the VPN groups.
 
+import type { IOrigamiRoute } from '@/services/bindings'
 import { resolveMember, type ProxyViewV1 } from '@/types/proxy-view'
 
 import { OWN_GROUP } from '../routes/routes'
@@ -66,13 +67,15 @@ const goesDirect = (service: Service) =>
 
 /**
  * What goes which way right now, for the lists on Home and the Servers tab. A group the subscription
- * ties to one country is left out: it does not go through the country chosen here.
+ * ties to one country is left out: it does not go through the country chosen here. Own rules are
+ * listed only when one of them goes through the VPN.
  */
-export const trafficFlow = (split: SimpleSplit) => {
+export const trafficFlow = (split: SimpleSplit, routes: IOrigamiRoute[]) => {
+  const ownViaVpn = routes.some((route) => route.via === 'vpn')
   const all = [
     ...split.vpn,
     ...split.rest,
-    ...(split.own ? [split.own] : []),
+    ...(split.own && ownViaVpn ? [split.own] : []),
     ...split.direct,
   ]
   return {
@@ -91,6 +94,16 @@ export const simpleCountries = (leader: Service): CountryOption[] =>
   groupCountries(serverOptions(leader)).filter(
     (country) => !NOT_FOR_SIMPLE.test(country.base),
   )
+
+/** The chosen country left the subscription, so everything goes Auto. */
+export const countryGone = (leader: Service, chosen: string) => {
+  const countries = simpleCountries(leader)
+  return (
+    chosen !== '' &&
+    countries.length > 0 &&
+    !countries.some((country) => country.base === chosen)
+  )
+}
 
 /** No variant of the country answered the last check. */
 export const isSilent = (country: CountryOption) =>
@@ -154,6 +167,51 @@ export const simpleMoves = (
     move(service, has(service, target) ? target : service.auto?.name)
   }
   return moves
+}
+
+/** The groups as simple mode left them: nothing more to move for this country. */
+export interface SimpleSettled {
+  country: string
+  nows: Record<string, string | null | undefined>
+}
+
+const allOf = (split: SimpleSplit) => [
+  ...split.vpn,
+  ...split.rest,
+  ...(split.own ? [split.own] : []),
+]
+
+export const settle = (split: SimpleSplit, country: string): SimpleSettled => ({
+  country,
+  nows: Object.fromEntries(
+    allOf(split).map((service) => [service.group.name, service.group.now]),
+  ),
+})
+
+/**
+ * The group a person moved past simple mode, in the tray or on the Groups tab, or null. It is the
+ * only one that changed since everything was in place, and the server it was on is still there: a
+ * new country, a subscription update and a restarted core look different.
+ */
+export const changedElsewhere = (
+  settled: SimpleSettled | null,
+  split: SimpleSplit,
+  country: string,
+  moves: SimpleMove[],
+): string | null => {
+  if (settled?.country !== country) return null
+  const changed = allOf(split).filter(
+    ({ group }) =>
+      group.name in settled.nows && settled.nows[group.name] !== group.now,
+  )
+  if (changed.length !== 1) return null
+  const { name } = changed[0].group
+  const was = settled.nows[name]
+  return was &&
+    has(changed[0], was) &&
+    moves.some((move) => move.group === name)
+    ? name
+    : null
 }
 
 /** What the groups of `rest` were on before simple mode moved them: group name -> member name. */
@@ -237,8 +295,30 @@ export const vpnRows = (split: SimpleSplit): SimpleRow[] =>
         : parseServerName(service.group.now).base,
   }))
 
-/** True when these groups already go one way, so simple mode resets nobody's choice. */
-export const vpnAgree = (split: SimpleSplit) => {
-  const rows = vpnRows(split)
-  return rows.every((row) => row.country === rows[0]?.country)
+const hasCountry = (service: Service, base: string) =>
+  groupCountries(serverOptions(service)).some((item) => item.base === base)
+
+/**
+ * The one way these groups already go ('' is Auto), or null when they differ. A group without a
+ * server of that country is on Auto because simple mode put it there. `returning` are the groups
+ * still on their way back after simple mode.
+ */
+export const agreedCountry = (
+  split: SimpleSplit,
+  returning: string[] = [],
+): string | null => {
+  const rows = vpnRows(split).filter(
+    (row) => !returning.includes(row.service.group.name),
+  )
+  const country = rows.find((row) => row.country !== '')?.country ?? ''
+  return rows.every(
+    (row) =>
+      row.country === country ||
+      (row.country === '' && !hasCountry(row.service, country)),
+  )
+    ? country
+    : null
 }
+
+/** True when these groups already go one way, so simple mode resets nobody's choice. */
+export const vpnAgree = (split: SimpleSplit) => agreedCountry(split) !== null

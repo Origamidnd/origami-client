@@ -189,7 +189,9 @@ $narrow: 700px;
     align-items: flex-start;
 
     > .a3-head__actions {
+      flex: 1 1 100%;
       flex-wrap: wrap;
+      min-width: 0;
     }
   }
 }

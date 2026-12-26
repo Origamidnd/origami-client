@@ -4,6 +4,7 @@ import { isOwnProcess } from '../routes/routes'
 
 import {
   isBrowser,
+  mapText,
   maskUserFolder,
   parseLogFailure,
   processName,
@@ -100,7 +101,9 @@ export class ConnectionLog {
     for (const [id, gone] of this.live) {
       if (live.has(id)) continue
       const row = this.rows.get(gone.key)
-      if (!row) continue
+      // Polling had stopped, with the VPN or in sleep: nobody knows when it closed, or whether it
+      // failed, only that it was not now.
+      if (!row || now - row.last > OPEN_FRESH_MS) continue
       row.closed += 1
       row.last = now
     }
@@ -126,14 +129,17 @@ export class ConnectionLog {
   /** Newest first. Closed without receiving anything counts as failed, as in a recording. */
   list(now: number): LoggedConnection[] {
     const open = new Set([...this.live.values()].map(({ key }) => key))
-    return [...this.rows]
-      .filter(([key, row]) => open.has(key) || now - row.last <= LOG_WINDOW_MS)
-      .map(([key, { closed, ...row }]) => ({
-        ...row,
-        open: open.has(key) && now - row.last <= OPEN_FRESH_MS,
-        failed: closed > 0 && row.download === 0 && !open.has(key),
-      }))
-      .sort((a, b) => b.last - a.last)
+    return (
+      [...this.rows]
+        // An open connection is seen by every poll, so an old one means the polling has stopped.
+        .filter(([, row]) => now - row.last <= LOG_WINDOW_MS)
+        .map(([key, { closed, ...row }]) => ({
+          ...row,
+          open: open.has(key) && now - row.last <= OPEN_FRESH_MS,
+          failed: closed > 0 && row.download === 0 && !open.has(key),
+        }))
+        .sort((a, b) => b.last - a.last)
+    )
   }
 
   clear() {
@@ -296,16 +302,17 @@ export const connectionsForSending = (
 ): SentConnection[] =>
   failedFirst(rows)
     .slice(0, MAX_SENT_ROWS)
+    .map((row) => mapText(row, maskUserFolder))
     .map((row) => ({
       ...row,
       process: row.process.slice(0, 120),
-      path: row.path ? maskUserFolder(row.path).slice(0, 300) : undefined,
+      path: row.path?.slice(0, 300),
       host: row.host.slice(0, 255),
       ip: row.ip?.slice(0, 64),
       port: row.port.slice(0, 8),
       network: row.network.slice(0, 8),
       rule: row.rule.slice(0, 64),
-      rulePayload: maskUserFolder(row.rulePayload).slice(0, 200),
+      rulePayload: row.rulePayload.slice(0, 200),
       chain: row.chain.slice(0, 300),
       error: row.error?.slice(0, 200),
       first: new Date(row.first).toISOString(),

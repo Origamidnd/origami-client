@@ -213,7 +213,16 @@ export const siteDomain = (input: string) => {
 const hostMatches = (host: string, domain: string) =>
   !!domain && (host === domain || host.endsWith(`.${domain}`))
 
-/** Entries that go into the report: chosen programs; for a site, its domain and anything that failed. */
+/** Whether anything recorded belongs to the site that was typed; "Instagram" is not an address. */
+export const siteFound = (entries: ReportEntry[], site: string) => {
+  const domain = siteDomain(site)
+  return entries.some((entry) => hostMatches(entry.host, domain))
+}
+
+/**
+ * Entries that go into the report: chosen programs; for a site, its domain and anything that
+ * failed. A site that was not found leaves only the ticked programs to tell what was opened.
+ */
 export const selectEntries = (
   kind: ReportKind,
   entries: ReportEntry[],
@@ -222,8 +231,9 @@ export const selectEntries = (
 ) => {
   const chosen = new Set(processes)
   const domain = siteDomain(site)
+  const whole = kind === 'app' || !siteFound(entries, site)
   return entries.filter((entry) => {
-    if (kind === 'app') return chosen.has(entry.process)
+    if (whole) return chosen.has(entry.process)
     if (hostMatches(entry.host, domain)) return true
     return chosen.has(entry.process) && entry.failed
   })
@@ -330,27 +340,54 @@ export interface ReportPayload {
   rules: string[]
 }
 
+// The name ends at a separator as long as the one before it: a rule doubles the separators and puts
+// a single backslash before a dot of the name, and JSON doubles all of that once more.
+const WINDOWS_USER =
+  /(\b[a-z]:[\\/]+Users)(\\+(?!\\)|\/+(?!\/))(?:(?!\2)[^/"<>|*?:\r\n])+/gi
+const POSIX_USER = /(\/(?:home|Users)\/)[^/\s":,;*]+/g
+
 /** The name of the account on this computer stays here. */
 export const maskUserFolder = (text: string) =>
-  text
-    .replace(/(\b[A-Za-z]:[\\/]+Users[\\/]+)[^\\/]+/g, '$1*')
-    .replace(/(\/(?:home|Users)\/)[^/]+/g, '$1*')
+  text.replace(WINDOWS_USER, '$1$2*').replace(POSIX_USER, '$1*')
+
+/** The same change to every text in a report, so that a new field cannot be forgotten. */
+export const mapText = <T>(value: T, change: (text: string) => string): T => {
+  if (typeof value === 'string') return change(value) as T
+  if (Array.isArray(value))
+    return value.map((item) => mapText(item, change)) as T
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, mapText(item, change)]),
+    ) as T
+  }
+  return value
+}
+
+/** What to do when the window is closed by Esc or a click beside it; its own buttons just close. */
+export const closeAction = (
+  reason: 'backdropClick' | 'escapeKeyDown',
+  unsent: boolean,
+): 'close' | 'ask' | 'stay' => {
+  if (!unsent) return 'close'
+  return reason === 'escapeKeyDown' ? 'ask' : 'stay'
+}
 
 /** A send that hangs would keep the button spinning for good. */
 export const REPORT_TIMEOUT_MS = 20 * 1000
 
 export const buildPayload = (
   input: Omit<ReportPayload, 'version'>,
-): ReportPayload => ({
-  version: 1,
-  ...input,
-  title: input.title.trim().slice(0, 80),
-  comment: input.comment.trim().slice(0, 500),
-  entries: input.entries.slice(0, MAX_ENTRIES).map((entry) => ({
-    ...entry,
-    path: entry.path ? maskUserFolder(entry.path) : undefined,
-  })),
-})
+): ReportPayload =>
+  mapText(
+    {
+      version: 1,
+      ...input,
+      title: input.title.trim().slice(0, 80),
+      comment: input.comment.trim().slice(0, 500),
+      entries: input.entries.slice(0, MAX_ENTRIES),
+    },
+    maskUserFolder,
+  )
 
 /** sub.origamivpn.pro/<shortUuid> -> where to send the report and as whom. */
 export const reportTarget = (subscriptionUrl?: string | null) => {

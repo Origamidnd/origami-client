@@ -10,7 +10,7 @@ import {
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { fetch } from '@tauri-apps/plugin-http'
 import { useLockFn } from 'ahooks'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useProfiles } from '@/hooks/use-profiles'
@@ -34,8 +34,11 @@ import {
   withFailures,
   type DiagnosticsPayload,
 } from '../report/connection-log'
+import { LeaveQuestion } from '../report/leave-question'
 import {
   REPORT_TIMEOUT_MS,
+  closeAction,
+  mapText,
   reportTarget,
   summarizeProcesses,
 } from '../report/model'
@@ -47,7 +50,13 @@ import {
 } from './send-diagnostics-store'
 import { useDiagnosticsText, type CheckResults } from './use-diagnostics-text'
 
-const SendDiagnosticsBody = ({ results }: { results: CheckResults }) => {
+interface BodyProps {
+  results: CheckResults
+  /** Tells the window whether closing it would lose something. */
+  onUnsent: (unsent: boolean) => void
+}
+
+const SendDiagnosticsBody = ({ results, onUnsent }: BodyProps) => {
   const { t } = useTranslation()
   const { current } = useProfiles()
   const { proxyView } = useProxiesData()
@@ -61,6 +70,9 @@ const SendDiagnosticsBody = ({ results }: { results: CheckResults }) => {
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
   const [copied, setCopied] = useState(false)
+
+  const unsent = !sent && (sending || picked !== null || !!comment.trim())
+  useEffect(() => onUnsent(unsent), [onUnsent, unsent])
 
   useEffect(() => {
     let active = true
@@ -150,7 +162,10 @@ const SendDiagnosticsBody = ({ results }: { results: CheckResults }) => {
       const response = await fetch(`${target.endpoint}/diagnostics`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ shortUuid: target.shortUuid, report }),
+        body: JSON.stringify({
+          shortUuid: target.shortUuid,
+          report: mapText(report, clean),
+        }),
         signal: AbortSignal.timeout(REPORT_TIMEOUT_MS),
       })
       if (response.status === 429) {
@@ -301,18 +316,40 @@ const SendDiagnosticsBody = ({ results }: { results: CheckResults }) => {
 /** Mounted once, in the sidebar. */
 export const SendDiagnosticsDialog = () => {
   const results = useSendDiagnosticsRequest()
+  const unsentRef = useRef(false)
+  const [asking, setAsking] = useState(false)
+  const [onUnsent] = useState(() => (unsent: boolean) => {
+    unsentRef.current = unsent
+  })
 
   if (!results) return null
+
+  const closeByUser = (
+    _: unknown,
+    reason: 'backdropClick' | 'escapeKeyDown',
+  ) => {
+    const action = closeAction(reason, unsentRef.current)
+    if (action === 'close') closeSendDiagnostics()
+    else if (action === 'ask') setAsking(true)
+  }
 
   return (
     <Dialog
       open
-      onClose={closeSendDiagnostics}
+      onClose={closeByUser}
       maxWidth="sm"
       fullWidth
       className="o-rep"
     >
-      <SendDiagnosticsBody results={results} />
+      <SendDiagnosticsBody results={results} onUnsent={onUnsent} />
+      <LeaveQuestion
+        open={asking}
+        onStay={() => setAsking(false)}
+        onLeave={() => {
+          setAsking(false)
+          closeSendDiagnostics()
+        }}
+      />
     </Dialog>
   )
 }
