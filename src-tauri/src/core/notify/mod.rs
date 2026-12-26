@@ -92,7 +92,7 @@ impl NoticeStatus {
     /// test both derive their variant list from here; expected strings stay
     /// hand-written in the test so renames cannot slip through.
     #[cfg(test)]
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 36] = [
         Self::Info,
         Self::ImportSubUrlOk,
         Self::ImportSubUrlError,
@@ -156,7 +156,6 @@ mod tests {
             "app_restart::core_stop_failed",
             "app_quit::core_stop_failed",
             "update_with_clash_proxy",
-            "update_failed_even_with_clash",
             "reactivate_profiles::error",
             "update_failed",
             "config_validate::boot_error",
