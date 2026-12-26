@@ -71,7 +71,7 @@ const withLink = (text: string, onClick: () => void) => {
 }
 
 /** Which programs use the internet, how they go and how much; each can be sent another way. */
-export const OrigamiPrograms = () => {
+const OrigamiPrograms = () => {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { verge, patchVerge } = useVerge()

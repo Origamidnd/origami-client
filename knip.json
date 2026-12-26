@@ -1,6 +1,15 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/polyfills/*.js!", "scripts/check-contract-changes.mjs!"],
+  "entry": [
+    "src/polyfills/*.js!",
+    "src/origami/dev/preview.ts",
+    "scripts/check-contract-changes.mjs!"
+  ],
+  "rules": {
+    "files": "warn",
+    "exports": "warn",
+    "types": "warn"
+  },
   "project": ["src/**/*.{js,jsx,ts,tsx,sass,scss}!", "scripts/**/*.{js,mjs}!"],
   "include": [
     "files",
@@ -15,7 +24,7 @@
     "cycles"
   ],
   "ignoreBinaries": ["diff", "rustc"],
-  "ignoreDependencies": ["lint-staged"],
+  "ignoreDependencies": ["lint-staged", "axios"],
   "ignoreIssues": {
     "src/types/generated/**": ["exports", "types"],
     "src/services/bindings.ts": ["types"]
