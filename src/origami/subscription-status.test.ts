@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  addedStage,
   daysLeft,
   expiryStage,
   needsRenew,
@@ -9,6 +10,16 @@ import {
 
 const NOW = Date.UTC(2026, 10, 2, 12, 0, 0)
 const inDays = (days: number) => Math.floor(NOW / 1000) + days * 24 * 3600
+
+describe('addedStage', () => {
+  it('tells a just added subscription apart: paid, ended, or no date to trust', () => {
+    expect(addedStage(inDays(10), NOW, null)).toBe('paid')
+    expect(addedStage(inDays(0.2), NOW, null)).toBe('paid')
+    expect(addedStage(inDays(-23), NOW, null)).toBe('expired')
+    expect(addedStage(undefined, NOW, null)).toBe('undated')
+    expect(addedStage(inDays(-23), NOW, 'ahead')).toBe('undated')
+  })
+})
 
 describe('expiryStage', () => {
   it('stays quiet while more than three days are left', () => {

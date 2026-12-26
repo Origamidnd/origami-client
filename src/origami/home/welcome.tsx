@@ -13,13 +13,14 @@ import { openExternalUrl } from '@/utils/open-external-url'
 
 import firstLaunchArt from '../assets/first-launch.webp'
 import { CHECK_TARGETS } from '../check/targets'
+import { useClockSkew } from '../clock-skew'
 import { explainSubscriptionError } from '../errors'
 import { ORIGAMI_LINKS } from '../links'
 import { pluralDays } from '../plural-days'
 import { ModeChoice } from '../settings/mode-choice'
 import { markModeAsked } from '../simple-mode'
 import { linkKind } from '../subscription/link-kind'
-import { daysLeft } from '../subscription-status'
+import { addedStage, daysLeft } from '../subscription-status'
 import { Gl, Ic, type IconName } from '../ui/icons'
 import { setWelcomeHeld } from '../welcome-hold'
 
@@ -73,6 +74,7 @@ export const Welcome = () => {
   const { profiles, current, mutateProfiles } = useProfiles()
   const { refreshAll } = useAppRefreshers()
   const { connect, connected, disconnect } = useConnection()
+  const skew = useClockSkew()
   const [url, setUrl] = useState('')
   const [fromClipboard, setFromClipboard] = useState(false)
   const [phase, setPhase] = useState<Phase>('idle')
@@ -180,9 +182,10 @@ export const Welcome = () => {
       profiles?.items?.find((item) => item.url === added.url) ?? current
     const expire = profile?.extra?.expire
     const name = profile?.name ?? 'OrigamiVPN'
-    const left = expire ? daysLeft(expire, added.at) : null
+    const stage = addedStage(expire, added.at, skew)
+    const left = expire ? daysLeft(expire, added.at) : 0
     const line =
-      expire && left !== null
+      expire && stage === 'paid'
         ? t('origami.welcome.addedLine', {
             name,
             days:
@@ -191,7 +194,9 @@ export const Welcome = () => {
                 : pluralDays(left, i18n.language, t as never),
             date: dayjs(expire * 1000).format('DD.MM.YYYY'),
           })
-        : t('origami.welcome.addedLineNoDate', { name })
+        : stage === 'expired'
+          ? `${name}. ${t('origami.reminder.expired')}`
+          : t('origami.welcome.addedLineNoDate', { name })
 
     return (
       <div className="a3-first">

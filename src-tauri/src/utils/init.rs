@@ -592,23 +592,50 @@ pub async fn init_resources() -> Result<()> {
     Ok(())
 }
 
+#[cfg(any(target_os = "windows", test))]
+fn link_command(app_exe: &str) -> String {
+    format!("\"{app_exe}\" \"%1\"")
+}
+
+/// Earlier versions wrote the path without quotes.
+#[cfg(any(target_os = "windows", test))]
+fn is_our_leftover(command: &str, app_exe: &str) -> bool {
+    command == link_command(app_exe) || command == format!("{app_exe} \"%1\"")
+}
+
 #[cfg(target_os = "windows")]
 pub fn init_scheme() -> Result<()> {
     use tauri::utils::platform::current_exe;
-    use winreg::{RegKey, enums::HKEY_CURRENT_USER};
+    use winreg::{
+        RegKey,
+        enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
+    };
+
+    const COMMAND: &str = "Software\\Classes\\origamivpn\\Shell\\Open\\Command";
 
     let app_exe = current_exe()?;
     let app_exe = dunce::canonicalize(app_exe)?;
     let app_exe = app_exe.to_string_lossy().into_owned();
 
+    let command_in =
+        |root: &RegKey| -> Option<std::string::String> { root.open_subkey(COMMAND).ok()?.get_value("").ok() };
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    // OrigamiVPN: the installer registers the links for everyone and removes them with the app. An entry
+    // of the user would hide that one and stay behind.
+    if command_in(&RegKey::predef(HKEY_LOCAL_MACHINE)).is_some_and(|command| command == link_command(&app_exe)) {
+        if command_in(&hkcu).is_some_and(|command| is_our_leftover(&command, &app_exe)) {
+            hkcu.delete_subkey_all("Software\\Classes\\origamivpn")?;
+        }
+        return Ok(());
+    }
+
     let (clash, _) = hkcu.create_subkey("Software\\Classes\\origamivpn")?;
     clash.set_value("", &"OrigamiVPN")?;
     clash.set_value("URL Protocol", &"OrigamiVPN URL Scheme Protocol")?;
     let (default_icon, _) = hkcu.create_subkey("Software\\Classes\\origamivpn\\DefaultIcon")?;
     default_icon.set_value("", &app_exe)?;
-    let (command, _) = hkcu.create_subkey("Software\\Classes\\origamivpn\\Shell\\Open\\Command")?;
-    command.set_value("", &format!("{app_exe} \"%1\""))?;
+    let (command, _) = hkcu.create_subkey(COMMAND)?;
+    command.set_value("", &link_command(&app_exe))?;
 
     Ok(())
 }
@@ -697,4 +724,24 @@ async fn handle_copy(src: &PathBuf, dest: &PathBuf, file: &str) {
             );
         }
     };
+}
+
+#[cfg(test)]
+mod scheme_tests {
+    use super::{is_our_leftover, link_command};
+
+    const EXE: &str = r"C:\Program Files\OrigamiVPN\origamivpn.exe";
+
+    #[test]
+    fn a_link_starts_the_app_from_a_folder_with_a_space() {
+        assert_eq!(link_command(EXE), format!("\"{EXE}\" \"%1\""));
+    }
+
+    #[test]
+    fn only_our_own_entry_of_the_user_is_removed() {
+        assert!(is_our_leftover(&format!("{EXE} \"%1\""), EXE));
+        assert!(is_our_leftover(&link_command(EXE), EXE));
+        assert!(!is_our_leftover(r#""D:\Other\app.exe" "%1""#, EXE));
+        assert!(!is_our_leftover("", EXE));
+    }
 }

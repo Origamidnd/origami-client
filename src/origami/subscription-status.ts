@@ -37,6 +37,16 @@ export const stageByClock = (
   skew: ClockSkew | null,
 ) => (skew === 'ahead' ? null : expiryStage(expire, now))
 
+/** What the first screen says about the subscription it has just added. */
+export const addedStage = (
+  expire: number | undefined,
+  now: number,
+  skew: ClockSkew | null,
+): 'paid' | 'expired' | 'undated' => {
+  if (!expire || skew === 'ahead') return 'undated'
+  return expiryStage(expire, now) === 'expired' ? 'expired' : 'paid'
+}
+
 export const RENEW_DAYS = 7
 
 /** «Продлить» shows only near the end: a year-long or endless subscription does not need it. */
