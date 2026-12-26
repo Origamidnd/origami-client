@@ -563,12 +563,29 @@ pub async fn hold_ai_sites() {
     }
 }
 
-/// OrigamiVPN: `clear` leaves nothing behind once the app is closing.
-pub async fn drop_ai_script() {
-    if ai_guard::is_on(&Config::verge().await.latest_arc())
+/// Only what the app itself puts into the system: a proxy the person set by hand is not ours to clear.
+fn has_ours_in_system(verge: &IVerge) -> bool {
+    ai_guard::is_on(verge) || verge.enable_system_proxy.unwrap_or(false)
+}
+
+/// OrigamiVPN: `clear` leaves nothing behind once the app is closing. A core that died has left its
+/// proxy in the system, and browsers would stay without the internet.
+pub async fn drop_ours() {
+    if has_ours_in_system(&Config::verge().await.latest_arc())
         && let Err(error) = clear().await
     {
-        logging!(warn, Type::Core, "the AI script stayed in the system: {error:#}");
+        logging!(warn, Type::Core, "the proxy stayed in the system: {error:#}");
+    }
+}
+
+/// OrigamiVPN: the computer is shutting down and gives about two seconds, too few to wait for a
+/// restart of the core or for the guard.
+pub async fn drop_ours_at_once() {
+    if cfg!(target_os = "macos") || !has_ours_in_system(&Config::verge().await.latest_arc()) {
+        return;
+    }
+    if let Err(error) = Sysopt::global().disable_at_once().await {
+        logging!(warn, Type::Core, "the proxy stayed in the system: {error:#}");
     }
 }
 

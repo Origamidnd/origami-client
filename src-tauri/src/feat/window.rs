@@ -7,7 +7,10 @@ use crate::utils::window_manager::WindowManager;
 use anyhow::{Context as _, anyhow};
 use clash_verge_logging::{Type, logging};
 use parking_lot::Mutex;
-use std::sync::mpsc::RecvTimeoutError;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc::RecvTimeoutError,
+};
 use tokio::time::Duration;
 #[cfg(target_os = "macos")]
 use tokio::time::timeout;
@@ -24,6 +27,9 @@ const DNS_RESTORE_TIMEOUT: Duration =
     crate::utils::resolve::dns::DNS_SCRIPT_TIMEOUT.saturating_add(Duration::from_secs(1));
 #[cfg(not(target_os = "macos"))]
 const DNS_RESTORE_TIMEOUT: Duration = Duration::ZERO;
+
+#[cfg(target_os = "windows")]
+const BEFORE_INSTALLER_DEADLINE: Duration = Duration::from_secs(5);
 
 // Backstop for when the cleanup's own deadlines cannot fire.
 const SESSION_ENDING_HARD_DEADLINE: Duration = SESSION_ENDING_STOP_TIMEOUT
@@ -159,6 +165,7 @@ pub(crate) async fn run_exit_cleanup_flow(stop_failed_notice: NoticeStatus) -> C
                 crate::utils::resolve::dns::sync_public_dns().await;
             }
         }
+        put_the_proxy_back().await;
         handle::Handle::notice(
             stop_failed_notice,
             cleanup_result.stop_error.clone().unwrap_or_default(),
@@ -168,9 +175,52 @@ pub(crate) async fn run_exit_cleanup_flow(stop_failed_notice: NoticeStatus) -> C
     cleanup_result
 }
 
+/// OrigamiVPN: the way out took the proxy and the AI script away, and the app stays after all.
+pub(crate) async fn put_the_proxy_back() {
+    let manager = CoreManager::global();
+    let _lifecycle = manager.lifecycle_lock.lock().await;
+    if matches!(
+        *manager.get_running_mode(),
+        crate::core::manager::RunningMode::NotRunning
+    ) {
+        crate::core::proxy_control::hold_ai_sites().await;
+    } else if let Err(error) = manager.apply_proxy_after_start().await {
+        logging!(warn, Type::System, "the proxy is not put back: {error:#}");
+    }
+}
+
+/// OrigamiVPN: takes the proxy away before the installer ends the app, or a failed update leaves the
+/// browsers without the internet. The AI script stays: a browser that remembers it keeps AI sites shut.
+#[cfg(target_os = "windows")]
+pub(crate) fn release_the_proxy_before_installer() {
+    if let Err(error) = run_with_hard_deadline(
+        || async { crate::core::proxy_control::clear().await },
+        BEFORE_INSTALLER_DEADLINE,
+    )
+    .and_then(|cleared| cleared)
+    {
+        logging!(warn, Type::System, "the proxy stays during the update: {error:#}");
+    }
+}
+
+/// The person was told once that the core does not stop, and asks to close again.
+static QUIT_REFUSED: AtomicBool = AtomicBool::new(false);
+
+fn may_quit(core_stopped: bool, refused_before: &AtomicBool) -> bool {
+    core_stopped || refused_before.swap(true, Ordering::AcqRel)
+}
+
 pub async fn quit() {
     logging!(debug, Type::System, "启动退出流程");
     let cleanup_result = run_exit_cleanup_flow(NoticeStatus::AppQuitCoreStopFailed).await;
+    if !may_quit(cleanup_result.core_stopped, &QUIT_REFUSED) {
+        WindowManager::show_main_window().await;
+        return;
+    }
+    if !cleanup_result.core_stopped {
+        handle::Handle::global().set_is_exiting();
+        crate::core::proxy_control::drop_ours().await;
+    }
 
     utils::server::shutdown_embedded_server();
     let app_handle = handle::Handle::app_handle();
@@ -263,6 +313,7 @@ async fn clean_session_ending_best_effort() -> CleanupResult {
 
     let result = run_session_ending_cleanup_transition(
         || async {
+                    crate::core::proxy_control::drop_ours_at_once().await;
                     let _ = handle::Handle::mihomo().clear_all_ws_connections();
                     match CoreManager::global().stop_core().await {
                 Ok(()) => {
@@ -317,7 +368,7 @@ pub async fn hide() {
 #[cfg(test)]
 mod tests {
     use super::{
-        run_interactive_cleanup_transition, run_session_ending_cleanup_transition, run_with_hard_deadline,
+        may_quit, run_interactive_cleanup_transition, run_session_ending_cleanup_transition, run_with_hard_deadline,
         should_abort_exit_after_cleanup,
     };
     use parking_lot::Mutex;
@@ -350,6 +401,14 @@ mod tests {
     fn exit_aborts_when_controlled_core_stop_fails() {
         assert!(should_abort_exit_after_cleanup(false));
         assert!(!should_abort_exit_after_cleanup(true));
+    }
+
+    #[test]
+    fn the_second_request_closes_the_app_with_a_core_that_does_not_stop() {
+        let refused = AtomicBool::new(false);
+        assert!(!may_quit(false, &refused));
+        assert!(may_quit(false, &refused));
+        assert!(may_quit(true, &AtomicBool::new(false)));
     }
 
     #[test]

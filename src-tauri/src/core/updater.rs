@@ -227,8 +227,9 @@ const MIRROR: &str = "https://sub.origamivpn.pro/client/";
 /// A source delivering less than this per window is dropped for the next one.
 const MIN_PROGRESS: u64 = 1024 * 1024;
 const PROGRESS_WINDOW: Duration = Duration::from_secs(30);
+// The Windows prompt waits for the person.
 #[cfg(target_os = "windows")]
-const INSTALL_TIMEOUT: Duration = Duration::from_secs(30);
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
 #[cfg(not(target_os = "windows"))]
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -347,6 +348,23 @@ where
         .context("update check timed out")??)
 }
 
+/// The person answered "No" to the Windows prompt for administrator rights.
+fn was_declined(error: &anyhow::Error) -> bool {
+    const ERROR_CANCELLED: i32 = 1223;
+    const SE_ERR_ACCESSDENIED: i32 = 5;
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|error| matches!(error.raw_os_error(), Some(ERROR_CANCELLED | SE_ERR_ACCESSDENIED)))
+            || matches!(
+                cause.downcast_ref::<tauri_plugin_updater::Error>(),
+                Some(tauri_plugin_updater::Error::Io(error))
+                    if error.kind() == std::io::ErrorKind::PermissionDenied
+                        || matches!(error.raw_os_error(), Some(ERROR_CANCELLED | SE_ERR_ACCESSDENIED))
+            )
+    })
+}
+
 impl SilentUpdater {
     /// Checks the server; Windows receives `/LANG` to suppress the NSIS language dialog,
     /// see `packages/windows/installer.nsi`.
@@ -358,21 +376,37 @@ impl SilentUpdater {
             let lang_id = nsis_language_id(&clash_verge_i18n::current_language(verge_lang.as_deref()));
             updater_builder.installer_arg(format!("/LANG={lang_id}"))
         };
+        #[cfg(target_os = "windows")]
+        let updater_builder = {
+            // Takes the place of the plugin's own hook, which only does the second line.
+            let app = app_handle.clone();
+            updater_builder.on_before_exit(move || {
+                crate::feat::release_the_proxy_before_installer();
+                app.cleanup_before_exit();
+            })
+        };
         within_check_timeout(updater_builder.build()?.check()).await
     }
 
-    /// Installs verified bytes, dropping the cache first so a failure leaves nothing to
-    /// re-trigger. A timeout abandons the await, not the detached install task; a successful
-    /// Windows install exits the process inside the plugin (#2558).
+    /// Installs verified bytes. The download is dropped after a failure, so it does not trigger again,
+    /// but not when the person only declined the Windows prompt. A timeout abandons the await, not the
+    /// detached install task; a successful Windows install exits the process inside the plugin (#2558),
+    /// and the next start drops a download that is no longer newer.
     async fn install(update: Update, bytes: Vec<u8>) -> Result<()> {
-        Self::delete_cache().await;
         let install = tokio::task::spawn_blocking(move || update.install(&bytes));
-        match tokio::time::timeout(INSTALL_TIMEOUT, install).await {
-            Ok(result) => Ok(result??),
+        let result = match tokio::time::timeout(INSTALL_TIMEOUT, install).await {
+            Ok(result) => result.map_err(anyhow::Error::from).and_then(|done| Ok(done?)),
             Err(_) => Err(anyhow::anyhow!(
                 "install timed out after {INSTALL_TIMEOUT:?}; it may still finish in the background"
             )),
+        };
+        if !result.as_ref().is_err_and(was_declined) {
+            Self::delete_cache().await;
         }
+        if cfg!(target_os = "windows") && result.is_err() {
+            crate::feat::put_the_proxy_back().await;
+        }
+        result
     }
 
     /// OrigamiVPN: installs a newer downloaded update at startup, if the user confirms. Upstream

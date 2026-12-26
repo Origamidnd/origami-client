@@ -564,6 +564,17 @@ impl Sysopt {
         .await)
     }
 
+    /// Writes past the locks: whoever holds them may not finish before the system stops the app.
+    pub(super) async fn disable_at_once(&self) -> Result<()> {
+        if let Ok(guard) = self.guard.try_lock() {
+            let _idle = guard.shutdown();
+        }
+        let (mut sys, mut auto) = self.proxy_state_lock.try_lock().map_or_default(|state| state.clone());
+        sys.enable = false;
+        auto.enable = false;
+        disable_all_proxies(sys, auto).await
+    }
+
     /// reset the sysproxy
     #[allow(
         clippy::significant_drop_tightening,
