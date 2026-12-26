@@ -4,6 +4,7 @@ use crate::utils::dirs::{path_to_str, sidecar_ipc_path};
 use crate::utils::{dirs, help, spare};
 use anyhow::Result;
 use clash_verge_logging::{Type, logging};
+use nanoid::nanoid;
 use serde::{Deserialize, Serialize};
 use serde_yaml_ng::{Mapping, Value};
 use std::{
@@ -11,6 +12,10 @@ use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
     str::FromStr as _,
 };
+
+/// The password every copy of the program came with before.
+const KNOWN_SECRET: &str = "set-your-secret";
+const SECRET_LENGTH: usize = 32;
 
 #[derive(Default, Debug, Clone)]
 pub struct IClashTemp(pub Mapping);
@@ -26,19 +31,15 @@ impl IClashTemp {
 
         match map_result {
             Ok(mut map) => {
+                // `renew_known_secret` fills it and has it saved.
+                if !map.contains_key("secret") {
+                    map.insert("secret".into(), "".into());
+                }
                 let template_map = Self::template().0;
                 for (key, value) in template_map.into_iter() {
                     if !map.contains_key(&key) {
                         map.insert(key, value);
                     }
-                }
-
-                // 确保 secret 字段存在且不为空
-                if let Some(val) = map.get_mut("secret")
-                    && let Value::String(s) = val
-                    && s.is_empty()
-                {
-                    *s = "set-your-secret".into();
                 }
 
                 Self(Self::guard(map))
@@ -109,7 +110,7 @@ impl IClashTemp {
             ]
             .into(),
         );
-        map.insert("secret".into(), "set-your-secret".into());
+        map.insert("secret".into(), nanoid!(SECRET_LENGTH).into());
         map.insert("external-controller-cors".into(), cors_map.into());
         map.insert("unified-delay".into(), true.into());
         Self(map)
@@ -145,6 +146,20 @@ impl IClashTemp {
         #[cfg(windows)]
         config.insert("external-controller-pipe".into(), external_controller_pipe.into());
         config
+    }
+
+    /// OrigamiVPN: a password of its own for each computer instead of the one word every copy of the
+    /// program came with, which any program and page knew; true when it was replaced.
+    pub fn renew_known_secret(&mut self) -> bool {
+        let is_known = match self.0.get("secret") {
+            Some(Value::String(secret)) => secret.trim().is_empty() || secret == KNOWN_SECRET,
+            Some(Value::Null) | None => true,
+            Some(_) => false,
+        };
+        if is_known {
+            self.0.insert("secret".into(), nanoid!(SECRET_LENGTH).into());
+        }
+        is_known
     }
 
     /// OrigamiVPN: turns TUN strict-route on; true when the value changed.
@@ -357,6 +372,36 @@ fn test_clash_info() {
     assert_eq!(get_case(8888, "192.168.1.1:8080"), get_result(8888, "192.168.1.1:8080"));
 
     assert_eq!(get_case(8888, "192.168.1.1:80800"), get_result(8888, "127.0.0.1:9097"));
+}
+
+#[cfg(test)]
+mod secret_tests {
+    use super::{IClashTemp, KNOWN_SECRET};
+    use serde_yaml_ng::Mapping;
+
+    fn with_secret(secret: &str) -> IClashTemp {
+        IClashTemp(Mapping::from_iter([("secret".into(), secret.into())]))
+    }
+
+    #[test]
+    fn a_known_password_is_replaced_once_and_the_persons_own_stays() {
+        for known in [KNOWN_SECRET, "", " "] {
+            let mut config = with_secret(known);
+            assert!(config.renew_known_secret(), "{known:?} is known to everybody");
+            let secret = config.get_client_info().secret.unwrap_or_default();
+            assert_eq!(secret.len(), super::SECRET_LENGTH);
+            assert!(!config.renew_known_secret());
+        }
+        assert!(IClashTemp(Mapping::new()).renew_known_secret());
+        assert!(!with_secret("my own").renew_known_secret());
+    }
+
+    #[test]
+    fn each_new_install_gets_a_password_of_its_own() {
+        let secret = |config: IClashTemp| config.get_client_info().secret;
+        assert_ne!(secret(IClashTemp::template()), secret(IClashTemp::template()));
+        assert!(!IClashTemp::template().renew_known_secret());
+    }
 }
 
 #[cfg(test)]

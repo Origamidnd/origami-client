@@ -319,6 +319,24 @@ pub async fn migrate_strict_route() -> Result<()> {
     Ok(())
 }
 
+/// OrigamiVPN: the password of the core's control that every copy came with is replaced by a random one.
+pub async fn renew_known_secret() -> Result<()> {
+    let _config_write = Config::lock_config_write().await;
+    let clash = Config::clash().await;
+    if clash.edit_draft(IClashTemp::renew_known_secret) {
+        clash.apply();
+        clash
+            .latest_arc()
+            .save_config()
+            .await
+            .context("failed to save the new password of the core's control")?;
+        logging!(info, Type::Setup, "the core's control has a password of its own now");
+    } else {
+        clash.discard();
+    }
+    Ok(())
+}
+
 #[cfg(target_os = "macos")]
 async fn migrate_legacy_macos_logs() -> Result<()> {
     let log_dir = dirs::app_logs_dir()?;
