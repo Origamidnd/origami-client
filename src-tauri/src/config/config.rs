@@ -95,10 +95,12 @@ impl Config {
         Ok(())
     }
 
-    pub(crate) async fn disable_tun_and_persist() -> Result<()> {
+    /// `waits`: nobody asked for it, and the TUN is to come back together with its service.
+    pub(crate) async fn disable_tun_and_persist(waits: bool) -> Result<()> {
         let verge = Self::verge().await;
         verge.edit_draft(|draft| {
             draft.enable_tun_mode = Some(false);
+            draft.origami_tun_waits = Some(waits);
         });
         verge.apply();
         verge.data_arc().save_file().await?;

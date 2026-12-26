@@ -144,6 +144,7 @@ verge_registry! {
     origami_simple_mode => NoEffect;
     origami_simple_country => NoEffect;
     origami_ai_only => [ClashConfig, SystemProxy];
+    origami_tun_waits => NoEffect;
     enable_auto_light_weight_mode => [Lightweight];
     auto_light_weight_minutes => NoEffect;
     enable_hover_jump_navigator => NoEffect;

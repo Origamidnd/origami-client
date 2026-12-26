@@ -133,6 +133,18 @@ impl<E: RunStateEnv> RunStateStore<E> {
         self.record_reply(&reply)
     }
 
+    /// OrigamiVPN: whether a service written off before works again. Only a good answer is recorded:
+    /// a bad one would take back the consent to run without the service and ask for a repair.
+    pub async fn is_service_back(&self) -> bool {
+        let reply = self.env.probe_service_version().await;
+        let is_back =
+            reply.is_ok_and(|reply| matches!(classify_service_version_reply(&reply), ServiceVersionCheck::Ready));
+        if is_back && !self.state().op_in_flight {
+            self.observe(ServiceHealth::Ready);
+        }
+        is_back
+    }
+
     /// Retries transport failures but stops at the first readable reply, including a rejection.
     pub async fn await_ready(&self, attempts: usize, interval: Duration) -> Result<RunState, ReadyWaitError> {
         use clash_verge_task::retry::{RetryError, RetryPolicy, retry};

@@ -733,6 +733,7 @@ export const translationKeys = [
   'origami.foreignLink.body',
   'origami.foreignLink.add',
   'origami.foreignLink.refuse',
+  'origami.vpnIsBack',
   'profiles.page.actions.updateAll',
   'profiles.page.actions.viewRuntimeConfig',
   'profiles.page.actions.reactivate',

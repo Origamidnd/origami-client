@@ -928,6 +928,7 @@ export interface TranslationResources {
         body: string
         title: string
       }
+      vpnIsBack: string
       welcome: {
         add: string
         added: string

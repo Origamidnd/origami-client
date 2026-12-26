@@ -591,6 +591,11 @@ export type IVerge_Deserialize = {
   origami_simple_country?: string | null
   /**  OrigamiVPN: AI sites open only through the VPN; see `core::ai_guard`. */
   origami_ai_only?: boolean | null
+  /**
+   *  OrigamiVPN: the app itself turned the TUN off because its service was gone, so it is to come
+   *  back with the service; see `feat::bring_tun_back`.
+   */
+  origami_tun_waits?: boolean | null
   enable_auto_light_weight_mode?: boolean | null
   /**  自动进入轻量模式的延迟（分钟） */
   auto_light_weight_minutes?: number | null
@@ -702,6 +707,11 @@ export type IVerge_Serialize = {
   origami_simple_country?: string
   /**  OrigamiVPN: AI sites open only through the VPN; see `core::ai_guard`. */
   origami_ai_only?: boolean
+  /**
+   *  OrigamiVPN: the app itself turned the TUN off because its service was gone, so it is to come
+   *  back with the service; see `feat::bring_tun_back`.
+   */
+  origami_tun_waits?: boolean
   enable_auto_light_weight_mode: boolean | null
   /**  自动进入轻量模式的延迟（分钟） */
   auto_light_weight_minutes: number | null

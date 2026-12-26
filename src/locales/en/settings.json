@@ -24,7 +24,7 @@
       },
       "notifications": {
         "tunMode": {
-          "autoDisabled": "TUN Mode automatically disabled due to service unavailable",
+          "autoDisabled": "The VPN went off: its service does not answer. The app turns it on again as soon as the service does",
           "autoDisableFailed": "Failed to disable TUN Mode automatically"
         }
       }

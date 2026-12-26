@@ -408,7 +408,7 @@ impl CoreManager {
                     .tun_should_be_disabled(tun_enabled)
                 {
                     tracing::Span::current().record("tun_disabled", true);
-                    Config::disable_tun_and_persist().await?;
+                    Config::disable_tun_and_persist(false).await?;
                 }
                 Config::generate().await
             }
@@ -477,7 +477,7 @@ impl CoreManager {
                     .state()
                     .tun_should_be_disabled(tun_enabled)
                 {
-                    Config::disable_tun_and_persist().await?;
+                    Config::disable_tun_and_persist(false).await?;
                 }
                 Config::generate().await
             },

@@ -223,6 +223,11 @@ pub struct IVerge {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origami_ai_only: Option<bool>,
 
+    /// OrigamiVPN: the app itself turned the TUN off because its service was gone, so it is to come
+    /// back with the service; see `feat::bring_tun_back`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origami_tun_waits: Option<bool>,
+
     pub enable_auto_light_weight_mode: Option<bool>,
 
     /// 自动进入轻量模式的延迟（分钟）
@@ -550,6 +555,7 @@ impl IVerge {
         patch_opt_field!(self, patch, origami_simple_mode);
         patch_opt_field!(self, patch, origami_simple_country);
         patch_opt_field!(self, patch, origami_ai_only);
+        patch_opt_field!(self, patch, origami_tun_waits);
         patch_opt_field!(self, patch, enable_auto_light_weight_mode);
         patch_opt_field!(self, patch, auto_light_weight_minutes);
         patch_opt_field!(self, patch, enable_dns_settings);

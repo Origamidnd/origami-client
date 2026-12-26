@@ -666,5 +666,6 @@
     "body": "With such a subscription on, its owner can see which sites you open. Add it only if you were looking for it and trust the person who gave it to you.",
     "add": "Add",
     "refuse": "Do not add"
-  }
+  },
+  "vpnIsBack": "The VPN service works again, the VPN is on"
 }
