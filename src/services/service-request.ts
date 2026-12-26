@@ -10,6 +10,8 @@ export interface ServiceRequest {
   readonly reason: ServiceRequestReason
   /** Settings to apply after the core enters service mode. */
   readonly restore?: Partial<IVergeConfig>
+  /** OrigamiVPN: after `restore` has been applied. */
+  readonly onRestored?: () => void
 }
 
 type Subscriber = () => void

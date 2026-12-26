@@ -76,7 +76,7 @@ export const OrigamiPrograms = () => {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { verge, patchVerge } = useVerge()
-  const { connected, mode, connect } = useConnection()
+  const { connected, shownMode: mode, connect } = useConnection()
   const { programs } = useProgramTraffic()
   const routes = verge?.origami_routes ?? []
   useSyncExternalStore(subscribePublishers, publishersVersion)

@@ -979,6 +979,7 @@ export interface TranslationResources {
           serversLoad: string
         }
         title: string
+        vpnOn: string
       }
     }
     profiles: {

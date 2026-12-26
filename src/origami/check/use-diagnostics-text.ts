@@ -37,7 +37,7 @@ export interface DiagnosticsParts {
 
 /** Builds the plain report for support; the home check adds its latest results. */
 export const useDiagnosticsText = () => {
-  const { connected, mode } = useConnection()
+  const { connected, shownMode: mode } = useConnection()
   const { current } = useProfiles()
   const { proxyView } = useProxiesData()
   const { runState } = useSystemState()

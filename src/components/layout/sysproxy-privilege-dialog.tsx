@@ -151,6 +151,7 @@ export const SysproxyPrivilegeDialog = () => {
             id: 'sysproxy-privilege-restore',
             errorNotice: false,
           })
+          request?.onRestored?.()
         }
         if (!usingAdminFallback) {
           showNotice.success(

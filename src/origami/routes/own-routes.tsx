@@ -64,7 +64,7 @@ export const Seg = <T extends string>({
 export const OwnRoutes = () => {
   const { t } = useTranslation()
   const { verge, patchVerge } = useVerge()
-  const { mode } = useConnection()
+  const { shownMode: mode } = useConnection()
   const routes = verge?.origami_routes ?? []
   const [kind, setKind] = useState<RouteKind>('app')
   const [via, setVia] = useState<RouteVia>('direct')

@@ -1,12 +1,17 @@
-import { useLockFn } from 'ahooks'
 import dayjs from 'dayjs'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useProfiles } from '@/hooks/use-profiles'
+import { useProxiesData } from '@/providers/app-data-context'
 import { getIpInfo } from '@/services/api'
 import { cmdTestDelay } from '@/services/cmds'
 
-import { probeUntilSettled } from '../check/auto-check'
+import {
+  createTurns,
+  probeUntilSettled,
+  serverPicks,
+} from '../check/auto-check'
 import { exitCountryName } from '../check/exit-country'
 import { openSendDiagnostics } from '../check/send-diagnostics-store'
 import { CHECK_TARGETS, isReachable } from '../check/targets'
@@ -72,8 +77,19 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
   const [exit, setExit] = useState<ExitInfo | null>(null)
   const [noInternet, setNoInternet] = useState(false)
   const wasConnectedRef = useRef(false)
+  // Something may change while a check runs, and then it is the new check that counts.
+  const [turns] = useState(createTurns)
 
-  const run = useLockFn(async (auto = false) => {
+  const forget = () => {
+    turns.next()
+    setRunning(false)
+    setDelays({})
+    setCheckedAt(null)
+    setNoInternet(false)
+  }
+
+  const run = async (auto = false) => {
+    const isLast = turns.next()
     setRunning(true)
     setDelays({})
     setNoInternet(false)
@@ -83,14 +99,18 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
         Promise.all(
           CHECK_TARGETS.map(async (target) => {
             const delay = await cmdTestDelay(target.url).catch(() => undefined)
-            if (!auto) setDelays((prev) => ({ ...prev, [target.id]: delay }))
+            if (!auto && isLast())
+              setDelays((prev) => ({ ...prev, [target.id]: delay }))
             return delay
           }),
         )
-      const results = await probeUntilSettled(probe, auto, {
-        now: () => Date.now(),
-        sleep,
-      })
+      const results = await probeUntilSettled(
+        probe,
+        auto,
+        { now: () => Date.now(), sleep },
+        isLast,
+      )
+      if (!isLast()) return
       if (auto) {
         setDelays(
           Object.fromEntries(
@@ -102,13 +122,15 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
       // Every service failing says little: advice to change the server is wrong with no internet.
       if (!results.some((delay) => isReachable(delay))) {
         const offline = (await diagnoseLink()) === 'noInternet'
+        if (!isLast()) return
         setNoInternet(offline)
         if (offline) {
           setExit(null)
-          return results
+          return
         }
       }
       const info = await getIpInfo().catch(() => null)
+      if (!isLast()) return
       setExit(
         info
           ? {
@@ -119,21 +141,23 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
             }
           : null,
       )
-      return results
     } finally {
-      setRunning(false)
+      if (isLast()) setRunning(false)
     }
-  })
+  }
 
   const runRef = useRef(run)
+  const forgetRef = useRef(forget)
   useEffect(() => {
     runRef.current = run
+    forgetRef.current = forget
   })
 
   // Check once right after connecting, and when Home opens with the VPN already on (the results do
   // not outlive the tab), so people see the result without pressing anything.
   useEffect(() => {
     const justConnected = connected && !wasConnectedRef.current
+    if (wasConnectedRef.current && !connected) forgetRef.current()
     wasConnectedRef.current = connected
     if (!justConnected) return
     const timer = window.setTimeout(
@@ -162,6 +186,27 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
     if (connected && checkIsOutdated(was, seenRef.current))
       void runRef.current(true)
   }, [state, link, connected])
+
+  // Another server or subscription: what was found is about the one before.
+  const { proxyView } = useProxiesData()
+  const { current } = useProfiles()
+  const picks = proxyView
+    ? `${current?.uid}\n${serverPicks(proxyView.groups)}`
+    : null
+  const wasPicksRef = useRef(picks)
+  useEffect(() => {
+    if (picks === null) return
+    const changed =
+      wasPicksRef.current !== null && wasPicksRef.current !== picks
+    wasPicksRef.current = picks
+    if (!changed || !connected) return
+    forgetRef.current()
+    const timer = window.setTimeout(
+      () => void runRef.current(true),
+      AUTO_CHECK_DELAY_MS,
+    )
+    return () => window.clearTimeout(timer)
+  }, [picks, connected])
 
   useEffect(() => {
     if (!noInternet || !connected) return

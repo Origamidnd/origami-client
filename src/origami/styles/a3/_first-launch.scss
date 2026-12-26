@@ -18,6 +18,10 @@
     }
   }
 
+  &__on {
+    margin-bottom: 16px;
+  }
+
   &__hello {
     font: 400 44px/48px $f-d !important;
     font-feature-settings: 'palt' 1;

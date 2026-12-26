@@ -180,7 +180,8 @@
     "addedLineNoDate": "{{name}}. Only switching on is left.",
     "afterConnect": "Once it is on, I will check what opens",
     "checkLater": "I will check",
-    "closeHint": "Everything else happens by itself - you can close the window."
+    "closeHint": "Everything else happens by itself - you can close the window.",
+    "vpnOn": "The VPN is still on, though there is no subscription any more."
   },
   "reminder": {
     "title": "OrigamiVPN subscription",

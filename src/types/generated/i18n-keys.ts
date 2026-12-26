@@ -348,6 +348,7 @@ export const translationKeys = [
   'origami.welcome.afterConnect',
   'origami.welcome.checkLater',
   'origami.welcome.closeHint',
+  'origami.welcome.vpnOn',
   'origami.reminder.title',
   'origami.reminder.soon',
   'origami.reminder.lastDay',

@@ -7,7 +7,7 @@ import { requestService } from '@/services/service-request'
 
 import { syncToTray } from '../tray-sync'
 
-import { turnOffFor } from './connect-flow'
+import { switchMode, turnOffFor } from './connect-flow'
 
 export type ConnectMode = 'proxy' | 'tun'
 
@@ -85,17 +85,26 @@ export const useConnection = () => {
   /** Undoes connect() right after it, before the switches on screen have caught up. */
   const undoConnect = () => turnOffFor(mode, { patchVerge, toggleSystemProxy })
 
-  const changeMode = async (next: ConnectMode) => {
-    if (next === mode) return
-    setPreferredMode(next)
-    if (!connected) return
-    await disconnect()
-    await enable(next)
-  }
+  const changeMode = (next: ConnectMode) =>
+    switchMode({
+      next,
+      active: activeMode,
+      tunReady: isTunModeAvailable,
+      remember: setPreferredMode,
+      askService: () =>
+        requestService({
+          reason: 'tunNeedsService',
+          restore: { enable_tun_mode: true, enable_system_proxy: false },
+          onRestored: () => setPreferredMode('tun'),
+        }),
+      turnOn: enable,
+      turnOff: (old) => turnOffFor(old, { patchVerge, toggleSystemProxy }),
+    })
 
   return {
     mode,
-    activeMode,
+    /** The way in use while the VPN is on (it can be changed elsewhere), the chosen one otherwise. */
+    shownMode: activeMode ?? mode,
     connected,
     isLoading,
     tunNeedsService: !isTunModeAvailable,
