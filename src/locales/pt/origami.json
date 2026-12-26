@@ -241,7 +241,11 @@
       "missing": "Not installed",
       "install": "Install",
       "reinstall": "Reinstall",
-      "reinstalled": "Service reinstalled"
+      "reinstalled": "Service reinstalled",
+      "outdated": "Needs an update",
+      "silent": "Does not respond",
+      "checking": "Checking...",
+      "update": "Update"
     },
     "aiOnly": {
       "title": "AI only through the VPN",
@@ -274,7 +278,9 @@
       "latestChecked": "You have the latest, checked {{when}}",
       "available": "Version {{version}} is out",
       "today": "today at {{time}}",
-      "onDate": "{{date}} at {{time}}"
+      "onDate": "{{date}} at {{time}}",
+      "checking": "Checking...",
+      "failed": "Could not check for updates. Try again later."
     },
     "help": {
       "diagnostics": "Something not working?",
@@ -593,7 +599,10 @@
       "other": "{{count}} programs"
     },
     "search": "Find a program",
-    "notFound": "No programs match \"{{query}}\"."
+    "notFound": "No programs match \"{{query}}\".",
+    "offBand": "The VPN is off, so the rules do not apply right now.",
+    "noSubscription": "There is no subscription yet, so the VPN cannot be turned on. Add one, and the programs that use the internet will appear here.",
+    "addSubscription": "Add a subscription"
   },
   "trayHint": {
     "title": "The VPN keeps working",

@@ -13,7 +13,7 @@ import {
 } from '@/hooks/use-update'
 import { useVerge } from '@/hooks/use-verge'
 import { useWindowDecorations } from '@/hooks/use-window'
-import { exitApp, reinstallService, restartCore } from '@/services/cmds'
+import { exitApp } from '@/services/cmds'
 import { supportedLanguages } from '@/services/i18n'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
@@ -29,6 +29,7 @@ import { useExpertToggle } from '../use-expert-toggle'
 import { usePackageManager } from '../use-package-manager'
 
 import { ConnectModeRow } from './connect-mode-row'
+import { reinstallAndRestart, serviceRow } from './service-row'
 
 // Native names, so people find their language whatever the current one is.
 const LANGUAGE_NAMES: Record<string, string> = {
@@ -119,38 +120,34 @@ export const OrigamiSettings = ({ children }: { children?: ReactNode }) => {
   const patch = (value: Partial<IVergeConfig>) =>
     patchVerge(value).catch((err) => showNotice.error(err))
 
-  const serviceOk = runState.serviceUsable
+  const service = serviceRow(runState)
+  const serviceOk = service === 'ok'
+  const [checking, setChecking] = useState(false)
 
   const fixService = useLockFn(async () => {
-    if (!serviceOk) {
+    if (service === 'missing' || service === 'checking') {
       requestService({ reason: 'tunNeedsService' })
       return
     }
     showNotice.info('settings.statuses.clashService.installing')
-    const result = await mutate(() => reinstallService(), {
-      id: 'reinstall-service',
-      errorNotice: false,
-    }).catch((err) => {
+    try {
+      const result = await reinstallAndRestart()
+      if (result.status === 'sidecar') {
+        showNotice.warning(
+          'settings.feedback.notifications.clashService.permissionFallback',
+          { reason: result.reason },
+          0,
+        )
+      } else if (result.status === 'done') {
+        showNotice.success('origami.settings.service.reinstalled')
+      }
+    } catch (err) {
       showNotice.error(err)
-      return null
-    })
-    if (!result?.ok) return
-    if (result.value.status === 'sidecar') {
-      showNotice.warning(
-        'settings.feedback.notifications.clashService.permissionFallback',
-        { reason: result.value.reason },
-        0,
-      )
-      return
     }
-    await mutate(() => restartCore(), {
-      id: 'restart-core',
-      errorNotice: false,
-    }).catch((err) => showNotice.error(err))
-    showNotice.success('origami.settings.service.reinstalled')
   })
 
   const checkUpdate = useLockFn(async () => {
+    setChecking(true)
     try {
       const info = await checkAndRememberUpdate()
       setLastCheck(readLastCheckTime())
@@ -166,7 +163,10 @@ export const OrigamiSettings = ({ children }: { children?: ReactNode }) => {
         showNotice.success('origami.settings.updates.latest')
       }
     } catch (err) {
-      showNotice.warning(err)
+      console.warn('[Update] check failed:', err)
+      showNotice.warning('origami.settings.updates.failed')
+    } finally {
+      setChecking(false)
     }
   })
 
@@ -200,11 +200,13 @@ export const OrigamiSettings = ({ children }: { children?: ReactNode }) => {
       <Gl name="check" />
       {t('origami.settings.service.ok')}
     </span>
+  ) : service === 'checking' ? (
+    t('origami.settings.service.checking')
   ) : (
     <>
       <span className="a3-srow__status a3-danger">
         <Gl name="cross" />
-        {t('origami.settings.service.missing')}
+        {t(`origami.settings.service.${service}`)}
       </span>
       <span className="a3-meta">{t('origami.settings.service.hint')}</span>
     </>
@@ -259,11 +261,16 @@ export const OrigamiSettings = ({ children }: { children?: ReactNode }) => {
             <button
               type="button"
               className={serviceOk ? 'a3-btn a3-btn--quiet' : 'a3-btn'}
+              disabled={runState.opInFlight}
               onClick={() => void fixService()}
             >
-              {serviceOk
-                ? t('origami.settings.service.reinstall')
-                : t('origami.settings.service.install')}
+              {t(
+                service === 'missing' || service === 'checking'
+                  ? 'origami.settings.service.install'
+                  : service === 'outdated'
+                    ? 'origami.settings.service.update'
+                    : 'origami.settings.service.reinstall',
+              )}
             </button>
           </Row>
         </Group>
@@ -326,9 +333,15 @@ export const OrigamiSettings = ({ children }: { children?: ReactNode }) => {
             <button
               type="button"
               className="a3-btn"
+              disabled={checking}
+              aria-busy={checking}
               onClick={() => void checkUpdate()}
             >
-              {t('origami.settings.updates.check')}
+              {t(
+                checking
+                  ? 'origami.settings.updates.checking'
+                  : 'origami.settings.updates.check',
+              )}
             </button>
           </Row>
           {!packageManager && (

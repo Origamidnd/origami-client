@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  changeRoute,
   cleanDomain,
   cleanProcess,
   recentProcesses,
+  removeRoute,
+  routeKey,
   upsertRoute,
 } from './routes'
 
@@ -94,5 +97,50 @@ describe('recentProcesses', () => {
       [{ kind: 'app', value: 'discord.exe', via: 'vpn' }],
     )
     expect(list).toEqual(['chrome.exe', 'steam.exe'])
+  })
+})
+
+describe('programs with the same file name', () => {
+  const alpha = {
+    kind: 'app',
+    value: 'Launcher.exe',
+    via: 'direct',
+    folder: 'C:\\Games\\Alpha',
+  } as const
+  const beta = { ...alpha, folder: 'C:\\Games\\Beta' } as const
+  const site = { kind: 'site', value: 'example.com', via: 'direct' } as const
+
+  it('are two rows', () => {
+    expect(routeKey(alpha)).not.toBe(routeKey(beta))
+    expect(routeKey(alpha)).toBe(
+      routeKey({ ...alpha, value: 'launcher.EXE', folder: 'c:\\games\\alpha' }),
+    )
+  })
+
+  it('change one at a time', () => {
+    expect(changeRoute([alpha, beta], beta, 'vpn')).toEqual([
+      alpha,
+      { ...beta, via: 'vpn' },
+    ])
+    expect(upsertRoute([alpha], beta)).toEqual([alpha, beta])
+  })
+
+  it('go one at a time', () => {
+    expect(removeRoute([alpha, beta, site], alpha)).toEqual([beta, site])
+  })
+
+  it('keep what was linked to the route since the list was drawn', () => {
+    const saved = { ...alpha, also_folders: ['C:\\Games\\Gamma'] }
+    expect(changeRoute([saved], alpha, 'vpn')).toEqual([
+      { ...saved, via: 'vpn' },
+    ])
+    expect(changeRoute([beta], alpha, 'vpn')).toEqual([beta])
+  })
+
+  it('does not split a program whose file name is its own', () => {
+    const game = { ...alpha, value: 'Dota2.exe' }
+    expect(removeRoute([game], { ...game, folder: 'C:\\Games\\Beta' })).toEqual(
+      [],
+    )
   })
 })

@@ -525,6 +525,7 @@ export interface TranslationResources {
         unit: string
       }
       programs: {
+        addSubscription: string
         auto: string
         change: string
         cols: {
@@ -556,8 +557,10 @@ export interface TranslationResources {
           joined: string
           withFolder: string
         }
+        noSubscription: string
         notFound: string
         off: string
+        offBand: string
         proxyHint: string
         search: string
         set: {
@@ -811,13 +814,17 @@ export interface TranslationResources {
           updates: string
         }
         service: {
+          checking: string
           hint: string
           install: string
           missing: string
           ok: string
+          outdated: string
           reinstall: string
           reinstalled: string
+          silent: string
           title: string
+          update: string
         }
         silentStart: {
           hint: string
@@ -840,6 +847,8 @@ export interface TranslationResources {
           byManager: string
           check: string
           checked: string
+          checking: string
+          failed: string
           latest: string
           latestChecked: string
           newPackage: string

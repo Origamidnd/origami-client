@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
 import { BaseErrorBoundary } from '@/components/base'
+import { useProfiles } from '@/hooks/use-profiles'
 import { useVerge } from '@/hooks/use-verge'
 import { showNotice } from '@/services/notice-service'
 
@@ -19,7 +20,6 @@ import {
   type ProgramChoice,
   programFolder,
   programKey,
-  programScope,
   publisherLink,
   routeOf,
   withProgramChoice,
@@ -31,12 +31,12 @@ import {
   subscribePublishers,
 } from '../routes/publishers'
 import { OWN_GROUP } from '../routes/routes'
-import { updateRoutes } from '../routes/update-routes'
 import { countryLabel } from '../servers/country'
 import { parseServerName } from '../servers/model'
 import { Gl, Ic } from '../ui/icons'
 import type { FocusGroupState } from '../use-focus-group'
 
+import { changeProgram } from './change-program'
 import {
   gameTitleOf,
   gameTitlesVersion,
@@ -49,7 +49,6 @@ import {
   programWay,
   sortPrograms,
 } from './program-traffic'
-import { reconnectProgram } from './reconnect'
 import { useProgramTraffic } from './use-program-traffic'
 
 const MAX_ROWS = 50
@@ -78,6 +77,8 @@ export const OrigamiPrograms = () => {
   const { verge, patchVerge } = useVerge()
   const { connected, shownMode: mode, connect } = useConnection()
   const { programs } = useProgramTraffic()
+  const { profiles, current } = useProfiles()
+  const noSubscription = !!profiles && current?.type !== 'remote'
   const routes = verge?.origami_routes ?? []
   useSyncExternalStore(subscribePublishers, publishersVersion)
   const seen = [...programs.values()]
@@ -125,35 +126,33 @@ export const OrigamiPrograms = () => {
       : null
   }
 
-  const setChoice = useLockFn(
-    async (stat: ProgramStat, choice: ProgramChoice) => {
-      const { name, path } = stat
-      const link = publisherLink(seen, name, path, publisherOf)
-      const next = withProgramChoice(routes, name, path, choice, link)
-      const family = familyOf(name, path)
-      const folder = routeOf(next, name, path)?.folder
-      const publisher = publisherHint(stat)
-      const label = family
-        ? t('origami.programs.linked.allOf', { family: family.title })
-        : publisher
-          ? t('origami.programs.linked.allOf', { family: publisher })
-          : folder
-            ? t('origami.programs.linked.withFolder', { name })
-            : name
-      try {
-        const saved = await updateRoutes(patchVerge, (fresh) =>
-          withProgramChoice(fresh, name, path, choice, link),
-        )
-        void reconnectProgram(
-          programScope(saved.before, saved.next ?? saved.before, name, path),
-          choice,
-        )
-        showNotice.success(`origami.programs.set.${choice}`, { name: label })
-      } catch (error) {
-        showNotice.error(error)
-      }
-    },
-  )
+  // No lock: changes wait for each other in updateRoutes, and a lock would drop the second one.
+  const setChoice = async (stat: ProgramStat, choice: ProgramChoice) => {
+    const { name, path } = stat
+    const link = publisherLink(seen, name, path, publisherOf)
+    const next = withProgramChoice(routes, name, path, choice, link)
+    const family = familyOf(name, path)
+    const folder = routeOf(next, name, path)?.folder
+    const publisher = publisherHint(stat)
+    const label = family
+      ? t('origami.programs.linked.allOf', { family: family.title })
+      : publisher
+        ? t('origami.programs.linked.allOf', { family: publisher })
+        : folder
+          ? t('origami.programs.linked.withFolder', { name })
+          : name
+    try {
+      await changeProgram(
+        patchVerge,
+        (fresh) => withProgramChoice(fresh, name, path, choice, link),
+        { name, path },
+        choice,
+      )
+      showNotice.success(`origami.programs.set.${choice}`, { name: label })
+    } catch (error) {
+      showNotice.error(error)
+    }
+  }
 
   const turnOn = useLockFn(async () => {
     setTurningOn(true)
@@ -367,9 +366,21 @@ export const OrigamiPrograms = () => {
               <p>
                 {connected
                   ? t('origami.programs.empty')
-                  : t('origami.programs.off')}
+                  : noSubscription
+                    ? t('origami.programs.noSubscription')
+                    : t('origami.programs.off')}
               </p>
-              {!connected && (
+              {!connected && noSubscription && (
+                <button
+                  type="button"
+                  className="a3-btn a3-btn--primary a3-btn--lg"
+                  onClick={() => navigate('/')}
+                >
+                  <Ic name="plus" />
+                  {t('origami.programs.addSubscription')}
+                </button>
+              )}
+              {!connected && !noSubscription && (
                 <button
                   type="button"
                   className="a3-btn a3-btn--primary a3-btn--lg"
@@ -388,7 +399,13 @@ export const OrigamiPrograms = () => {
           </section>
         ) : (
           <>
-            {mode === 'proxy' && (
+            {!connected && (
+              <div className="a3-hintband a3-phint" role="status">
+                <Gl name="bang" />
+                <span>{t('origami.programs.offBand')}</span>
+              </div>
+            )}
+            {connected && mode === 'proxy' && (
               <div className="a3-hintband a3-phint">
                 <Gl name="bang" />
                 <span>
