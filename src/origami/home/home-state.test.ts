@@ -11,6 +11,7 @@ const base = {
   direct: false,
   tunGrace: false,
   noTraffic: false,
+  ended: false,
 } as const
 
 describe('homeState', () => {
@@ -79,9 +80,23 @@ describe('homeState', () => {
   })
 
   it('says it when only Telegram passes', () => {
-    expect(homeState({ ...base, connected: true, link: 'onlyTelegram' })).toBe(
-      'onlyTelegram',
-    )
+    const telegram = {
+      ...base,
+      connected: true,
+      link: 'onlyTelegram',
+    } as const
+    expect(homeState({ ...telegram, ended: true })).toBe('onlyTelegram')
+    // Paid for long: the server is the trouble, and it is not "Protected" either.
+    expect(homeState(telegram)).toBe('partial')
+    expect(bandTone('partial')).toBe('danger')
+  })
+
+  it('does not call it protected before the link is known', () => {
+    const unknown = { ...base, connected: true, link: 'unknown' } as const
+    expect(homeState(unknown)).toBe('checking')
+    expect(homeState({ ...unknown, connected: false })).toBe('off')
+    expect(homeState({ ...unknown, direct: true })).toBe('direct')
+    expect(bandTone('checking')).toBe('neutral')
   })
 })
 
@@ -133,6 +148,18 @@ describe('site check on screen', () => {
       true,
     )
     expect(checkIsOutdated(ended, ended)).toBe(false)
+  })
+
+  it('is outdated once the server lets only Telegram through', () => {
+    const partial = { state: 'partial', link: 'onlyTelegram' } as const
+    expect(checkIsOutdated(on, partial)).toBe(true)
+    expect(checkIsOutdated(partial, partial)).toBe(false)
+  })
+
+  it('leaves the first look at the link to the check of a new connection', () => {
+    const checking = { state: 'checking', link: 'unknown' } as const
+    expect(checkIsOutdated(checking, on)).toBe(false)
+    expect(checkIsOutdated(checking, ended)).toBe(false)
   })
 
   it('is outdated after a renewal and after direct mode', () => {

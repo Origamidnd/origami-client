@@ -10,6 +10,7 @@ import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
 import { openExternalUrl } from '@/utils/open-external-url'
 
+import { useClockSkew } from '../clock-skew'
 import { useExpertMode } from '../expert-mode'
 import { formatBytes } from '../format-bytes'
 import { useLinkState } from '../link-state'
@@ -17,9 +18,9 @@ import { ORIGAMI_LINKS } from '../links'
 import { pluralDays } from '../plural-days'
 import {
   daysLeft,
-  expiryStage,
   inGrace,
   isOrigami,
+  stageByClock,
 } from '../subscription-status'
 import { Ic } from '../ui/icons'
 import { useNow } from '../use-now'
@@ -47,6 +48,7 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
   const { refresh, updating, done } = useRefreshSubscription(item)
   const expert = useExpertMode()
   const now = useNow()
+  const skew = useClockSkew()
   const onlyTelegram = inGrace(useLinkState(), item, now)
   // Home links here with `{ origamiQr: true }`: the QR code opens at once, and the state is
   // dropped so that coming back to this page later does not open it again.
@@ -59,7 +61,7 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
   if (item.type !== 'remote') return null
 
   const extra = item.extra
-  const stage = expiryStage(extra?.expire, now)
+  const stage = stageByClock(extra?.expire, now, skew)
   const left = extra?.expire ? daysLeft(extra.expire, now) : null
   const upload = extra?.upload ?? 0
   const download = extra?.download ?? 0
@@ -95,14 +97,18 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
     }
   }
 
+  // By such a clock the days would come out too few, so only the date is shown.
+  const clockAhead = skew === 'ahead' && !!date
   const days =
     stage === 'expired'
       ? t('origami.home.subscription.expired')
-      : left === null
-        ? t('origami.home.subscription.noExpire')
-        : left === 0
-          ? t('origami.home.subscription.lessThanDay')
-          : pluralDays(left, i18n.language, t as never)
+      : clockAhead
+        ? t('origami.home.subscription.until', { date })
+        : left === null
+          ? t('origami.home.subscription.noExpire')
+          : left === 0
+            ? t('origami.home.subscription.lessThanDay')
+            : pluralDays(left, i18n.language, t as never)
   const daysTone =
     stage === 'expired'
       ? ' a3-danger'
@@ -117,6 +123,7 @@ export const OrigamiSubscription = ({ item }: { item: IProfileItem }) => {
         <span className="a3-subform__grow">
           <b className={`a3-num${daysTone}`}>{days}</b>
           {date &&
+            !clockAhead &&
             `, ${
               stage === 'expired'
                 ? t('origami.home.subscription.wasUntil', { date })

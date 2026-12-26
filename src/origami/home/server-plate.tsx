@@ -100,7 +100,10 @@ export const ServerFrame = ({ state }: { state: HomeState }) => {
 }
 
 const isLive = (state: HomeState) =>
-  state === 'on' || state === 'expired' || state === 'onlyTelegram'
+  state === 'on' ||
+  state === 'partial' ||
+  state === 'expired' ||
+  state === 'onlyTelegram'
 
 const livePing = (
   state: HomeState,

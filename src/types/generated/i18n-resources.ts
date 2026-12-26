@@ -411,6 +411,8 @@ export interface TranslationResources {
         state: {
           backToRule: string
           cancel: string
+          checking: string
+          checkingLine: string
           conflict: string
           conflictLine: string
           connect: string
@@ -441,6 +443,8 @@ export interface TranslationResources {
           onlyTelegram: string
           onlyTelegramLine: string
           openSubscription: string
+          partial: string
+          partialLine: string
           pickServer: string
           renew: string
           takeBack: string
@@ -580,6 +584,7 @@ export interface TranslationResources {
       reminder: {
         expired: string
         lastDay: string
+        onlyTelegram: string
         soon: string
         title: string
       }

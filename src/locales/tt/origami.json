@@ -54,7 +54,11 @@
       "openSubscription": "Open the subscription",
       "taken": "VPN is taken",
       "takenLine": "Another user of this computer opened the app, and the VPN works for one of you at a time. Press \"Turn on here\" to bring it to you.",
-      "takeBack": "Turn on here"
+      "takeBack": "Turn on here",
+      "checking": "Checking…",
+      "checkingLine": "The VPN is on. The app is checking whether it works.",
+      "partial": "Not everything opens",
+      "partialLine": "Only Telegram opens through this server now. Pick another server."
     },
     "mode": {
       "proxy": "Browser and apps",
@@ -182,7 +186,8 @@
     "title": "OrigamiVPN subscription",
     "soon": "Your subscription ends in {{days}}. Renew it in your account so the VPN keeps working.",
     "lastDay": "Your subscription ends today or tomorrow. Renew it in your account so the VPN keeps working.",
-    "expired": "Your subscription has ended. Renew it in your account to get the VPN back."
+    "expired": "Your subscription has ended. Renew it in your account to get the VPN back.",
+    "onlyTelegram": "The subscription has ended, only Telegram works for now. Renew it in your account and the VPN will work again."
   },
   "errors": {
     "notFound": "Subscription not found. Check the link or get a new one in your account.",

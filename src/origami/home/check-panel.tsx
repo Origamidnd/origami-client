@@ -44,6 +44,7 @@ const WAITING: HomeState[] = [
   'off',
   'connecting',
   'disconnecting',
+  'checking',
   'down',
   'noInternet',
   'conflict',
@@ -147,7 +148,8 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
   const link = useLinkState()
   const wasLinkRef = useRef(link)
   useEffect(() => {
-    const cameBack = link === 'ok' && wasLinkRef.current !== 'ok'
+    const cameBack =
+      link === 'ok' && !['ok', 'unknown'].includes(wasLinkRef.current)
     wasLinkRef.current = link
     if (cameBack && connected) void runRef.current(true)
   }, [link, connected])
@@ -193,7 +195,8 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
   const summary = (() => {
     if (state === 'off' || state === 'disconnecting' || !connected)
       return t('origami.check.connectFirst')
-    if (state === 'connecting') return t('origami.check.afterConnect')
+    if (state === 'connecting' || state === 'checking')
+      return t('origami.check.afterConnect')
     if (
       ['down', 'conflict', 'noTun', 'noServers', 'taken', 'noTraffic'].includes(
         state,

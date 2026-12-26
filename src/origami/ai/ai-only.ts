@@ -41,6 +41,7 @@ export const aiNote = (state: HomeState, way: AiWay): AiWay | null => {
     case 'noServers':
     case 'direct':
     case 'onlyTelegram':
+    case 'partial':
     case 'noTraffic':
     case 'expired':
       return 'closed'

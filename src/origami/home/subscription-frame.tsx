@@ -5,11 +5,12 @@ import { useNavigate } from 'react-router'
 import { useProfiles } from '@/hooks/use-profiles'
 import { openExternalUrl } from '@/utils/open-external-url'
 
+import { useClockSkew } from '../clock-skew'
 import { formatBytes } from '../format-bytes'
 import { useLinkState } from '../link-state'
 import { ORIGAMI_LINKS } from '../links'
 import { pluralDays } from '../plural-days'
-import { daysLeft, expiryStage, inGrace } from '../subscription-status'
+import { daysLeft, inGrace, stageByClock } from '../subscription-status'
 import { Gl, Ic } from '../ui/icons'
 import { useNow } from '../use-now'
 import { useRefreshSubscription } from '../use-refresh-subscription'
@@ -21,6 +22,7 @@ export const SubscriptionFrame = () => {
   const navigate = useNavigate()
   const { current } = useProfiles()
   const now = useNow()
+  const skew = useClockSkew()
   const { refresh, updating, done } = useRefreshSubscription()
   useUsageRefresh(current)
   const onlyTelegram = inGrace(useLinkState(), current, now)
@@ -32,19 +34,23 @@ export const SubscriptionFrame = () => {
   const left = extra?.expire ? daysLeft(extra.expire, now) : null
   const used = (extra?.upload ?? 0) + (extra?.download ?? 0)
   const total = extra?.total ?? 0
-  const stage = expiryStage(extra?.expire, now)
+  const stage = stageByClock(extra?.expire, now, skew)
   const ending = stage === 'soon' || stage === 'lastDay'
   const expired = stage === 'expired'
   const name = current.name || 'OrigamiVPN'
   const date = expire?.format('DD.MM.YYYY') ?? ''
+  // By such a clock the days would come out too few, so only the date is shown.
+  const clockAhead = skew === 'ahead' && !!expire
 
   const days = expired
     ? pluralDays(0, i18n.language, t as never)
-    : left === null
-      ? t('origami.home.subscription.noExpire')
-      : left === 0
-        ? t('origami.home.subscription.lessThanDay')
-        : pluralDays(left, i18n.language, t as never)
+    : clockAhead
+      ? t('origami.home.subscription.until', { date })
+      : left === null
+        ? t('origami.home.subscription.noExpire')
+        : left === 0
+          ? t('origami.home.subscription.lessThanDay')
+          : pluralDays(left, i18n.language, t as never)
 
   const renew = () => void openExternalUrl(ORIGAMI_LINKS.cabinet)
 
@@ -70,7 +76,7 @@ export const SubscriptionFrame = () => {
       </div>
       <div className="a3-days">
         <span className="a3-big">{days}</span>
-        {expire && (
+        {expire && !clockAhead && (
           <span className="a3-muted">
             {expired
               ? t('origami.home.subscription.wasUntil', { date })

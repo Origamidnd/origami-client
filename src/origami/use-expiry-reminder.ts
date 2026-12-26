@@ -1,16 +1,18 @@
 import { sendNotification } from '@tauri-apps/plugin-notification'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useProfiles } from '@/hooks/use-profiles'
+import { useAppRefreshers } from '@/providers/app-data-context'
+import { origamiRefreshUsage } from '@/services/cmds'
 import { showNotice } from '@/services/notice-service'
+import { fetchProfilesIntoCache } from '@/services/profiles'
 
-import {
-  daysLeft,
-  expiryStage,
-  reminderKey,
-  type ExpiryStage,
-} from './subscription-status'
+import { getClockSkew, useClockSkew } from './clock-skew'
+import { explainSubscriptionError } from './errors'
+import { type Reminder, remindOnce, reminderFor } from './expiry-reminder'
+import { getLinkState, useLinkState } from './link-state'
+import { daysLeft } from './subscription-status'
 
 const SENT_KEY = 'origami.expiryReminders'
 const CHECK_INTERVAL_MS = 60 * 60 * 1000
@@ -24,57 +26,101 @@ const readSent = (): string[] => {
   }
 }
 
-const markSent = (key: string) => {
+const markSent = (keys: string[]) => {
   try {
     // Older periods are irrelevant once renewed, so a short list is enough.
-    const next = [...readSent().filter((item) => item !== key), key].slice(-12)
+    const next = [
+      ...readSent().filter((item) => !keys.includes(item)),
+      ...keys,
+    ].slice(-12)
     localStorage.setItem(SENT_KEY, JSON.stringify(next))
   } catch {
     // Without storage the reminder may repeat on the next start.
   }
 }
 
+const BODIES = {
+  soon: 'origami.reminder.soon',
+  lastDay: 'origami.reminder.lastDay',
+  expired: 'origami.reminder.expired',
+  onlyTelegram: 'origami.reminder.onlyTelegram',
+} as const satisfies Record<Reminder, string>
+
+/** The server answered, only without the subscription: the date on disk is the last there is. */
+const isGone = (error: unknown) => {
+  const reason = explainSubscriptionError(error)
+  return (
+    reason === 'origami.errors.notFound' ||
+    reason === 'origami.errors.forbidden'
+  )
+}
+
 /** Reminds about the end of the subscription: in the app and as a system notification. */
 export const useExpiryReminder = () => {
   const { t, i18n } = useTranslation()
   const { current } = useProfiles()
+  const { refreshAll } = useAppRefreshers()
+  const link = useLinkState()
+  const skew = useClockSkew()
   const uid = current?.uid
   const expire = current?.extra?.expire
+  const busyRef = useRef(false)
+
+  const check = async () => {
+    if (!current || !uid || busyRef.current) return
+    busyRef.current = true
+    try {
+      await remindOnce({
+        item: current,
+        // Read anew each time: the refresh in between may find out that the clock is wrong.
+        stageOf: (item) =>
+          reminderFor(item, getLinkState(), Date.now(), getClockSkew()),
+        refresh: async () => {
+          try {
+            const renewed = await origamiRefreshUsage(uid)
+            const profiles = await fetchProfilesIntoCache()
+            if (renewed) await refreshAll()
+            return profiles?.items?.find((item) => item.uid === uid)
+          } catch (error) {
+            return isGone(error) ? current : undefined
+          }
+        },
+        readSent,
+        markSent,
+        show: (item, stage) => {
+          const count = daysLeft(item.extra?.expire ?? 0, Date.now())
+          const form = new Intl.PluralRules(i18n.language).select(count)
+          const days = t(`origami.home.subscription.days.${form}` as never, {
+            count,
+          }) as string
+          const body = t(BODIES[stage], { days })
+
+          showNotice.info(body, 10000)
+          try {
+            sendNotification({ title: t('origami.reminder.title'), body })
+          } catch {
+            // The in-app notice above is enough when system notifications are off.
+          }
+        },
+      })
+    } catch (error) {
+      console.warn('[expiry-reminder] the look failed:', error)
+    } finally {
+      busyRef.current = false
+    }
+  }
+  const checkRef = useRef(check)
+  useEffect(() => {
+    checkRef.current = check
+  })
 
   useEffect(() => {
     if (!uid || !expire) return
-
-    const check = () => {
-      const now = Date.now()
-      const stage = expiryStage(expire, now)
-      if (!stage) return
-      const key = reminderKey(uid, expire, stage)
-      if (readSent().includes(key)) return
-      markSent(key)
-
-      const bodyKey: Record<ExpiryStage, string> = {
-        soon: 'origami.reminder.soon',
-        lastDay: 'origami.reminder.lastDay',
-        expired: 'origami.reminder.expired',
-      }
-      const title = t('origami.reminder.title')
-      const count = daysLeft(expire, now)
-      const form = new Intl.PluralRules(i18n.language).select(count)
-      const days = t(`origami.home.subscription.days.${form}` as never, {
-        count,
-      }) as string
-      const body = t(bodyKey[stage] as never, { days }) as string
-
-      showNotice.info(body, 10000)
-      try {
-        sendNotification({ title, body })
-      } catch {
-        // The in-app notice above is enough when system notifications are off.
-      }
-    }
-
-    check()
-    const timer = window.setInterval(check, CHECK_INTERVAL_MS)
+    void checkRef.current()
+    const timer = window.setInterval(
+      () => void checkRef.current(),
+      CHECK_INTERVAL_MS,
+    )
     return () => window.clearInterval(timer)
-  }, [uid, expire, t, i18n.language])
+  }, [uid, expire, link, skew])
 }
