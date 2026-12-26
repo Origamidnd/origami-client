@@ -56,6 +56,11 @@ describe('aiNote', () => {
     expect(aiNote('on', 'closed')).toBe(null)
   })
 
+  it('says so when browsers on this desktop never ask for our script', () => {
+    for (const state of ['off', 'on', 'down', 'direct'] as const)
+      expect(aiNote(state, 'unsupported')).toBe('unsupported')
+  })
+
   it('promises nothing while another program keeps our script out', () => {
     for (const state of ['off', 'on', 'down', 'direct'] as const)
       expect(aiNote(state, 'bypassed')).toBe('bypassed')

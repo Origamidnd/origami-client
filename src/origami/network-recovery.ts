@@ -57,7 +57,8 @@ export const diagnoseLink = async (): Promise<LinkVerdict> => {
 export const watchLinkBack = (onBack: () => void) =>
   onLinkStateChange((next, previous) => {
     // Without a TUN the servers answered all the same: every connect starts that way.
-    if (next === 'ok' && !['noTun', 'unknown'].includes(previous)) onBack()
+    if (next === 'ok' && !['noTun', 'unknown', 'checking'].includes(previous))
+      onBack()
   })
 
 /** Mounted once, in the sidebar: fresh numbers on the home screen once the link is back. */

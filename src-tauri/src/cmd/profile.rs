@@ -31,7 +31,7 @@ fn profile_import_error(err: &anyhow::Error) -> std::string::String {
         return cause.to_string();
     }
 
-    help::mask_err(&format!("导入订阅失败: {err:#}"))
+    help::mask_err(&format!("{err:#}"))
 }
 
 #[tauri::command]

@@ -136,7 +136,8 @@
     "ai": {
       "through": "AI sites still go only through the VPN.",
       "closed": "AI sites stay closed until the VPN works.",
-      "bypassed": "Another program changed the system proxy settings, so AI sites may open directly now. OrigamiVPN is putting the protection back."
+      "bypassed": "Another program changed the system proxy settings, so AI sites may open directly now. OrigamiVPN is putting the protection back.",
+      "unsupported": "Browsers on this desktop do not read the system proxy, so AI sites may open directly. The \"Whole computer\" mode works reliably."
     }
   },
   "welcome": {
@@ -249,7 +250,8 @@
     },
     "aiOnly": {
       "title": "AI only through the VPN",
-      "hint": "ChatGPT, Claude, Gemini and others never open directly, even with the VPN off or broken. Works in browsers and ordinary programs while OrigamiVPN is running."
+      "hint": "ChatGPT, Claude, Gemini and others never open directly, even with the VPN off or broken. Works in browsers and ordinary programs while OrigamiVPN is running: there is no protection while it updates or after the program itself fails.",
+      "updating": "While the update is being installed, AI sites open without the VPN. Close the tabs with AI before you go on."
     },
     "autoLaunch": {
       "title": "Start with the computer",

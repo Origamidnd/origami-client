@@ -182,9 +182,7 @@ const handlers: Record<
       'settings.feedback.notifications.updater.withClashProxySuccess',
       msg,
     ),
-  // OrigamiVPN: sent only for an update a person asked for. The command fails too, and the screen
-  // says why in plain words; this would be a second message about the same thing.
-  update_failed_even_with_clash: () => {},
+
   'reactivate_profiles::error': (msg) => showNotice.error(msg),
   update_failed: (msg) => showNotice.error(msg),
   'config_validate::boot_error': (msg) =>

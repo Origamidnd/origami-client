@@ -486,13 +486,16 @@ impl SilentUpdater {
         Self::show_update_splash(app_handle, cached_version);
         let installed = self.install_cached(app_handle).await;
         self.manual_cancel.lock().take();
-        if !installed {
+        if installed != AtStart::Installing {
             Self::close_update_splash(app_handle);
         }
-        installed
+        if installed == AtStart::Failed {
+            Self::say_not_installed(app_handle);
+        }
+        installed == AtStart::Installing
     }
 
-    async fn install_cached(&self, app_handle: &tauri::AppHandle) -> bool {
+    async fn install_cached(&self, app_handle: &tauri::AppHandle) -> AtStart {
         let update = match with_retries(STARTUP_CHECK_ATTEMPTS, STARTUP_CHECK_PAUSE, || Self::check(app_handle)).await {
             Ok(Some(update)) => update,
             Ok(None) => {
@@ -502,7 +505,7 @@ impl SilentUpdater {
                     "No update available from server, cache may be stale, cleaning up"
                 );
                 Self::delete_cache().await;
-                return false;
+                return AtStart::NotNeeded;
             }
             Err(e) => {
                 logging!(
@@ -510,23 +513,27 @@ impl SilentUpdater {
                     Type::System,
                     "Failed to check for update at startup: {e:#}, will retry next launch"
                 );
-                return false; // Keep cache for next attempt
+                return AtStart::Failed; // Keep cache for next attempt
             }
         };
 
         let Some(bytes) = Self::verified_cache(&update).await else {
-            return false;
+            return AtStart::Failed;
         };
         let version = update.version.clone();
         logging!(info, Type::System, "Installing cached update v{version} at startup...");
         match Self::install(update, bytes).await {
             Ok(()) => {
                 logging!(info, Type::System, "Update v{version} install triggered at startup");
-                true
+                AtStart::Installing
             }
             Err(e) => {
                 logging!(warn, Type::System, "Startup install failed: {e:#}");
-                false
+                if was_declined(&e) {
+                    AtStart::NotNeeded
+                } else {
+                    AtStart::Failed
+                }
             }
         }
     }
@@ -603,12 +610,37 @@ impl SilentUpdater {
     }
 }
 
+/// How the install a person agreed to at start went.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AtStart {
+    Installing,
+    /// There is nothing to install any more, or the person refused the rights it needs.
+    NotNeeded,
+    Failed,
+}
+
 impl SilentUpdater {
+    fn say_not_installed(app_handle: &tauri::AppHandle) {
+        use tauri_plugin_dialog::{DialogExt as _, MessageDialogKind};
+
+        app_handle
+            .dialog()
+            .message(clash_verge_i18n::t!("notifications.updateFailed.body"))
+            .title(clash_verge_i18n::t!("notifications.updateFailed.title"))
+            .kind(MessageDialogKind::Warning)
+            .show(|_| {});
+    }
+
     async fn ask_user_to_install(app_handle: &tauri::AppHandle, version: &str) -> bool {
         use tauri_plugin_dialog::{DialogExt as _, MessageDialogButtons, MessageDialogKind};
 
         let title = clash_verge_i18n::t!("notifications.updateReady.title");
-        let body = clash_verge_i18n::t!("notifications.updateReady.body").replace("{version}", version);
+        let mut body = clash_verge_i18n::t!("notifications.updateReady.body").replace("{version}", version);
+        // The script and the door live in this process, so nothing holds AI sites while it is replaced.
+        if crate::core::ai_guard::is_on(&Config::verge().await.latest_arc()) {
+            body.push_str("\n\n");
+            body.push_str(&clash_verge_i18n::t!("notifications.updateReady.aiOnly"));
+        }
         let install_now = clash_verge_i18n::t!("notifications.updateReady.installNow").into_owned();
         let later = clash_verge_i18n::t!("notifications.updateReady.later").into_owned();
 
@@ -645,14 +677,12 @@ impl SilentUpdater {
 
         let window = match WebviewWindowBuilder::new(app_handle, "update-splash", WebviewUrl::App("index.html".into()))
             .title(title.as_ref())
+            // With its title bar: without the internet it stays for minutes, and may be closed.
             .inner_size(360.0, 220.0)
             .resizable(false)
             .maximizable(false)
             .minimizable(false)
-            .closable(false)
-            .decorations(false)
             .center()
-            .always_on_top(true)
             .visible(true)
             .build()
         {

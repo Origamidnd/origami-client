@@ -29,7 +29,7 @@ export const isBrowserScript = (
  * `way`: what the door for AI sites does now, or that they do not come to it (core/ai_guard.rs).
  */
 export const aiNote = (state: HomeState, way: AiWay): AiWay | null => {
-  if (way === 'bypassed') return way
+  if (way === 'bypassed' || way === 'unsupported') return way
   switch (state) {
     // Only the rest of the traffic goes past the core.
     case 'off':

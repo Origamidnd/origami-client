@@ -8,6 +8,8 @@ import type { Options as ReactMarkdownOptions } from 'react-markdown'
 
 import { BaseDialog, DialogRef } from '@/components/base'
 import { useUpdate } from '@/hooks/use-update'
+import { useVerge } from '@/hooks/use-verge'
+import { isAiOnly } from '@/origami/ai/ai-only'
 import type { DownloadEvent } from '@/services/bindings'
 import {
   cancelUpdateDownload,
@@ -255,6 +257,7 @@ export interface UpdateViewerRef extends DialogRef {
 
 export function UpdateViewer({ ref }: { ref?: Ref<UpdateViewerRef> }) {
   const { t } = useTranslation()
+  const { verge } = useVerge()
 
   const [open, setOpen] = useState(false)
   const updateState = useUpdateState()
@@ -430,6 +433,11 @@ export function UpdateViewer({ ref }: { ref?: Ref<UpdateViewerRef> }) {
       }}
       onOk={onUpdate}
     >
+      {isAiOnly(verge) && (
+        <Box sx={{ mb: 1.5, fontSize: 14, fontWeight: 600 }}>
+          {t('origami.settings.aiOnly.updating')}
+        </Box>
+      )}
       <Box
         sx={{
           flex: 1,

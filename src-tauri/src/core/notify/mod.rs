@@ -42,8 +42,7 @@ pub enum NoticeStatus {
     AppQuitCoreStopFailed,
     #[serde(rename = "update_with_clash_proxy")]
     UpdateWithClashProxy,
-    #[serde(rename = "update_failed_even_with_clash")]
-    UpdateFailedEvenWithClash,
+
     #[serde(rename = "reactivate_profiles::error")]
     ReactivateProfilesError,
     #[serde(rename = "update_failed")]
@@ -110,7 +109,6 @@ impl NoticeStatus {
         Self::AppRestartCoreStopFailed,
         Self::AppQuitCoreStopFailed,
         Self::UpdateWithClashProxy,
-        Self::UpdateFailedEvenWithClash,
         Self::ReactivateProfilesError,
         Self::UpdateFailed,
         Self::ConfigValidateBootError,

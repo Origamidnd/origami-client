@@ -59,14 +59,17 @@ it('asks for fresh numbers once when the link is back', () => {
   expect(onBack).toHaveBeenCalledOnce()
 })
 
-it('does not take the first answer about the link for an outage', () => {
-  setLinkState('unknown')
-  const onBack = vi.fn()
-  const stop = watchLinkBack(onBack)
-  setLinkState('ok')
-  expect(onBack).not.toHaveBeenCalled()
-  stop()
-})
+it.each(['unknown', 'checking'] as const)(
+  'does not take the first answer about the link for an outage: %s',
+  (before) => {
+    setLinkState(before)
+    const onBack = vi.fn()
+    const stop = watchLinkBack(onBack)
+    setLinkState('ok')
+    expect(onBack).not.toHaveBeenCalled()
+    stop()
+  },
+)
 
 it('does not take an ordinary connect for an outage', () => {
   const onBack = vi.fn()

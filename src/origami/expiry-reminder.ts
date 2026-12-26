@@ -19,7 +19,7 @@ export const reminderFor = (
   const stage = stageByClock(item?.extra?.expire, now, skew)
   if (stage === null || stage === 'expired') return stage
   // What passes tells the last paid days from the Telegram ones.
-  if (link === 'unknown') return null
+  if (link === 'unknown' || link === 'checking') return null
   return inGrace(link, item, now) ? 'onlyTelegram' : stage
 }
 

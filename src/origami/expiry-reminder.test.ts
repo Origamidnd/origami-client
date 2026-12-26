@@ -38,6 +38,7 @@ describe('reminderFor', () => {
 
   it('waits until it is known what passes', () => {
     expect(reminderFor(item(2), 'unknown', NOW, null)).toBeNull()
+    expect(reminderFor(item(2), 'checking', NOW, null)).toBeNull()
     expect(reminderFor(item(-1), 'unknown', NOW, null)).toBe('expired')
   })
 })

@@ -59,7 +59,6 @@ async fn perform_profile_update(
     url: &str,
     profile_options: Option<&PrfOption>,
     overrides: Option<&PrfOption>,
-    is_manual_trigger: bool,
 ) -> Result<()> {
     let options = PrfOption::merge(profile_options, overrides);
     let options = options.as_ref();
@@ -145,15 +144,7 @@ async fn perform_profile_update(
     };
 
     // OrigamiVPN: the window explains a device refusal itself; this notice would repeat it in English.
-    let device_refused = crate::config::is_device_refusal(&last_err);
-    let last_err = mask_err(&last_err.to_string());
-    if is_manual_trigger && !device_refused {
-        handle::Handle::notice(
-            NoticeStatus::UpdateFailedEvenWithClash,
-            format!("{profile_name} - {last_err}"),
-        );
-    }
-    bail!(last_err)
+    bail!(mask_err(&last_err.to_string()))
 }
 
 // A core start holds the config, on Windows 10 for more than 15 s.
@@ -263,7 +254,7 @@ pub async fn update_profile(uid: &str, option: Option<&PrfOption>, is_manual_tri
 
     let profile_persisted = match subscription {
         Some((url, profile_options)) => {
-            perform_profile_update(uid, &url, profile_options.as_ref(), option, is_manual_trigger).await?;
+            perform_profile_update(uid, &url, profile_options.as_ref(), option).await?;
             true
         }
         None => false,
@@ -306,6 +297,10 @@ pub async fn update_profile(uid: &str, option: Option<&PrfOption>, is_manual_tri
                     logging!(info, Type::Config, "[订阅更新] previous subscription file back");
                     announce(Refresh::Clash);
                 }
+                // The window says it itself to a person who pressed the button (src/origami/errors.ts).
+                if is_manual_trigger {
+                    bail!("subscription rejected, the previous one is kept: {message}");
+                }
                 handle::Handle::notice(NoticeStatus::OrigamiProfileKept, message.as_str());
                 bail!(message);
             }
@@ -322,12 +317,15 @@ pub async fn update_profile(uid: &str, option: Option<&PrfOption>, is_manual_tri
                     profile_persisted,
                     message
                 );
-                if profile_persisted {
-                    let notice = clash_verge_i18n::t!("subscription.savedNotApplied");
-                    handle::Handle::notice(NoticeStatus::UpdateFailed, notice.as_ref());
+                let notice = if profile_persisted {
+                    clash_verge_i18n::t!("subscription.savedNotApplied").into_owned()
                 } else {
-                    handle::Handle::notice(NoticeStatus::UpdateFailed, message.as_str());
+                    message.to_string()
+                };
+                if is_manual_trigger {
+                    bail!(notice);
                 }
+                handle::Handle::notice(NoticeStatus::UpdateFailed, notice);
                 bail!(message);
             }
         }

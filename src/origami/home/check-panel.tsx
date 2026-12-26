@@ -173,7 +173,8 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
   const wasLinkRef = useRef(link)
   useEffect(() => {
     const cameBack =
-      link === 'ok' && !['ok', 'unknown'].includes(wasLinkRef.current)
+      link === 'ok' &&
+      !['ok', 'unknown', 'checking'].includes(wasLinkRef.current)
     wasLinkRef.current = link
     if (cameBack && connected) void runRef.current(true)
   }, [link, connected])

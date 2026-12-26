@@ -368,6 +368,7 @@ export interface TranslationResources {
           bypassed: string
           closed: string
           through: string
+          unsupported: string
         }
         announce: {
           dismiss: string
@@ -764,6 +765,7 @@ export interface TranslationResources {
         aiOnly: {
           hint: string
           title: string
+          updating: string
         }
         autoLaunch: {
           hint: string

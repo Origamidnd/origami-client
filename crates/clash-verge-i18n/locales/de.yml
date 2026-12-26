@@ -34,6 +34,10 @@ notifications:
     body: Eine neue Version (v{version}) wurde heruntergeladen und kann installiert werden.
     installNow: Jetzt installieren
     later: Später
+    aiOnly: While the update is being installed, AI sites open without the VPN. Close the tabs with AI before you go on.
+  updateFailed:
+    title: The update is not installed
+    body: The new version could not be installed. OrigamiVPN works as before and will offer the update at the next start.
   updateInstalling:
     title: Update wird installiert
     body: Version {version}. OrigamiVPN startet danach von selbst, Sie müssen nichts anklicken.

@@ -94,6 +94,7 @@ describe('homeState', () => {
   it('does not call it protected before the link is known', () => {
     const unknown = { ...base, connected: true, link: 'unknown' } as const
     expect(homeState(unknown)).toBe('checking')
+    expect(homeState({ ...unknown, link: 'checking' })).toBe('checking')
     expect(homeState({ ...unknown, connected: false })).toBe('off')
     expect(homeState({ ...unknown, direct: true })).toBe('direct')
     expect(bandTone('checking')).toBe('neutral')
