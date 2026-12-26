@@ -287,7 +287,7 @@ pub struct IVergeTheme {
 }
 
 impl IVerge {
-    pub const VALID_CLASH_CORES: &'static [&'static str] = &["verge-mihomo", "verge-mihomo-alpha"];
+    pub const VALID_CLASH_CORES: &'static [&'static str] = &["verge-mihomo"];
 
     pub async fn validate_and_fix_config() -> Result<()> {
         let config_path = dirs::verge_path()?;
@@ -354,7 +354,11 @@ impl IVerge {
     }
 
     pub fn get_valid_clash_core(&self) -> String {
-        self.clash_core.clone().unwrap_or_else(|| "verge-mihomo".into())
+        // A restored backup or older settings may still name the alpha core, which is no longer packed.
+        self.clash_core
+            .clone()
+            .filter(|core| Self::VALID_CLASH_CORES.contains(&core.as_str()))
+            .unwrap_or_else(|| "verge-mihomo".into())
     }
 
     pub async fn new() -> Self {
@@ -576,6 +580,65 @@ impl IVerge {
             }
         } else {
             LevelFilter::Info
+        }
+    }
+}
+
+/// The packages carry one core. A second one, taken fresh from upstream on every build, was removed by
+/// an antivirus while the service was being installed, and the whole installation reported a failure.
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod one_core_tests {
+    use super::IVerge;
+
+    const TAURI: &str = include_str!("../../tauri.conf.json");
+    const TAURI_LINUX: &str = include_str!("../../tauri.linux.conf.json");
+    const INSTALLER: &str = include_str!("../../packages/windows/installer.nsi");
+    const PREBUILD: &str = include_str!("../../../scripts/prebuild.mjs");
+    const LINUX: [&str; 3] = [
+        include_str!("../../packages/linux/post-install.sh"),
+        include_str!("../../packages/linux/post-install-rpm.sh"),
+        include_str!("../../packages/arch/origamivpn.install"),
+    ];
+
+    #[test]
+    fn only_the_pinned_core_is_packed_and_given_to_the_service() {
+        assert_eq!(IVerge::VALID_CLASH_CORES, ["verge-mihomo"]);
+        for text in [TAURI, TAURI_LINUX, PREBUILD].into_iter().chain(LINUX) {
+            assert!(
+                !text.contains("verge-mihomo-alpha"),
+                "a package still names the second core"
+            );
+        }
+        assert!(!INSTALLER.contains("MIHOMO_ALPHA_SHA256"));
+        assert!(!INSTALLER.contains(r#"--install-core "$INSTDIR\verge-mihomo-alpha.exe""#));
+    }
+
+    #[test]
+    fn an_update_removes_the_second_core_of_older_versions() {
+        let install = INSTALLER
+            .find("; Copy external binaries")
+            .expect("copy of the binaries");
+        let service = INSTALLER
+            .find("; Publish the bundled cores")
+            .expect("cores for the service");
+        assert!(INSTALLER[..service].contains(r#"Delete "$INSTDIR\verge-mihomo-alpha.exe""#));
+        assert!(install < service);
+    }
+
+    #[test]
+    fn settings_that_ask_for_the_second_core_get_the_pinned_one() {
+        for (saved, used) in [
+            (Some("verge-mihomo-alpha"), "verge-mihomo"),
+            (Some("verge-mihomo"), "verge-mihomo"),
+            (Some(""), "verge-mihomo"),
+            (None, "verge-mihomo"),
+        ] {
+            let verge = IVerge {
+                clash_core: saved.map(Into::into),
+                ..IVerge::default()
+            };
+            assert_eq!(verge.get_valid_clash_core(), used, "saved: {saved:?}");
         }
     }
 }

@@ -10,7 +10,7 @@ chmod +x /usr/bin/clash-verge-service
 # app installs the service on the first connection. Never fails the package installation.
 if [ -n "${SUDO_UID:-}${PKEXEC_UID:-}" ]; then
     /usr/bin/clash-verge-service-install --install-service \
-        --install-core /usr/bin/verge-mihomo --install-core /usr/bin/verge-mihomo-alpha \
+        --install-core /usr/bin/verge-mihomo \
         || echo "OrigamiVPN: the service will be installed on the first connection" >&2
 fi
 

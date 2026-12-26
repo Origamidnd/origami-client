@@ -829,9 +829,6 @@ FunctionEnd
   !ifdef MIHOMO_SHA256
     StrCpy $R0 '$R0 --install-core "$INSTDIR\verge-mihomo.exe" --sha256 "${MIHOMO_SHA256}"'
   !endif
-  !ifdef MIHOMO_ALPHA_SHA256
-    StrCpy $R0 '$R0 --install-core "$INSTDIR\verge-mihomo-alpha.exe" --sha256 "${MIHOMO_ALPHA_SHA256}"'
-  !endif
   DetailPrint "Reinstalling ${PRODUCTNAME} Service..."
   nsExec::ExecToLog $R0
   Pop $0
@@ -1144,6 +1141,9 @@ Section Install
     File /a "/oname={{this.[1]}}" "{{no-escape @key}}"
   {{/each}}
 
+  ; OrigamiVPN: versions up to 1.0.8 carried a second core that nothing used.
+  Delete "$INSTDIR\verge-mihomo-alpha.exe"
+
   ; Copy external binaries
   {{#each binaries}}
     File /a "/oname={{this}}" "{{no-escape @key}}"
@@ -1161,12 +1161,6 @@ Section Install
     Pop $0
     ${IfThen} $0 != 0 ${|} DetailPrint "Подготовка ядра verge-mihomo завершилась с кодом $0" ${|}
   !endif
-  !ifdef MIHOMO_ALPHA_SHA256
-    DetailPrint "Подготовка ядра verge-mihomo-alpha для службы ${PRODUCTNAME}..."
-    nsExec::Exec '"$INSTDIR\resources\clash-verge-service-install.exe" --install-core "$INSTDIR\verge-mihomo-alpha.exe" --sha256 "${MIHOMO_ALPHA_SHA256}"'
-    Pop $0
-    ${IfThen} $0 != 0 ${|} DetailPrint "Подготовка ядра verge-mihomo-alpha завершилась с кодом $0" ${|}
-  !endif
 
   ${If} $ServiceExisted = 1
     !insertmacro SetCoreEnvironment
@@ -1179,9 +1173,8 @@ Section Install
   ; installer already runs elevated) instead of on the first connect. --ensure-service keeps an
   ; up-to-date registration and only starts it. Not fatal: the app can still install it later.
   !ifdef MIHOMO_SHA256
-  !ifdef MIHOMO_ALPHA_SHA256
     DetailPrint "Установка службы ${PRODUCTNAME}..."
-    nsExec::Exec '"$INSTDIR\resources\clash-verge-service-install.exe" --ensure-service --install-core "$INSTDIR\verge-mihomo.exe" --sha256 "${MIHOMO_SHA256}" --install-core "$INSTDIR\verge-mihomo-alpha.exe" --sha256 "${MIHOMO_ALPHA_SHA256}"'
+    nsExec::Exec '"$INSTDIR\resources\clash-verge-service-install.exe" --ensure-service --install-core "$INSTDIR\verge-mihomo.exe" --sha256 "${MIHOMO_SHA256}"'
     Pop $0
     ${IfThen} $0 != 0 ${|} DetailPrint "Установка службы завершилась с кодом $0" ${|}
     ; A new service has started without the environment: set it and start the service once more.
@@ -1194,7 +1187,6 @@ Section Install
       Pop $0
       ${IfThen} $0 != 0 ${|} DetailPrint "Перезапуск службы завершился с кодом $0" ${|}
     ${EndIf}
-  !endif
   !endif
 
   ; Create file associations
@@ -1354,6 +1346,7 @@ Section Uninstall
   ; A failed core upgrade leaves the displaced binary behind; it is never user data.
   Delete "$INSTDIR\verge-mihomo.old"
   Delete "$INSTDIR\verge-mihomo-alpha.old"
+  Delete "$INSTDIR\verge-mihomo-alpha.exe"
   ; OrigamiVPN 0.1.0 shipped the upstream contract generator by mistake.
   Delete "$INSTDIR\frontend-contract.exe"
 
