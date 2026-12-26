@@ -1141,8 +1141,13 @@ Section Install
     File /a "/oname={{this.[1]}}" "{{no-escape @key}}"
   {{/each}}
 
-  ; OrigamiVPN: versions up to 1.0.8 carried a second core that nothing used.
+  ; OrigamiVPN: versions up to 1.0.8 carried a second core that nothing used. The service kept its
+  ; own copy. Its firewall rule stays with its record: the service's uninstaller removes both.
   Delete "$INSTDIR\verge-mihomo-alpha.exe"
+  ReadEnvStr $0 "ProgramData"
+  ${If} $0 != ""
+    Delete "$0\clash-verge-service\cores\verge-mihomo-alpha.exe"
+  ${EndIf}
 
   ; Copy external binaries
   {{#each binaries}}

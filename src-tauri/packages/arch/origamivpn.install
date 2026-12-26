@@ -3,6 +3,8 @@
 # pkexec; otherwise the app installs the service on the first connection. Never fails the transaction.
 _origami_service() {
     chmod +x /usr/bin/clash-verge-service-install /usr/bin/clash-verge-service-uninstall /usr/bin/clash-verge-service
+    # Versions up to 1.0.8 carried a second core that nothing used; the service kept its own copy.
+    rm -f /var/lib/clash-verge-service/cores/verge-mihomo-alpha
     if [ -n "${SUDO_UID:-}${PKEXEC_UID:-}" ]; then
         /usr/bin/clash-verge-service-install --install-service \
             --install-core /usr/bin/verge-mihomo \

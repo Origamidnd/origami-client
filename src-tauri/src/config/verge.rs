@@ -604,11 +604,15 @@ mod one_core_tests {
     #[test]
     fn only_the_pinned_core_is_packed_and_given_to_the_service() {
         assert_eq!(IVerge::VALID_CLASH_CORES, ["verge-mihomo"]);
-        for text in [TAURI, TAURI_LINUX, PREBUILD].into_iter().chain(LINUX) {
+        for text in [TAURI, TAURI_LINUX, PREBUILD] {
             assert!(
                 !text.contains("verge-mihomo-alpha"),
                 "a package still names the second core"
             );
+        }
+        for text in LINUX {
+            assert!(!text.contains("--install-core /usr/bin/verge-mihomo-alpha"));
+            assert!(text.contains("rm -f /var/lib/clash-verge-service/cores/verge-mihomo-alpha\n"));
         }
         assert!(!INSTALLER.contains("MIHOMO_ALPHA_SHA256"));
         assert!(!INSTALLER.contains(r#"--install-core "$INSTDIR\verge-mihomo-alpha.exe""#));
@@ -623,6 +627,8 @@ mod one_core_tests {
             .find("; Publish the bundled cores")
             .expect("cores for the service");
         assert!(INSTALLER[..service].contains(r#"Delete "$INSTDIR\verge-mihomo-alpha.exe""#));
+        // The copy the service was given: an antivirus may find it there long after the update.
+        assert!(INSTALLER[..service].contains(r#"Delete "$0\clash-verge-service\cores\verge-mihomo-alpha.exe""#));
         assert!(install < service);
     }
 
