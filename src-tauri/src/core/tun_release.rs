@@ -34,9 +34,10 @@ pub(crate) async fn wait_until_gone<F: FnMut() -> bool>(mut gone: F, deadline: D
 }
 
 #[cfg(target_os = "windows")]
-fn adapter_present(name: &str) -> bool {
+fn adapter_there(name: &str) -> Option<bool> {
     use network_interface::{NetworkInterface, NetworkInterfaceConfig as _};
-    NetworkInterface::show().is_ok_and(|list| list.iter().any(|interface| interface.name == name))
+    let list = NetworkInterface::show().ok()?;
+    Some(list.iter().any(|interface| interface.name == name))
 }
 
 /// The adapter was there and is not any more, whatever the core says: switched off in "Network
@@ -46,11 +47,15 @@ pub fn was_taken_away(name: &str) -> bool {
     use std::sync::atomic::{AtomicBool, Ordering};
     // A name the system spells differently must not read as a missing adapter.
     static SEEN: AtomicBool = AtomicBool::new(false);
-    if adapter_present(name) {
-        SEEN.store(true, Ordering::Relaxed);
-        return false;
+    match adapter_there(name) {
+        Some(true) => {
+            SEEN.store(true, Ordering::Relaxed);
+            false
+        }
+        Some(false) => SEEN.load(Ordering::Relaxed),
+        // The system did not say: no sign of a missing adapter.
+        None => false,
     }
-    SEEN.load(Ordering::Relaxed)
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -85,7 +90,7 @@ pub async fn close_before_stop() {
         return;
     }
     let started = Instant::now();
-    let gone = wait_until_gone(|| !adapter_present(&device), GONE_DEADLINE, POLL).await;
+    let gone = wait_until_gone(|| adapter_there(&device) != Some(true), GONE_DEADLINE, POLL).await;
     logging!(
         info,
         Type::Core,

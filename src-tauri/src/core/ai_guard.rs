@@ -100,11 +100,21 @@ pub async fn way() -> Option<u16> {
     }
     let port = MixedPort::desired().await;
     // The core runs on when its port was taken by another program, and that one has its own way.
-    match timeout(ASK_CORE_WAIT, Handle::mihomo().get_base_config()).await {
-        Ok(Ok(config)) if config.mixed_port != port => None,
-        Err(_) => None,
-        // An answer that could not be read says nothing about the port.
-        Ok(_) => Some(port),
+    let is_ours = match timeout(ASK_CORE_WAIT, Handle::mihomo().get_base_config()).await {
+        Ok(Ok(config)) => config.mixed_port == port,
+        // The core is there and answers: what could not be read says nothing about the port.
+        Ok(Err(error)) => is_unreadable_answer(&error),
+        Err(_) => false,
+    };
+    is_ours.then_some(port)
+}
+
+/// Told from a core that cannot be reached: its port may already belong to another program.
+fn is_unreadable_answer(error: &tauri_plugin_mihomo::Error) -> bool {
+    match error {
+        tauri_plugin_mihomo::Error::Json(_) => true,
+        tauri_plugin_mihomo::Error::Reqwest(error) => error.is_decode(),
+        _ => false,
     }
 }
 
@@ -374,6 +384,16 @@ function FindProxyForURL(url, host) {{
 #[allow(clippy::expect_used, clippy::unwrap_used, reason = "tests assert by panicking")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_core_that_cannot_be_reached_is_not_an_unreadable_answer() {
+        use tauri_plugin_mihomo::Error;
+        let garbled = serde_json::from_str::<u8>("{").map_err(Error::from);
+        assert!(garbled.is_err_and(|error| is_unreadable_answer(&error)));
+        let refused = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
+        assert!(!is_unreadable_answer(&Error::from(refused)));
+        assert!(!is_unreadable_answer(&Error::FailedResponse("502".into())));
+    }
 
     #[test]
     fn the_list_is_read_and_is_safe_to_put_in_a_script_and_in_rules() {

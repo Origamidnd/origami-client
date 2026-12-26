@@ -16,6 +16,7 @@ import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
 
 import { openSendDiagnostics } from '../check/send-diagnostics-store'
+import { explainSubscriptionError } from '../errors'
 import { showSubscriptionError } from '../subscription/show-error'
 
 import { tryFix } from './fix'
@@ -44,7 +45,10 @@ export const CoreTroubleDialog = () => {
       closeCoreTrouble()
       showNotice.success(`origami.coreTrouble.${outcome}`)
     } catch (error) {
-      showSubscriptionError(error)
+      // "The VPN works as before" is not true here: it does not run at all.
+      if (explainSubscriptionError(error) === 'origami.notices.profileKept')
+        showNotice.error('origami.coreTrouble.notFixed')
+      else showSubscriptionError(error)
     } finally {
       setBusy(false)
     }

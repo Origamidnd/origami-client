@@ -1,5 +1,8 @@
 use crate::constants::files::DNS_CONFIG;
-use crate::{config::Config, utils::dirs};
+use crate::{
+    config::{Config, IProfiles, IVerge},
+    utils::dirs,
+};
 use anyhow::Error;
 use arc_swap::{ArcSwap, ArcSwapOption};
 use backon::{ConstantBuilder, Retryable as _};
@@ -206,14 +209,14 @@ impl WebDavClient {
         .await
     }
 
-    pub async fn download(&self, filename: String, storage_path: PathBuf) -> Result<(), Error> {
+    pub async fn download(&self, filename: String, passing: &Passing) -> Result<(), Error> {
         let client = self.get_client(Operation::Download).await?;
         let path = format!("{}/{}", dirs::BACKUP_DIR, filename);
 
         let fut = async {
             let response = client.get(path.as_str()).await?;
             let content = response.bytes().await?;
-            fs::write(&storage_path, &content).await?;
+            passing.create()?.write_all(&content)?;
             Ok::<(), Error>(())
         };
 
@@ -283,7 +286,7 @@ impl Passing {
         &self.0
     }
 
-    fn create(&self) -> std::io::Result<File> {
+    pub fn create(&self) -> std::io::Result<File> {
         let mut options = File::options();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -339,10 +342,20 @@ fn unpack(archive: impl Read + Seek, stage: &Path) -> Result<Vec<PathBuf>, Error
     }
     for name in names.iter().filter(|name| name.components().count() == 1) {
         let text = std::fs::read_to_string(stage.join(name))?;
-        serde_yaml_ng::from_str::<serde_yaml_ng::Mapping>(&text)
+        is_readable(name, &text)
             .map_err(|err| anyhow::anyhow!("{} of the backup is damaged: {err}", name.display()))?;
     }
     Ok(names)
+}
+
+/// Read the way the app reads it afterwards: a value of another type is found out before anything
+/// is replaced.
+fn is_readable(name: &Path, text: &str) -> serde_yaml_ng::Result<()> {
+    match name.to_str() {
+        Some(dirs::VERGE_CONFIG) => serde_yaml_ng::from_str::<IVerge>(text).map(drop),
+        Some(dirs::PROFILE_YAML) => serde_yaml_ng::from_str::<IProfiles>(text).map(drop),
+        _ => serde_yaml_ng::from_str::<serde_yaml_ng::Mapping>(text).map(drop),
+    }
 }
 
 fn is_ours(name: &Path) -> bool {
@@ -508,6 +521,13 @@ mod restore_tests {
         let sources = [
             Cursor::new(cut),
             archive(&[good[0], good[1], ("verge.yaml", "language: [en")])?,
+            // Whole, but not what the app keeps in these files.
+            archive(&[good[0], good[1], ("verge.yaml", "enable_tun_mode: maybe")])?,
+            archive(&[
+                good[0],
+                ("profiles.yaml", "items: all of them"),
+                ("verge.yaml", "language: en"),
+            ])?,
             // Made by something else.
             archive(&good)?,
         ];

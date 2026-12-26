@@ -26,6 +26,6 @@ pub use listener::*;
 pub use profile::*;
 pub use proxy::*;
 pub(crate) use subscription::apply_when_free;
-pub use subscription::{cure_broken_subscription, update_profile};
+pub use subscription::{PREVIOUS_KEPT, cure_broken_subscription, update_profile};
 pub use tun::*;
 pub use window::*;

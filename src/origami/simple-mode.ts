@@ -164,6 +164,10 @@ export const useSimpleModeSync = () => {
     }
     const mover = createMover({
       plan,
+      choice: () => {
+        const { decided: on, country: to, asked: free } = latestRef.current
+        return JSON.stringify([on, to, free])
+      },
       apply: async (move) => {
         const { proxyView: view, decided: on } = latestRef.current
         console.info(`[simple mode] ${move.group} -> ${move.to}`)

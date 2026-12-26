@@ -1,6 +1,14 @@
-use crate::{config::Config, singleton, utils::dirs};
+use crate::{
+    config::Config,
+    core::{
+        handle::Handle,
+        tray::{TRAY_ID, Tray},
+    },
+    singleton,
+    utils::{dirs, window_manager::WindowManager},
+};
 use anyhow::{Context as _, Result};
-use clash_verge_logging::{Type, logging};
+use clash_verge_logging::{Type, logging, logging_error};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -393,6 +401,7 @@ impl SilentUpdater {
     /// detached install task; a successful Windows install exits the process inside the plugin (#2558),
     /// and the next start drops a download that is no longer newer.
     async fn install(update: Update, bytes: Vec<u8>) -> Result<()> {
+        let had_window = WindowManager::is_main_window_visible(WindowManager::get_main_window().as_ref());
         let install = tokio::task::spawn_blocking(move || update.install(&bytes));
         let result = match tokio::time::timeout(INSTALL_TIMEOUT, install).await {
             Ok(result) => result.map_err(anyhow::Error::from).and_then(|done| Ok(done?)),
@@ -405,8 +414,21 @@ impl SilentUpdater {
         }
         if cfg!(target_os = "windows") && result.is_err() {
             crate::feat::put_the_proxy_back().await;
+            Self::come_back(had_window).await;
         }
         result
+    }
+
+    /// Before the installer the app takes its tray icon away and hides its windows for good. When the
+    /// installer did not start after all, the app goes on, and has to be seen again.
+    async fn come_back(had_window: bool) {
+        if Handle::app_handle().tray_by_id(TRAY_ID).is_none() {
+            logging_error!(Type::Tray, Tray::global().init().await);
+            logging_error!(Type::Tray, Tray::global().update_part().await);
+        }
+        if had_window {
+            WindowManager::show_main_window().await;
+        }
     }
 
     /// OrigamiVPN: installs a newer downloaded update at startup, if the user confirms. Upstream

@@ -242,6 +242,9 @@ async fn snapshot_profile_file(uid: &str) -> Option<(std::path::PathBuf, Vec<u8>
     Some((path, bytes))
 }
 
+/// The window knows this text (src/origami/errors.ts).
+pub const PREVIOUS_KEPT: &str = "subscription rejected, the previous one is kept";
+
 #[tracing::instrument(skip_all, level = "info", fields(uid = %uid, manual = is_manual_trigger))]
 pub async fn update_profile(uid: &str, option: Option<&PrfOption>, is_manual_trigger: bool) -> Result<()> {
     let subscription = should_update_profile(uid, is_manual_trigger).await?;
@@ -299,7 +302,7 @@ pub async fn update_profile(uid: &str, option: Option<&PrfOption>, is_manual_tri
                 }
                 // The window says it itself to a person who pressed the button (src/origami/errors.ts).
                 if is_manual_trigger {
-                    bail!("subscription rejected, the previous one is kept: {message}");
+                    bail!("{PREVIOUS_KEPT}: {message}");
                 }
                 handle::Handle::notice(NoticeStatus::OrigamiProfileKept, message.as_str());
                 bail!(message);

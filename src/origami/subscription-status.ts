@@ -49,6 +49,20 @@ export const isOrigami = (url?: string | null) => /origamivpn/i.test(url ?? '')
 // Plans and trials are counted in gigabytes; the Telegram-only days get a few megabytes a day.
 const SMALLEST_PLAN = 1024 ** 3
 
+/** The date stands a week ahead for Telegram alone, whatever passes at the moment. */
+export const hasTelegramDays = (
+  item: IProfileItem | undefined,
+  now: number,
+) => {
+  const total = item?.extra?.total ?? 0
+  return (
+    needsRenew(item?.extra?.expire, now) &&
+    isOrigami(item?.url) &&
+    total > 0 &&
+    total < SMALLEST_PLAN
+  )
+}
+
 /**
  * After the end the panel moves the date a week ahead for Telegram alone. It shows in the size of the
  * traffic limit and in what passes; further from the end the latter is taken for trouble on the way,
@@ -58,14 +72,9 @@ export const inGrace = (
   link: LinkState,
   item: IProfileItem | undefined,
   now: number,
-) => {
-  if (!needsRenew(item?.extra?.expire, now)) return false
-  const total = item?.extra?.total ?? 0
-  return (
-    link === 'onlyTelegram' ||
-    (isOrigami(item?.url) && total > 0 && total < SMALLEST_PLAN)
-  )
-}
+) =>
+  hasTelegramDays(item, now) ||
+  (link === 'onlyTelegram' && needsRenew(item?.extra?.expire, now))
 
 /** The limit is used up: the servers refuse everything, and another server does not help. */
 export const outOfTraffic = (item: IProfileItem | undefined) => {

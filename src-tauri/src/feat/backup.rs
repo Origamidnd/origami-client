@@ -161,7 +161,7 @@ pub async fn restore_webdav_backup(filename: String) -> Result<()> {
     let passing = backup::Passing::new()?;
     let name = filename.clone();
     backup::WebDavClient::global()
-        .download(filename, passing.path().to_owned())
+        .download(filename, &passing)
         .await
         .map_err(|err| {
             logging!(

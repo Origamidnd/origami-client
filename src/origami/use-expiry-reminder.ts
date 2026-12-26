@@ -11,7 +11,6 @@ import { fetchProfilesIntoCache } from '@/services/profiles'
 import { getClockSkew, useClockSkew } from './clock-skew'
 import { explainSubscriptionError } from './errors'
 import { type Reminder, remindOnce, reminderFor } from './expiry-reminder'
-import { getLinkState, useLinkState } from './link-state'
 import { daysLeft } from './subscription-status'
 
 const SENT_KEY = 'origami.expiryReminders'
@@ -60,21 +59,26 @@ export const useExpiryReminder = () => {
   const { t, i18n } = useTranslation()
   const { current } = useProfiles()
   const { refreshAll } = useAppRefreshers()
-  const link = useLinkState()
+
   const skew = useClockSkew()
   const uid = current?.uid
   const expire = current?.extra?.expire
   const busyRef = useRef(false)
+  // Another subscription was chosen while the look at the previous one still ran.
+  const againRef = useRef(false)
 
   const check = async () => {
-    if (!current || !uid || busyRef.current) return
+    if (!current || !uid) return
+    if (busyRef.current) {
+      againRef.current = true
+      return
+    }
     busyRef.current = true
     try {
       await remindOnce({
         item: current,
         // Read anew each time: the refresh in between may find out that the clock is wrong.
-        stageOf: (item) =>
-          reminderFor(item, getLinkState(), Date.now(), getClockSkew()),
+        stageOf: (item) => reminderFor(item, Date.now(), getClockSkew()),
         refresh: async () => {
           try {
             const renewed = await origamiRefreshUsage(uid)
@@ -107,6 +111,10 @@ export const useExpiryReminder = () => {
       console.warn('[expiry-reminder] the look failed:', error)
     } finally {
       busyRef.current = false
+      if (againRef.current) {
+        againRef.current = false
+        void checkRef.current()
+      }
     }
   }
   const checkRef = useRef(check)
@@ -122,5 +130,5 @@ export const useExpiryReminder = () => {
       CHECK_INTERVAL_MS,
     )
     return () => window.clearInterval(timer)
-  }, [uid, expire, link, skew])
+  }, [uid, expire, skew])
 }

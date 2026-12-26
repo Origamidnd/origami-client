@@ -195,19 +195,23 @@ export const CheckPanel = ({ state }: { state: HomeState }) => {
     ? `${current?.uid}\n${serverPicks(proxyView.groups)}`
     : null
   const wasPicksRef = useRef(picks)
+  // Not cleared when the list goes away for a moment: the rows would wait for a check forever.
+  const picksTimerRef = useRef<number>(undefined)
   useEffect(() => {
+    if (!connected) window.clearTimeout(picksTimerRef.current)
     if (picks === null) return
     const changed =
       wasPicksRef.current !== null && wasPicksRef.current !== picks
     wasPicksRef.current = picks
     if (!changed || !connected) return
     forgetRef.current()
-    const timer = window.setTimeout(
+    window.clearTimeout(picksTimerRef.current)
+    picksTimerRef.current = window.setTimeout(
       () => void runRef.current(true),
       AUTO_CHECK_DELAY_MS,
     )
-    return () => window.clearTimeout(timer)
   }, [picks, connected])
+  useEffect(() => () => window.clearTimeout(picksTimerRef.current), [])
 
   useEffect(() => {
     if (!noInternet || !connected) return

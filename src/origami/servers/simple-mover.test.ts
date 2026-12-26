@@ -22,6 +22,7 @@ const core = (refuse: () => boolean = () => false) => {
     applied: [] as string[],
   }
   const mover = createMover({
+    choice: () => state.want,
     plan: () =>
       Object.entries(state.now)
         .filter(([, now]) => now !== state.want)
@@ -49,6 +50,12 @@ it('takes up a choice made while the groups were still moving', async () => {
   }
   await mover.wake()
   expect(state.now).toEqual({ YouTube: 'Швеция', Игры: 'Швеция' })
+  // Nothing goes to the country that is not wanted any more.
+  expect(state.applied).toEqual([
+    'YouTube>Финляндия',
+    'YouTube>Швеция',
+    'Игры>Швеция',
+  ])
 })
 
 it('tries a refused group again by itself, without waiting for new data', async () => {

@@ -151,6 +151,33 @@ const fn renewed(before: u64, after: u64) -> bool {
     before != 0 && (after == 0 || after > before + RENEWED_BY)
 }
 
+/// The window asks again every few minutes, and the same failure is told once. Another payment is
+/// another matter.
+fn is_told_first(told: &parking_lot::Mutex<Option<(String, u64)>>, uid: &str, expire: u64) -> bool {
+    let now = Some((uid.into(), expire));
+    let mut told = told.lock();
+    if *told == now {
+        return false;
+    }
+    *told = now;
+    true
+}
+
+/// The person has paid, and the new servers did not come: nothing else would say it.
+fn tell_renewal_failed(uid: &str, expire: u64, error: &anyhow::Error) {
+    static TOLD: parking_lot::Mutex<Option<(String, u64)>> = parking_lot::Mutex::new(None);
+    if !is_told_first(&TOLD, uid, expire) {
+        return;
+    }
+    let message = error.to_string();
+    let status = if message.contains(feat::PREVIOUS_KEPT) {
+        NoticeStatus::OrigamiProfileKept
+    } else {
+        NoticeStatus::UpdateFailed
+    };
+    handle::Handle::notice(status, message);
+}
+
 /// OrigamiVPN: fetches the subscription only for its usage numbers. Nothing else of the profile
 /// changes and the core is not reloaded, so this can run while someone plays or watches. A renewed
 /// subscription is the exception: its servers may be new, so it is updated in full. True then.
@@ -176,7 +203,8 @@ pub async fn origami_refresh_usage(uid: std::string::String) -> CmdResult<bool> 
     if before.is_some_and(|before| renewed(before.expire, extra.expire)) {
         logging!(info, Type::Cmd, "the subscription was renewed, updating it in full");
         let updated = feat::update_profile(&uid, option.as_ref(), true).await;
-        if updated.is_err() {
+        if let Err(error) = &updated {
+            tell_renewal_failed(&uid, extra.expire, error);
             // The new date may be saved before the core refuses the config. With the old one back the
             // next look sees the renewal again.
             let patch = PrfItem {
@@ -582,7 +610,7 @@ pub async fn get_next_update_time(uid: std::string::String) -> CmdResult<Option<
 
 #[cfg(test)]
 mod tests {
-    use super::{commit_current_profile, run_profile_config_update_transition};
+    use super::{commit_current_profile, is_told_first, run_profile_config_update_transition};
     use crate::config::{IProfiles, PrfItem};
     use crate::core::validate::ValidationOutcome;
     use clash_verge_draft::Draft;
@@ -614,6 +642,15 @@ mod tests {
             uid: Some(uid.into()),
             ..PrfItem::default()
         }
+    }
+
+    #[test]
+    fn a_failed_renewal_is_told_once_for_each_payment() {
+        let told = parking_lot::Mutex::new(None);
+        assert!(is_told_first(&told, "R1", 100));
+        assert!(!is_told_first(&told, "R1", 100));
+        assert!(is_told_first(&told, "R1", 200));
+        assert!(is_told_first(&told, "R2", 200));
     }
 
     #[tokio::test]

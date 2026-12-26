@@ -13,7 +13,7 @@ use crate::{
 };
 use anyhow::Result;
 use clash_verge_draft::DraftTransaction;
-use clash_verge_logging::{Type, logging_error};
+use clash_verge_logging::{Type, logging, logging_error};
 use serde_yaml_ng::Mapping;
 use std::sync::Arc;
 use tokio::sync::MutexGuard;
@@ -156,6 +156,9 @@ pub(super) async fn apply(config_write: &MutexGuard<'_, ()>, patch: Patch<'_>, e
             snapshots.retain(|snapshot| snapshot.path != runtime_path);
         }
         let restored = restore_files(&snapshots).await;
+        if let Err(error) = &restored {
+            logging!(error, Type::Config, "the settings files are not put back: {error:#}");
+        }
         if has_core_new_settings {
             // OrigamiVPN: the switch is back where it was, and the core has to be as well: without the
             // rules for AI sites, say, they would go direct with "only through the VPN" on.

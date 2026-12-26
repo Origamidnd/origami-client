@@ -18,28 +18,26 @@ const item = (days: number, total = 0) =>
 
 describe('reminderFor', () => {
   it('follows the days of a paid subscription', () => {
-    expect(reminderFor(item(30), 'ok', NOW, null)).toBeNull()
-    expect(reminderFor(item(3), 'ok', NOW, null)).toBe('soon')
-    expect(reminderFor(item(1), 'ok', NOW, null)).toBe('lastDay')
-    expect(reminderFor(item(-1), 'ok', NOW, null)).toBe('expired')
+    expect(reminderFor(item(30), NOW, null)).toBeNull()
+    expect(reminderFor(item(3), NOW, null)).toBe('soon')
+    expect(reminderFor(item(1), NOW, null)).toBe('lastDay')
+    expect(reminderFor(item(-1), NOW, null)).toBe('expired')
   })
 
   it('does not say "ends in 3 days" while only Telegram is left', () => {
-    expect(reminderFor(item(3, 15 * MB), 'ok', NOW, null)).toBe('onlyTelegram')
-    expect(reminderFor(item(3), 'onlyTelegram', NOW, null)).toBe('onlyTelegram')
-    expect(reminderFor(item(-1, 15 * MB), 'down', NOW, null)).toBe('expired')
+    expect(reminderFor(item(3, 15 * MB), NOW, null)).toBe('onlyTelegram')
+    expect(reminderFor(item(-1, 15 * MB), NOW, null)).toBe('expired')
+  })
+
+  it('says so from the first of the Telegram days, not three days before their end', () => {
+    expect(reminderFor(item(6.9, 15 * MB), NOW, null)).toBe('onlyTelegram')
+    expect(reminderFor(item(6.9, 15 * MB), NOW, 'ahead')).toBeNull()
   })
 
   it('does not count days by a clock that is ahead', () => {
-    expect(reminderFor(item(-5), 'ok', NOW, 'ahead')).toBeNull()
-    expect(reminderFor(item(2), 'ok', NOW, 'ahead')).toBeNull()
-    expect(reminderFor(item(-5), 'ok', NOW, 'behind')).toBe('expired')
-  })
-
-  it('waits until it is known what passes', () => {
-    expect(reminderFor(item(2), 'unknown', NOW, null)).toBeNull()
-    expect(reminderFor(item(2), 'checking', NOW, null)).toBeNull()
-    expect(reminderFor(item(-1), 'unknown', NOW, null)).toBe('expired')
+    expect(reminderFor(item(-5), NOW, 'ahead')).toBeNull()
+    expect(reminderFor(item(2), NOW, 'ahead')).toBeNull()
+    expect(reminderFor(item(-5), NOW, 'behind')).toBe('expired')
   })
 })
 
@@ -52,7 +50,7 @@ describe('remindOnce', () => {
   ) =>
     remindOnce({
       item: stored,
-      stageOf: (it) => reminderFor(it, 'ok', NOW, null),
+      stageOf: (it) => reminderFor(it, NOW, null),
       refresh,
       readSent: () => sent,
       markSent: (keys) => sent.push(...keys),

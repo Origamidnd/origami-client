@@ -1,8 +1,7 @@
 import type { ClockSkew } from './clock-skew'
-import type { LinkState } from './link-state'
 import {
   type ExpiryStage,
-  inGrace,
+  hasTelegramDays,
   reminderKey,
   stageByClock,
 } from './subscription-status'
@@ -12,15 +11,13 @@ export type Reminder = ExpiryStage | 'onlyTelegram'
 
 export const reminderFor = (
   item: IProfileItem | undefined,
-  link: LinkState,
   now: number,
   skew: ClockSkew | null,
 ): Reminder | null => {
   const stage = stageByClock(item?.extra?.expire, now, skew)
-  if (stage === null || stage === 'expired') return stage
-  // What passes tells the last paid days from the Telegram ones.
-  if (link === 'unknown' || link === 'checking') return null
-  return inGrace(link, item, now) ? 'onlyTelegram' : stage
+  if (stage === 'expired' || skew === 'ahead') return stage
+  // By the limit alone: a server that passes only Telegram does not end a paid subscription.
+  return hasTelegramDays(item, now) ? 'onlyTelegram' : stage
 }
 
 /**

@@ -134,7 +134,8 @@ impl LinkState {
     }
 }
 
-static STATE: AtomicU8 = AtomicU8::new(0);
+// Nothing is known until the first check: "protected" is said only about what was looked at.
+static STATE: AtomicU8 = AtomicU8::new(LinkState::Checking.to_u8());
 // Not ready until the core has said so.
 static TUN_READY: AtomicBool = AtomicBool::new(false);
 static HAS_SERVERS: AtomicBool = AtomicBool::new(true);
@@ -468,7 +469,7 @@ struct Planner {
 impl Planner {
     const fn new() -> Self {
         Self {
-            state: LinkState::Ok,
+            state: LinkState::Checking,
             last_run: None,
             fails: 0,
             hang_retry: HANG_RETRY,
@@ -646,6 +647,8 @@ struct Watch<E> {
     was_connected: bool,
     // The next check comes right after switching on.
     just_connected: bool,
+    // A quick look after the start, before the full check: it can only bring good news.
+    first_look: Option<Instant>,
     pending: Option<Pending>,
     confirm: Option<Instant>,
     last_wall: SystemTime,
@@ -755,13 +758,27 @@ impl<E: Env> Watch<E> {
         false
     }
 
+    /// The next connection starts from "checking", from its very first moment.
     async fn switched_off(&mut self) {
+        self.planner.servers_reached();
         self.confirm = None;
         self.just_connected = false;
         self.dns_fails = 0;
         self.only_telegram = 0;
         self.tun = TunWatch::default();
-        self.report(LinkState::Ok).await;
+        self.report(LinkState::Checking).await;
+    }
+
+    async fn look_early(&mut self) {
+        self.first_look = None;
+        if self.pending.is_none() || self.planner.state != LinkState::Checking || !self.env.connected().await {
+            return;
+        }
+        if self.env.probe().await == Reach::Everything {
+            self.report(LinkState::Ok).await;
+        } else {
+            self.first_look = Some(Instant::now() + FIRST_CHECK);
+        }
     }
 
     /// What was found before the VPN was switched off or on says nothing about it now.
@@ -862,9 +879,13 @@ impl<E: Env> Watch<E> {
         if outcome == Outcome::NotRestarted {
             self.pending = self.planner.once_more(pending, Instant::now());
         }
+        if outcome == Outcome::Off {
+            self.switched_off().await;
+            return;
+        }
         let state = self.planner.after_run(outcome);
         // A passed probe here is not the whole answer either: names may still fail for programs.
-        let state = if state == LinkState::Ok && outcome != Outcome::Off {
+        let state = if state == LinkState::Ok {
             self.servers_reached().await
         } else {
             Some(state)
@@ -893,7 +914,9 @@ impl<E: Env> Watch<E> {
             force: false,
             vpn_silent_retry: true,
         });
+        self.first_look = Some(start + FIRST_CHECK);
         loop {
+            let first_look_at = self.first_look;
             let pending_at = self.pending.map(|pending| pending.at);
             let confirm_at = self.confirm;
             // After a wake every timer fires at once. The clock gap is checked before any work, since
@@ -925,6 +948,10 @@ impl<E: Env> Watch<E> {
                     self.on_tick();
                     self.check_link().await;
                 }
+                () = until(first_look_at) => {
+                    self.look_early().await;
+                    continue;
+                }
                 () = until(confirm_at) => {
                     self.on_tick();
                     self.check_link().await;
@@ -955,6 +982,7 @@ pub(crate) async fn watch<E: Env>(env: E) {
         // The start has a check of its own.
         was_connected: true,
         just_connected: false,
+        first_look: None,
         pending: None,
         confirm: None,
         last_wall,
@@ -1496,7 +1524,12 @@ mod tests {
         }
 
         fn state(&self) -> LinkState {
-            self.calls.lock().published.last().copied().unwrap_or_default()
+            self.calls
+                .lock()
+                .published
+                .last()
+                .copied()
+                .unwrap_or(LinkState::Checking)
         }
 
         /// What the window and the tray show.
@@ -1750,7 +1783,7 @@ mod tests {
             let before = cut(&fake);
             advance(MIN).await;
             assert_eq!(cut(&fake), before, "off {off_after} s after the recovery began");
-            assert_eq!(fake.state(), LinkState::Ok);
+            assert_eq!(fake.state(), LinkState::Checking);
             tasks.iter().for_each(tokio::task::JoinHandle::abort);
         }
     }
@@ -1777,7 +1810,7 @@ mod tests {
             assert_eq!(fake.seen(), LinkState::Down);
             fake.net.lock().connected = false;
             advance(Duration::from_secs(5)).await;
-            assert_eq!(fake.seen(), LinkState::Ok);
+            assert_eq!(fake.seen(), LinkState::Checking);
             {
                 let mut net = fake.net.lock();
                 net.connected = true;
@@ -1803,7 +1836,28 @@ mod tests {
             seconds_until(200, || fake.seen() != LinkState::Ok).await
         })
         .await;
-        assert!(worst <= 3, "read as protected for {worst} s");
+        assert_eq!(worst, 0, "read as protected for {worst} s");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn nothing_reads_as_protected_before_the_first_check() {
+        let fake = Fake::new();
+        fake.net.lock().vpn = false;
+        let tasks = spawn_both(&fake);
+        for _ in 0..60 {
+            assert_ne!(fake.seen(), LinkState::Ok);
+            advance(Duration::from_secs(1)).await;
+        }
+        tasks.iter().for_each(tokio::task::JoinHandle::abort);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_vpn_on_at_the_start_reads_as_protected_soon() {
+        let fake = Fake::new();
+        let tasks = spawn_both(&fake);
+        let waited = seconds_until(60, || fake.seen() == LinkState::Ok).await;
+        assert!((3..=5).contains(&waited), "waited {waited} s");
+        tasks.iter().for_each(tokio::task::JoinHandle::abort);
     }
 
     #[test]
@@ -1824,7 +1878,7 @@ mod tests {
         }
         let task = fake.spawn();
         advance(Duration::from_secs(10)).await;
-        assert_eq!(fake.calls.lock().probes, 0);
+        assert_eq!(fake.restarts(), 0);
         // Start check at 20 s, a second probe 10 s later, then the cut and the restart.
         advance(Duration::from_secs(35)).await;
         assert_eq!(fake.restarts(), 1);
@@ -1911,7 +1965,10 @@ mod tests {
         // A network change runs the other check: the answer is the same.
         fake.net.lock().network = vec![Ipv4Addr::new(10, 0, 0, 7)];
         advance(MIN * 2).await;
-        assert_eq!(fake.calls.lock().published, vec![LinkState::OnlyTelegram]);
+        assert_eq!(
+            fake.calls.lock().published,
+            vec![LinkState::Ok, LinkState::OnlyTelegram]
+        );
         assert_eq!(fake.restarts(), 0);
         fake.net.lock().only_telegram = false;
         advance(Duration::from_secs(40)).await;
@@ -1947,7 +2004,7 @@ mod tests {
         advance(MIN * 20).await;
         assert_eq!(fake.restarts(), 3);
         // The servers are fine: the missing TUN is what watch_tun says.
-        assert!(fake.calls.lock().published.is_empty());
+        assert_eq!(fake.calls.lock().published, vec![LinkState::Ok]);
         assert!(fake.calls.lock().notices.is_empty());
         task.abort();
     }
@@ -1983,7 +2040,7 @@ mod tests {
         assert_eq!(fake.state(), LinkState::OnlyTelegram);
         fake.net.lock().connected = false;
         advance(Duration::from_secs(47)).await;
-        assert_eq!(fake.state(), LinkState::Ok);
+        assert_eq!(fake.state(), LinkState::Checking);
         // Right after a regular check: the next one is 30 s away.
         fake.net.lock().connected = true;
         advance(Duration::from_secs(34)).await;
@@ -2000,7 +2057,7 @@ mod tests {
         fake.net.lock().tun_missing = false;
         advance(MIN * 5).await;
         assert_eq!(fake.restarts(), 0);
-        assert!(fake.calls.lock().published.is_empty());
+        assert_eq!(fake.calls.lock().published, vec![LinkState::Ok]);
         task.abort();
     }
 
@@ -2027,7 +2084,10 @@ mod tests {
         fake.net.lock().internet = true;
         advance(Duration::from_secs(40)).await;
         assert_eq!(fake.state(), LinkState::Ok);
-        assert_eq!(fake.calls.lock().published, vec![LinkState::NoInternet, LinkState::Ok]);
+        assert_eq!(
+            fake.calls.lock().published,
+            vec![LinkState::Ok, LinkState::NoInternet, LinkState::Ok]
+        );
         task.abort();
     }
 
@@ -2292,7 +2352,7 @@ proxies:
         let mut planner = Planner::new();
         planner.vpn_silent_restarted = true;
         planner.fails = 3;
-        assert_eq!(planner.report(LinkState::Ok), None);
+        assert_eq!(planner.report(LinkState::Ok), Some(LinkState::Ok));
         assert!(!planner.vpn_silent_restarted);
         assert_eq!(planner.fails, 0);
     }

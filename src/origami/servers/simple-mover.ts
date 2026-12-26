@@ -7,6 +7,8 @@ const RETRY_AFTER_MS = 30 * 1000
 export interface MoverSteps {
   /** What is left to move, by the newest data and the newest choice. */
   plan: () => SimpleMove[]
+  /** Names the choice the plan is made by. A plan of another choice is dropped where it stands. */
+  choice: () => string
   /** Whether the core took the move. */
   apply: (move: SimpleMove) => Promise<boolean>
   /** Reads the groups again after the moves. */
@@ -16,8 +18,8 @@ export interface MoverSteps {
 }
 
 /**
- * Moves the groups one by one until nothing is left. A choice made meanwhile is taken up at the end
- * of the run, and a move the core refused is tried again by itself.
+ * Moves the groups one by one until nothing is left. A choice made meanwhile is taken up before the
+ * next group, and a move the core refused is tried again by itself.
  */
 export const createMover = (steps: MoverSteps) => {
   // The last try of every group: where to, when, and how many times in a row it was refused.
@@ -33,6 +35,7 @@ export const createMover = (steps: MoverSteps) => {
 
   const run = async () => {
     while (!stopped) {
+      const choice = steps.choice()
       const moves = steps.plan()
       const due = moves.filter((move) => waitLeft(move) <= 0)
       if (due.length === 0) {
@@ -46,6 +49,7 @@ export const createMover = (steps: MoverSteps) => {
       }
       const failed: SimpleMove[] = []
       for (const move of due) {
+        if (steps.choice() !== choice) break
         const last = tried.get(move.group)
         const before = last?.to === move.to ? last.refused : 0
         const ok = await steps.apply(move)
