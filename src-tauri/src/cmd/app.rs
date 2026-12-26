@@ -3,11 +3,12 @@ use crate::{
     cmd::StringifyErr as _,
     core::{
         SilentUpdater,
-        updater::{DownloadEvent, InstallUpdateOutcome},
+        updater::{DownloadEvent, InstallUpdateOutcome, was_refused},
     },
     feat,
     utils::dirs,
 };
+use clash_verge_logging::{Type, logging};
 use tauri::{AppHandle, Manager as _, ipc::Channel};
 use tristr::alias::String;
 
@@ -70,7 +71,16 @@ pub async fn install_update(
             let _ = on_event.send(event);
         })
         .await
-        .stringify_err()
+        .map_err(|error| install_failure(&error))
+}
+
+/// OrigamiVPN: Windows answers the same when the person says "No" and when an antivirus stops the installer.
+fn install_failure(error: &anyhow::Error) -> super::CommandFailure {
+    logging!(warn, Type::System, "Failed to install the update: {error:#}");
+    if was_refused(error) {
+        return super::coded_error("UPDATE_REFUSED", "");
+    }
+    super::CommandFailure::plain(format_args!("{error:#}"))
 }
 
 #[tauri::command]
@@ -102,4 +112,21 @@ pub async fn download_icon_cache(
 pub async fn copy_icon_file(path: std::string::String, icon_info: feat::IconInfo) -> CmdResult<std::string::String> {
     let path: String = path.into();
     feat::copy_icon_file(path, icon_info).await.map(Into::into)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::install_failure;
+
+    #[test]
+    fn a_refused_installer_is_told_in_plain_words() {
+        // "Access is denied" and "the operation was cancelled by the user".
+        for code in [5, 1223] {
+            let refused = anyhow::Error::from(std::io::Error::from_raw_os_error(code)).context("install");
+            assert_eq!(install_failure(&refused).code.as_deref(), Some("UPDATE_REFUSED"));
+        }
+        let failure = install_failure(&anyhow::anyhow!("no route").context("download"));
+        assert_eq!(failure.code, None);
+        assert_eq!(failure.detail, "download: no route");
+    }
 }

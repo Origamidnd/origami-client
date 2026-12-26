@@ -2,8 +2,8 @@ use rust_i18n::i18n;
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
-const DEFAULT_LANGUAGE: &str = "zh";
-i18n!("locales", fallback = "zh");
+const DEFAULT_LANGUAGE: &str = "en";
+i18n!("locales", fallback = "en");
 
 static SUPPORTED_LOCALES: LazyLock<Vec<Cow<'static, str>>> = LazyLock::new(|| rust_i18n::available_locales!());
 
@@ -13,6 +13,8 @@ fn locale_alias(locale: &str) -> Option<&'static str> {
         "ja" | "ja-jp" | "jp" => Some("jp"),
         "zh" | "zh-cn" | "zh-hans" | "zh-sg" | "zh-my" | "zh-chs" => Some("zh"),
         "zh-tw" | "zh-hk" | "zh-hant" | "zh-mo" | "zh-cht" => Some("zhtw"),
+        // OrigamiVPN: no texts of their own; Russian is closer to these people than English.
+        "uk" | "be" | "kk" | "ky" | "uz" | "tg" | "hy" | "az" | "ka" | "tk" => Some("ru"),
         _ => None,
     }
 }
@@ -51,8 +53,11 @@ pub fn current_language(language: Option<&str>) -> Cow<'static, str> {
 
 #[inline]
 pub fn system_language() -> Cow<'static, str> {
-    sys_locale::get_locale()
-        .as_deref()
+    language_of(sys_locale::get_locale().as_deref())
+}
+
+fn language_of(system: Option<&str>) -> Cow<'static, str> {
+    system
         .and_then(resolve_supported_language)
         .unwrap_or(Cow::Borrowed(DEFAULT_LANGUAGE))
 }
@@ -87,4 +92,29 @@ macro_rules! t {
             ::std::borrow::Cow::<'static, str>::Owned(_text)
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::language_of;
+
+    #[test]
+    fn a_language_without_texts_gets_one_people_can_read() {
+        for (system, expected) in [
+            (Some("ru-RU"), "ru"),
+            (Some("zh-CN"), "zh"),
+            (Some("zh_TW"), "zhtw"),
+            (Some("ja-JP"), "jp"),
+            (Some("uk-UA"), "ru"),
+            (Some("be_BY"), "ru"),
+            (Some("kk-KZ"), "ru"),
+            (Some("uz-Latn-UZ"), "ru"),
+            (Some("fr-FR"), "en"),
+            (Some("C"), "en"),
+            (Some(""), "en"),
+            (None, "en"),
+        ] {
+            assert_eq!(language_of(system), expected, "{system:?}");
+        }
+    }
 }

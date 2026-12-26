@@ -19,20 +19,24 @@ export const supportedLanguages = [
   'vi',
 ]
 
-export const FALLBACK_LANGUAGE = 'zh'
+export const FALLBACK_LANGUAGE = 'en'
 const LANGUAGE_STORAGE_KEY = 'verge-language'
 
 const normalizeLanguage = (language?: string) =>
   language?.toLowerCase().replace(/_/g, '-')
 
 // Aliases whose catalog differs from the base tag, as in clash-verge-i18n.
-const languageAliases = new Map([
+const languageAliases = new Map<string, string>([
   ['ja', 'jp'],
   ['zh-tw', 'zhtw'],
   ['zh-hk', 'zhtw'],
   ['zh-hant', 'zhtw'],
   ['zh-mo', 'zhtw'],
   ['zh-cht', 'zhtw'],
+  // OrigamiVPN: no texts of their own; Russian is closer to these people than English.
+  ...['uk', 'be', 'kk', 'ky', 'uz', 'tg', 'hy', 'az', 'ka', 'tk'].map(
+    (tag) => [tag, 'ru'] as const,
+  ),
 ])
 const maxLanguageTagLength = Math.max(
   ...[...supportedLanguages, ...languageAliases.keys()].map(

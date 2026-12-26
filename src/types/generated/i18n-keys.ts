@@ -363,6 +363,8 @@ export const translationKeys = [
   'origami.errors.network',
   'origami.errors.deviceLimit',
   'origami.errors.deviceRefused',
+  'origami.errors.backupDamaged',
+  'origami.errors.updateRefused',
   'origami.check.connectFirst',
   'origami.check.running',
   'origami.check.allGood',

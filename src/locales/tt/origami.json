@@ -199,7 +199,9 @@
     "badFormat": "The server returned the subscription in an unsupported format. Update the app or contact support.",
     "network": "No connection to the subscription server. Check your internet and try again.",
     "deviceLimit": "This subscription already has the maximum number of devices. Remove one you no longer use in your account or buy an extra device, then update the subscription.",
-    "deviceRefused": "The subscription server did not accept this device. Contact support."
+    "deviceRefused": "The subscription server did not accept this device. Contact support.",
+    "backupDamaged": "This backup is damaged or was made by another program. Nothing has changed, your settings are as they were.",
+    "updateRefused": "Windows did not let the update install. If it asks for permission, press \"Yes\". If it did not ask, an antivirus stopped the installer: write to support."
   },
   "check": {
     "connectFirst": "Turn the VPN on and the check starts by itself",

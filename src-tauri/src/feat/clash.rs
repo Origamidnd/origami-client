@@ -10,7 +10,11 @@ use crate::{
 use bytes::BytesMut;
 use clash_verge_logging::{Type, logging};
 use serde_yaml_ng::{Mapping, Value};
-use std::sync::{Arc, LazyLock};
+use std::sync::{
+    Arc, LazyLock,
+    atomic::{AtomicBool, Ordering},
+};
+use tauri::Manager as _;
 use tristr::alias::String;
 
 #[allow(clippy::expect_used)]
@@ -38,8 +42,24 @@ pub async fn restart_app() {
     }
 
     utils::server::shutdown_embedded_server();
-    let app_handle = handle::Handle::app_handle();
-    app_handle.restart();
+    RESTART.store(true, Ordering::Release);
+    handle::Handle::app_handle().exit(0);
+}
+
+static RESTART: AtomicBool = AtomicBool::new(false);
+
+/// OrigamiVPN: the last step of the way out. `AppHandle::restart` repeats the arguments of the start:
+/// after a start at logon the app would come back without a window, and a link would be added again.
+pub fn start_again_if_asked(app_handle: &tauri::AppHandle) {
+    if RESTART.load(Ordering::Acquire) {
+        app_handle.cleanup_before_exit();
+        tauri::process::restart(&without_arguments(app_handle.env()));
+    }
+}
+
+fn without_arguments(mut env: tauri::Env) -> tauri::Env {
+    env.args_os.truncate(1);
+    env
 }
 
 fn after_change_clash_mode() {
@@ -161,4 +181,16 @@ pub async fn test_delay(url: String) -> anyhow::Result<u32> {
     })
     .await
     .unwrap_or(Ok(10000u32))
+}
+
+#[cfg(test)]
+mod restart_tests {
+    #[test]
+    fn a_restart_forgets_how_the_app_was_started() {
+        let mut env = tauri::Env::default();
+        env.args_os = ["app", crate::core::autostart::AUTOSTART_ARG, "origamivpn://x"]
+            .map(Into::into)
+            .to_vec();
+        assert_eq!(super::without_arguments(env).args_os, ["app"]);
+    }
 }

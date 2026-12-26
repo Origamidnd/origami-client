@@ -397,7 +397,7 @@ export function UpdateViewer({ ref }: { ref?: Ref<UpdateViewerRef> }) {
             })}
           </Box>
           <Button
-            variant="contained"
+            variant="text"
             size="small"
             sx={{ whiteSpace: 'nowrap' }}
             onClick={() => {

@@ -432,6 +432,7 @@ pub fn run() -> std::process::ExitCode {
             }
             logging!(info, Type::System, "Application exited");
             crate::core::logger::Logger::global().flush_logs();
+            feat::start_again_if_asked(app_handle);
         }
         #[allow(unused_variables)]
         tauri::RunEvent::ExitRequested { api, code, .. } => {

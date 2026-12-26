@@ -313,13 +313,39 @@ const PROFILES_FOLDER: &str = "profiles";
 /// Only what a backup is made of is taken from it.
 pub fn restore_archive(archive: impl Read + Seek, home: &Path) -> Result<(), Error> {
     let stage = home.join(format!(".restore-{}", nanoid::nanoid!()));
-    let result = unpack(archive, &stage.join("new")).and_then(|names| swap_in(&names, &stage, home));
+    let result = unpack(archive, &stage.join("new"))
+        .map_err(|err| {
+            if is_full_disk(&err) {
+                err
+            } else {
+                err.context(DamagedBackup)
+            }
+        })
+        .and_then(|names| swap_in(&names, &stage, home));
     if let Err(err) = std::fs::remove_dir_all(&stage)
         && err.kind() != std::io::ErrorKind::NotFound
     {
         logging!(warn, Type::Backup, "Failed to remove the restore folder: {err}");
     }
     result
+}
+
+/// The archive cannot be read, or it is not a backup of this app. Nothing was changed.
+#[derive(Debug)]
+pub struct DamagedBackup;
+
+impl std::fmt::Display for DamagedBackup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the backup cannot be used")
+    }
+}
+
+fn is_full_disk(error: &Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|error| error.kind() == std::io::ErrorKind::StorageFull)
+    })
 }
 
 fn unpack(archive: impl Read + Seek, stage: &Path) -> Result<Vec<PathBuf>, Error> {
@@ -533,7 +559,8 @@ mod restore_tests {
         ];
         for source in sources {
             let home = Home::new()?;
-            assert!(restore_archive(source, &home.0).is_err());
+            let refused = restore_archive(source, &home.0);
+            assert!(refused.is_err_and(|error| error.is::<DamagedBackup>()));
             assert_eq!(home.read("profiles/a.yaml"), "proxies: [old]");
             assert_eq!(home.read("profiles.yaml"), "current: old");
             assert_eq!(home.read("verge.yaml"), "language: ru");

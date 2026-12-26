@@ -38,6 +38,8 @@ notifications:
   updateFailed:
     title: The update is not installed
     body: The new version could not be installed. OrigamiVPN works as before and will offer the update at the next start.
+  updateRefused:
+    body: 'Windows did not let the update install. If it asks for permission, press "Yes". If it did not ask, an antivirus stopped the installer: write to support. OrigamiVPN works as before.'
   updateInstalling:
     title: アップデートをインストールしています
     body: バージョン {version}。OrigamiVPN は自動で再び開きます。操作は不要です。

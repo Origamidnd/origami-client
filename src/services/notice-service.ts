@@ -62,6 +62,7 @@ const DEFAULT_DURATIONS: Readonly<Record<NoticeType, number>> = {
 
 const TRANSLATION_KEY_PATTERN = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/
 const CODED_ERROR_TRANSLATION_KEYS: Readonly<Record<string, TranslationKey>> = {
+  BACKUP_DAMAGED: 'origami.errors.backupDamaged',
   CLASH_CONFIG_UPDATE_FAILED:
     'settings.feedback.errors.clash.configUpdateFailed',
   CLASH_MODE_UPDATE_FAILED: 'settings.feedback.errors.clash.modeUpdateFailed',
@@ -94,6 +95,7 @@ const CODED_ERROR_TRANSLATION_KEYS: Readonly<Record<string, TranslationKey>> = {
     'settings.feedback.errors.sysproxy.privilegeRequired',
   SYSPROXY_SYSTEM_CALL_FAILED:
     'settings.feedback.errors.sysproxy.systemCallFailed',
+  UPDATE_REFUSED: 'origami.errors.updateRefused',
 }
 
 let nextId = 0

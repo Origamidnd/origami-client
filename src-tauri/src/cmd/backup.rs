@@ -1,5 +1,6 @@
 use super::CmdResult;
 use crate::{cmd::StringifyErr as _, feat};
+use clash_verge_logging::{Type, logging};
 use feat::LocalBackupFile;
 use tristr::alias::String;
 
@@ -28,7 +29,16 @@ pub async fn restore_local_backup(filename: std::string::String) -> CmdResult<()
     let filename: String = filename.into();
     feat::restore_local_backup(filename)
         .await
-        .map_err(|error| super::proxy_aware_error(&error))
+        .map_err(|error| restore_failure(&error))
+}
+
+/// OrigamiVPN: a backup that cannot be used is told in plain words; the details stay in the log.
+pub(super) fn restore_failure(error: &anyhow::Error) -> super::CommandFailure {
+    logging!(warn, Type::Backup, "Failed to restore a backup: {error:#}");
+    if error.is::<crate::core::backup::DamagedBackup>() {
+        return super::coded_error("BACKUP_DAMAGED", "");
+    }
+    super::proxy_aware_error(error)
 }
 
 #[tauri::command]

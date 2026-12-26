@@ -347,6 +347,7 @@ export interface TranslationResources {
         title: string
       }
       errors: {
+        backupDamaged: string
         badFormat: string
         deviceLimit: string
         deviceRefused: string
@@ -355,6 +356,7 @@ export interface TranslationResources {
         notFound: string
         server: string
         tooMany: string
+        updateRefused: string
       }
       foreignLink: {
         add: string

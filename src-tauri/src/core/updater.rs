@@ -356,8 +356,9 @@ where
         .context("update check timed out")??)
 }
 
-/// The person answered "No" to the Windows prompt for administrator rights.
-fn was_declined(error: &anyhow::Error) -> bool {
+/// The person answered "No" to the Windows prompt for administrator rights, or an antivirus stopped
+/// the installer: Windows gives the same answer.
+pub fn was_refused(error: &anyhow::Error) -> bool {
     const ERROR_CANCELLED: i32 = 1223;
     const SE_ERR_ACCESSDENIED: i32 = 5;
     error.chain().any(|cause| {
@@ -409,7 +410,7 @@ impl SilentUpdater {
                 "install timed out after {INSTALL_TIMEOUT:?}; it may still finish in the background"
             )),
         };
-        if !result.as_ref().is_err_and(was_declined) {
+        if !result.as_ref().is_err_and(was_refused) {
             Self::delete_cache().await;
         }
         if cfg!(target_os = "windows") && result.is_err() {
@@ -511,8 +512,14 @@ impl SilentUpdater {
         if installed != AtStart::Installing {
             Self::close_update_splash(app_handle);
         }
-        if installed == AtStart::Failed {
-            Self::say_not_installed(app_handle);
+        match installed {
+            AtStart::Refused => {
+                Self::say_not_installed(app_handle, &clash_verge_i18n::t!("notifications.updateRefused.body"));
+            }
+            AtStart::Failed => {
+                Self::say_not_installed(app_handle, &clash_verge_i18n::t!("notifications.updateFailed.body"));
+            }
+            AtStart::Installing | AtStart::NotNeeded => {}
         }
         installed == AtStart::Installing
     }
@@ -551,8 +558,8 @@ impl SilentUpdater {
             }
             Err(e) => {
                 logging!(warn, Type::System, "Startup install failed: {e:#}");
-                if was_declined(&e) {
-                    AtStart::NotNeeded
+                if was_refused(&e) {
+                    AtStart::Refused
                 } else {
                     AtStart::Failed
                 }
@@ -636,18 +643,19 @@ impl SilentUpdater {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AtStart {
     Installing,
-    /// There is nothing to install any more, or the person refused the rights it needs.
+    /// There is nothing to install any more.
     NotNeeded,
+    Refused,
     Failed,
 }
 
 impl SilentUpdater {
-    fn say_not_installed(app_handle: &tauri::AppHandle) {
+    fn say_not_installed(app_handle: &tauri::AppHandle, why: &str) {
         use tauri_plugin_dialog::{DialogExt as _, MessageDialogKind};
 
         app_handle
             .dialog()
-            .message(clash_verge_i18n::t!("notifications.updateFailed.body"))
+            .message(why)
             .title(clash_verge_i18n::t!("notifications.updateFailed.title"))
             .kind(MessageDialogKind::Warning)
             .show(|_| {});

@@ -59,5 +59,5 @@ pub async fn restore_webdav_backup(filename: std::string::String) -> CmdResult<(
     let filename: String = filename.into();
     feat::restore_webdav_backup(filename)
         .await
-        .map_err(|error| super::proxy_aware_error(&error))
+        .map_err(|error| super::backup::restore_failure(&error))
 }
