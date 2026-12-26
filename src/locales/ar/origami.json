@@ -651,12 +651,20 @@
     "body": "The other one stays in the list, you can change it on the Subscriptions tab.",
     "keep": "Keep the previous one",
     "use": "Use the new one",
-    "switched": "Switched to the new subscription \"{{name}}\": the previous one has ended"
+    "switched": "Switched to the new subscription \"{{name}}\": the previous one has ended",
+    "leadForeign": "This subscription is not from OrigamiVPN. Its owner can see which sites you open. Which one to use?"
   },
   "startNotice": {
     "title": "OrigamiVPN: settings recovery",
     "settingsRestored": "A settings file was damaged, so I put back its last working copy. Check that everything is in place.",
     "settingsLost": "A settings file was damaged and had no spare copy, so the settings are reset. If the subscription is gone, sign in or add it again.",
     "subscriptionRestored": "The subscription file was damaged, the VPN runs on the previous copy. The subscription will update by itself."
+  },
+  "foreignLink": {
+    "title": "Add someone else's subscription?",
+    "lead": "The link leads to a server that has nothing to do with OrigamiVPN:",
+    "body": "With such a subscription on, its owner can see which sites you open. Add it only if you were looking for it and trust the person who gave it to you.",
+    "add": "Add",
+    "refuse": "Do not add"
   }
 }

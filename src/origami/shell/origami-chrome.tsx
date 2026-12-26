@@ -24,6 +24,7 @@ import { useAutoWarmup } from '../servers/auto-warmup'
 import { ModeResetDialog } from '../settings/mode-reset-dialog'
 import { useModeSwitch } from '../settings/use-mode-switch'
 import { markModeAsked, useSimpleModeSync } from '../simple-mode'
+import { ForeignLinkDialog } from '../subscription/foreign-link-dialog'
 import { NewSubscriptionDialog } from '../subscription/new-subscription-dialog'
 import { openSupportChat } from '../support-chat'
 import { Ic } from '../ui/icons'
@@ -198,6 +199,7 @@ const BackgroundJobs = () => {
     <>
       <CoreTroubleDialog />
       <SendDiagnosticsDialog />
+      <ForeignLinkDialog />
       <NewSubscriptionDialog />
     </>
   )

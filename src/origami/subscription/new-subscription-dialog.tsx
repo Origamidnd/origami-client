@@ -13,6 +13,8 @@ import { selectProfile } from '@/services/profiles'
 
 import {
   closeSubscriptionChoice,
+  hostOf,
+  isOurs,
   nameOf,
   settleLinkSubscription,
   useSubscriptionChoice,
@@ -30,6 +32,11 @@ export const NewSubscriptionDialog = () => {
 
   if (!choice) return null
   const { current, added } = choice
+  const ours = isOurs(added)
+
+  // The name comes with the subscription and can say anything, the server cannot.
+  const label = (item: IProfileItem) =>
+    ours || !hostOf(item) ? nameOf(item) : `${nameOf(item)} (${hostOf(item)})`
 
   const until = (item: IProfileItem) =>
     item.extra?.expire
@@ -48,17 +55,21 @@ export const NewSubscriptionDialog = () => {
     <Dialog open onClose={closeSubscriptionChoice} maxWidth="xs">
       <DialogTitle>{t('origami.newSubscription.title')}</DialogTitle>
       <DialogContent>
-        <p>{t('origami.newSubscription.lead')}</p>
+        <p>
+          {ours
+            ? t('origami.newSubscription.lead')
+            : t('origami.newSubscription.leadForeign')}
+        </p>
         <div className="a3-resetlist">
           <div className="a3-kv">
             <span>
-              {t('origami.newSubscription.new', { name: nameOf(added) })}
+              {t('origami.newSubscription.new', { name: label(added) })}
             </span>
             <span className="a3-muted">{until(added)}</span>
           </div>
           <div className="a3-kv">
             <span>
-              {t('origami.newSubscription.old', { name: nameOf(current) })}
+              {t('origami.newSubscription.old', { name: label(current) })}
             </span>
             <span className="a3-muted">{until(current)}</span>
           </div>
@@ -66,10 +77,13 @@ export const NewSubscriptionDialog = () => {
         <p>{t('origami.newSubscription.body')}</p>
       </DialogContent>
       <DialogActions>
-        <Button onClick={closeSubscriptionChoice}>
+        <Button
+          variant={ours ? 'text' : 'contained'}
+          onClick={closeSubscriptionChoice}
+        >
           {t('origami.newSubscription.keep')}
         </Button>
-        <Button variant="contained" onClick={switchToNew}>
+        <Button variant={ours ? 'contained' : 'text'} onClick={switchToNew}>
           {t('origami.newSubscription.use')}
         </Button>
       </DialogActions>

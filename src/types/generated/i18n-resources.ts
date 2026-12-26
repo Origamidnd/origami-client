@@ -354,6 +354,13 @@ export interface TranslationResources {
         server: string
         tooMany: string
       }
+      foreignLink: {
+        add: string
+        body: string
+        lead: string
+        refuse: string
+        title: string
+      }
       home: {
         ai: {
           bypassed: string
@@ -491,6 +498,7 @@ export interface TranslationResources {
         body: string
         keep: string
         lead: string
+        leadForeign: string
         new: string
         old: string
         switched: string

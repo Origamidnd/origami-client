@@ -206,6 +206,20 @@ pub fn origami_take_new_subscription() -> Option<String> {
     crate::utils::resolve::take_new_subscription().map(Into::into)
 }
 
+/// OrigamiVPN: the server of a link that is not ours and waits for the person's answer.
+#[tauri::command]
+#[specta::specta]
+pub fn origami_get_foreign_link() -> Option<String> {
+    crate::utils::resolve::foreign_link_host()
+}
+
+/// OrigamiVPN: the answer about the link to that server.
+#[tauri::command]
+#[specta::specta]
+pub async fn origami_answer_foreign_link(host: String, accept: bool) {
+    crate::utils::resolve::answer_foreign_link(&host, accept).await;
+}
+
 /// OrigamiVPN: what the link watch found last, for a window that opens after the change.
 #[tauri::command]
 #[specta::specta]

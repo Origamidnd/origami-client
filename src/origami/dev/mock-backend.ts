@@ -523,6 +523,9 @@ const handlers: Record<string, (args: any) => unknown> = {
   origami_get_clock_skew: () => params.get('clock'),
   origami_refresh_usage: () => false,
   origami_take_new_subscription: () => params.get('newsub'),
+  // `?foreign=free-vpn.example`: a link to someone else's server was opened.
+  origami_get_foreign_link: () => params.get('foreign'),
+  origami_answer_foreign_link: () => null,
   origami_take_turned_off_at_start: () => params.get('turnedoff') === '1',
   // `?ai=1&bypass=1`: another program keeps taking our script out of the system.
   origami_get_ai_way: () => {

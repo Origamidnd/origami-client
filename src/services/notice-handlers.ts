@@ -3,6 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { applyClockNotice } from '@/origami/clock-skew'
 import { reportCoreTrouble } from '@/origami/core-trouble/store'
 import { explainSubscriptionError } from '@/origami/errors'
+import { askAboutForeignLink } from '@/origami/subscription/foreign-link'
 import { settleLinkSubscription } from '@/origami/subscription/new-subscription'
 import {
   getCoreStartupError,
@@ -46,6 +47,7 @@ const handlers: Record<
     navigate('/profile')
     void settleLinkSubscription()
   },
+  'import_sub_url::foreign': () => void askAboutForeignLink(),
   'import_sub_url::error': (msg, navigate) => {
     navigate('/profile')
     showNotice.error(explainSubscriptionError(msg) ?? msg)

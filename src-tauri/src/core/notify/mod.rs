@@ -13,6 +13,9 @@ pub enum NoticeStatus {
     ImportSubUrlOk,
     #[serde(rename = "import_sub_url::error")]
     ImportSubUrlError,
+    /// OrigamiVPN: a link leads to someone else's server, and the window asks about it.
+    #[serde(rename = "import_sub_url::foreign")]
+    ImportSubUrlForeign,
     #[serde(rename = "set_config::error")]
     SetConfigError,
     #[serde(rename = "core_start::error")]
@@ -90,10 +93,11 @@ impl NoticeStatus {
     /// test both derive their variant list from here; expected strings stay
     /// hand-written in the test so renames cannot slip through.
     #[cfg(test)]
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 37] = [
         Self::Info,
         Self::ImportSubUrlOk,
         Self::ImportSubUrlError,
+        Self::ImportSubUrlForeign,
         Self::SetConfigError,
         Self::CoreStartError,
         Self::ServiceCoreRepairRequired,
@@ -141,6 +145,7 @@ mod tests {
             "info",
             "import_sub_url::ok",
             "import_sub_url::error",
+            "import_sub_url::foreign",
             "set_config::error",
             "core_start::error",
             "service_core::repair_required",

@@ -329,6 +329,14 @@ export async function origamiTakeNewSubscription() {
   return commands.origamiTakeNewSubscription()
 }
 
+export async function origamiGetForeignLink() {
+  return commands.origamiGetForeignLink()
+}
+
+export async function origamiAnswerForeignLink(host: string, accept: boolean) {
+  return commands.origamiAnswerForeignLink(host, accept)
+}
+
 export async function origamiGetAiWay() {
   return commands.origamiGetAiWay()
 }

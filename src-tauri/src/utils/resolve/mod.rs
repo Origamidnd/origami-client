@@ -116,9 +116,7 @@ pub(crate) async fn resolve_scheme(param: &str) {
     logging_error!(Type::Setup, scheme::resolve_scheme(param).await);
 }
 
-pub(crate) fn take_new_subscription() -> Option<tristr::alias::String> {
-    scheme::take_new_subscription()
-}
+pub(crate) use scheme::{answer_foreign_link, foreign_link_host, take_new_subscription};
 
 #[cfg(target_os = "linux")]
 fn watch_linux_theme_changed() {

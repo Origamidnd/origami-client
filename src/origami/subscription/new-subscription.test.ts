@@ -43,6 +43,17 @@ it('switches by itself when the old one no longer works', () => {
   )
 })
 
+it('never switches to the server of someone else by itself', () => {
+  const at = (url: string) => ({ ...fresh, url })
+  for (const url of [
+    'https://free-vpn.example/new',
+    'https://sub.origamivpn.pro.evil.example/new',
+    'https://sub.origamivpn.pro@evil.example/new',
+    'http://sub.origamivpn.pro/new',
+  ])
+    expect(planFor(sub('old', -2), at(url), 'ok', NOW)).toBe('ask')
+})
+
 it('asks while the old one still works', () => {
   expect(planFor(sub('old', 5), fresh, 'ok', NOW)).toBe('ask')
   // A dead server is not a dead subscription.

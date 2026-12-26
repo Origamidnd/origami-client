@@ -90,6 +90,12 @@ export const commands = {
   /**  OrigamiVPN: the subscription a link has just added, once, for the window that settles it. */
   origamiTakeNewSubscription: () =>
     __TAURI_INVOKE<string | null>('origami_take_new_subscription'),
+  /**  OrigamiVPN: the server of a link that is not ours and waits for the person's answer. */
+  origamiGetForeignLink: () =>
+    __TAURI_INVOKE<string | null>('origami_get_foreign_link'),
+  /**  OrigamiVPN: the answer about the link to that server. */
+  origamiAnswerForeignLink: (host: string, accept: boolean) =>
+    __TAURI_INVOKE<void>('origami_answer_foreign_link', { host, accept }),
   /**  OrigamiVPN: which way the computer's clock is off, by the last subscription answer. */
   origamiGetClockSkew: () =>
     __TAURI_INVOKE<ClockSkew | null>('origami_get_clock_skew'),
@@ -800,6 +806,8 @@ export type NoticeStatus =
   | 'info'
   | 'import_sub_url::ok'
   | 'import_sub_url::error'
+  /**  OrigamiVPN: a link leads to someone else's server, and the window asks about it. */
+  | 'import_sub_url::foreign'
   | 'set_config::error'
   | 'core_start::error'
   | 'service_core::repair_required'

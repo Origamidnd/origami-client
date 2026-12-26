@@ -16,6 +16,19 @@ const isOver = (item: IProfileItem, link: LinkState, now: number) =>
     inGrace(link, item, now) ||
     outOfTraffic(item))
 
+/** The server of a subscription as the person should see it, or nothing for a file. */
+export const hostOf = (item: IProfileItem) => {
+  try {
+    return item.url ? new URL(item.url).host : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Only our own server is trusted to take the place of a subscription without a question. */
+export const isOurs = (item: IProfileItem) =>
+  /^https:\/\/sub\.origamivpn\.pro(:\d+)?\//.test(item.url ?? '')
+
 /** What to do with a subscription that was just added next to the one in use. */
 export const planFor = (
   current: IProfileItem | undefined,
@@ -26,7 +39,7 @@ export const planFor = (
   if (!current || !added || current.uid === added.uid) return 'none'
   // The link is about the one in use and says nothing about the new one.
   if (isOver(added, 'ok', now)) return 'none'
-  if (isOver(current, link, now)) return 'switch'
+  if (isOver(current, link, now)) return isOurs(added) ? 'switch' : 'ask'
   // The same link once more: there is nothing to choose between.
   return current.url && current.url === added.url ? 'none' : 'ask'
 }
