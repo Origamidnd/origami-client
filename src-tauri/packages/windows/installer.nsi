@@ -25,6 +25,7 @@ ManifestDPIAwareness PerMonitorV2
 !include "WinVer.nsh"
 !include "LogicLib.nsh"
 !include "StrFunc.nsh"
+${UnStrLoc}
 ${StrCase}
 ${StrLoc}
 
@@ -589,7 +590,13 @@ Function OrigamiRemoveClashVerge
 
   origami_remove:
   DetailPrint "Удаление Clash Verge: $R9"
-  ExecWait $R9
+  ${If} $R7 == "HKCU"
+    ; Any program of this user can write there, so the command runs with the user's rights, not ours.
+    nsis_tauri_utils::RunAsUser "$SYSDIR\cmd.exe" '/c "$R9"'
+    Pop $0
+  ${Else}
+    ExecWait $R9
+  ${EndIf}
 
   ; NSIS uninstallers re-launch from a temp copy, so wait until the uninstall entry is gone.
   StrCpy $R1 0
@@ -971,17 +978,29 @@ Section CheckAndInstallVSRuntime
   ${EndIf}
 
   DetailPrint "Загрузка Visual C++ Redistributable..."
-  nsisdl::download "$VC_REDIST_URL" "$TEMP\$VC_REDIST_EXE"
+  ; Our own folder: another program can swap a file in the shared temporary one before it is run.
+  InitPluginsDir
+  nsisdl::download "$VC_REDIST_URL" "$PLUGINSDIR\$VC_REDIST_EXE"
   Pop $0
   ${If} $0 == "success"
-    DetailPrint "Установка Visual C++ Redistributable..."
-    ExecWait '"$TEMP\$VC_REDIST_EXE" /quiet /norestart' $0
+    ; It runs with administrator rights, so only with the signature of Microsoft. The path is relative:
+    ; the name of the user in the full one may hold a quote.
+    SetOutPath "$PLUGINSDIR"
+    nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "$$s = Get-AuthenticodeSignature .\$VC_REDIST_EXE; if (($$s.Status -eq $\'Valid$\') -and ($$s.SignerCertificate.Subject -like $\'*O=Microsoft Corporation*$\')) { exit 0 }; exit 1"'
+    Pop $0
+    SetOutPath "$TEMP"
     ${If} $0 == 0
-      DetailPrint "Visual C++ Redistributable установлен"
+      DetailPrint "Установка Visual C++ Redistributable..."
+      ExecWait '"$PLUGINSDIR\$VC_REDIST_EXE" /quiet /norestart' $0
+      ${If} $0 == 0
+        DetailPrint "Visual C++ Redistributable установлен"
+      ${Else}
+        DetailPrint "Не удалось установить Visual C++ Redistributable"
+      ${EndIf}
     ${Else}
-      DetailPrint "Не удалось установить Visual C++ Redistributable"
+      DetailPrint "Подпись Visual C++ Redistributable не подтвердилась, файл не запущен"
     ${EndIf}
-    Delete "$TEMP\$VC_REDIST_EXE"
+    Delete "$PLUGINSDIR\$VC_REDIST_EXE"
   ${Else}
     DetailPrint "Не удалось загрузить Visual C++ Redistributable"
   ${EndIf}
@@ -1005,10 +1024,11 @@ Section WebView2
     ;
     ; Skip if updating
     ${If} $UpdateMode <> 1
+      InitPluginsDir
       !if "${INSTALLWEBVIEW2MODE}" == "downloadBootstrapper"
-        Delete "$TEMP\MicrosoftEdgeWebview2Setup.exe"
+        Delete "$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe"
         DetailPrint "$(webview2Downloading)"
-        NSISdl::download "https://go.microsoft.com/fwlink/p/?LinkId=2124703" "$TEMP\MicrosoftEdgeWebview2Setup.exe"
+        NSISdl::download "https://go.microsoft.com/fwlink/p/?LinkId=2124703" "$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe"
         Pop $Webview2DownloadResult
         ${If} $Webview2DownloadResult == "success"
           DetailPrint "$(webview2DownloadSuccess)"
@@ -1016,23 +1036,23 @@ Section WebView2
           DetailPrint "$(webview2DownloadError)"
           Abort "$(webview2AbortError)"
         ${EndIf}
-        StrCpy $6 "$TEMP\MicrosoftEdgeWebview2Setup.exe"
+        StrCpy $6 "$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe"
         Goto install_webview2
       !endif
 
       !if "${INSTALLWEBVIEW2MODE}" == "embedBootstrapper"
-        Delete "$TEMP\MicrosoftEdgeWebview2Setup.exe"
-        File "/oname=$TEMP\MicrosoftEdgeWebview2Setup.exe" "${WEBVIEW2BOOTSTRAPPERPATH}"
+        Delete "$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe"
+        File "/oname=$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe" "${WEBVIEW2BOOTSTRAPPERPATH}"
         DetailPrint "$(installingWebview2)"
-        StrCpy $6 "$TEMP\MicrosoftEdgeWebview2Setup.exe"
+        StrCpy $6 "$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe"
         Goto install_webview2
       !endif
 
       !if "${INSTALLWEBVIEW2MODE}" == "offlineInstaller"
-        Delete "$TEMP\MicrosoftEdgeWebView2RuntimeInstaller.exe"
-        File "/oname=$TEMP\MicrosoftEdgeWebView2RuntimeInstaller.exe" "${WEBVIEW2INSTALLERPATH}"
+        Delete "$PLUGINSDIR\MicrosoftEdgeWebView2RuntimeInstaller.exe"
+        File "/oname=$PLUGINSDIR\MicrosoftEdgeWebView2RuntimeInstaller.exe" "${WEBVIEW2INSTALLERPATH}"
         DetailPrint "$(installingWebview2)"
-        StrCpy $6 "$TEMP\MicrosoftEdgeWebView2RuntimeInstaller.exe"
+        StrCpy $6 "$PLUGINSDIR\MicrosoftEdgeWebView2RuntimeInstaller.exe"
         Goto install_webview2
       !endif
 
@@ -1041,7 +1061,7 @@ Section WebView2
       install_webview2:
         DetailPrint "$(installingWebview2)"
         ; $6 holds the path to the webview2 installer
-        ExecWait "$6 ${WEBVIEW2INSTALLERARGS} /install" $Webview2InstallExitCode
+        ExecWait '"$6" ${WEBVIEW2INSTALLERARGS} /install' $Webview2InstallExitCode
         ${If} $Webview2InstallExitCode = 0
           DetailPrint "$(webview2InstallSuccess)"
         ${Else}
@@ -1087,8 +1107,6 @@ Section Install
   !ifmacrodef NSIS_HOOK_PREINSTALL
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
-
-  nsExec::Exec 'netsh int tcp res'
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   Call OrigamiRemoveClashVerge
@@ -1409,10 +1427,38 @@ Section Uninstall
   ${If} $UpdateMode <> 1
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
     ; The app starts through these scheduled tasks, not through the Run key above.
-    nsExec::Exec 'schtasks.exe /Delete /TN "OrigamiVPN" /F'
+    nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "OrigamiVPN" /F'
     Pop $0
-    nsExec::Exec 'schtasks.exe /Delete /TN "OrigamiVPN (Admin)" /F'
+    nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "OrigamiVPN (Admin)" /F'
     Pop $0
+  ${EndIf}
+
+  ${If} $UpdateMode <> 1
+    ; The program was stopped above, so its system proxy or script would be left pointing at nothing.
+    StrCpy $R0 0
+    ${Do}
+      EnumRegKey $R1 HKU "" $R0
+      ${If} $R1 == ""
+        ${ExitDo}
+      ${EndIf}
+      StrCpy $R3 "$R1\Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+      ReadRegStr $R2 HKU "$R3" "AutoConfigURL"
+      StrCpy $R4 $R2 17
+      ${If} $R4 == "http://127.0.0.1:"
+        ${UnStrLoc} $R4 $R2 "/commands/" ">"
+        ${If} $R4 != ""
+          DeleteRegValue HKU "$R3" "AutoConfigURL"
+        ${EndIf}
+      ${EndIf}
+      ReadRegStr $R2 HKU "$R3" "ProxyServer"
+      ${If} $R2 == "127.0.0.1:7897"
+        WriteRegDWORD HKU "$R3" "ProxyEnable" 0
+      ${EndIf}
+      IntOp $R0 $R0 + 1
+    ${Loop}
+    ; Running browsers read the settings again (INTERNET_OPTION_SETTINGS_CHANGED, _REFRESH).
+    System::Call 'wininet::InternetSetOptionW(p 0, i 39, p 0, i 0)'
+    System::Call 'wininet::InternetSetOptionW(p 0, i 37, p 0, i 0)'
   ${EndIf}
 
   ${If} $UpdateMode <> 1
