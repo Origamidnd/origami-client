@@ -443,6 +443,9 @@ export interface TranslationResources {
           openSubscription: string
           pickServer: string
           renew: string
+          takeBack: string
+          taken: string
+          takenLine: string
           turnOff: string
         }
         subscription: {

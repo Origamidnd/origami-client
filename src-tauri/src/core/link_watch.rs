@@ -88,6 +88,8 @@ pub enum LinkState {
     /// The core runs on settings without a way through the VPN (the subscription could not be read):
     /// everything goes direct, and every check passes.
     NoServers,
+    /// Another user of this computer has the core: there is one for all of them.
+    Taken,
 }
 
 impl LinkState {
@@ -100,6 +102,7 @@ impl LinkState {
             Self::NoTun => 4,
             Self::OnlyTelegram => 5,
             Self::NoServers => 6,
+            Self::Taken => 7,
         }
     }
 
@@ -111,6 +114,7 @@ impl LinkState {
             4 => Self::NoTun,
             5 => Self::OnlyTelegram,
             6 => Self::NoServers,
+            7 => Self::Taken,
             _ => Self::Ok,
         }
     }
@@ -120,13 +124,15 @@ static STATE: AtomicU8 = AtomicU8::new(0);
 // Not ready until the core has said so.
 static TUN_READY: AtomicBool = AtomicBool::new(false);
 static HAS_SERVERS: AtomicBool = AtomicBool::new(true);
+static TAKEN: AtomicBool = AtomicBool::new(false);
 // The switch is being turned on: a look at it now may still see the old setting.
 static TUN_SWITCHING: AtomicBool = AtomicBool::new(false);
 
 /// What to show for the link found by the checks and the state of the TUN. Kept apart from the
 /// checks: they take long, wait and restart the core, and the TUN goes away in the middle of it.
-const fn shown(link: LinkState, tun_ready: bool, has_servers: bool) -> LinkState {
+const fn shown(link: LinkState, tun_ready: bool, has_servers: bool, taken: bool) -> LinkState {
     match link {
+        _ if taken => LinkState::Taken,
         _ if !has_servers => LinkState::NoServers,
         LinkState::NoInternet => link,
         _ if tun_ready => link,
@@ -140,6 +146,7 @@ pub fn current() -> LinkState {
         LinkState::from_u8(STATE.load(Ordering::Relaxed)),
         TUN_READY.load(Ordering::Relaxed),
         HAS_SERVERS.load(Ordering::Relaxed),
+        TAKEN.load(Ordering::Relaxed),
     )
 }
 
@@ -268,6 +275,10 @@ pub(crate) trait Env: Send + Sync + 'static {
     /// False: the core's settings have no way through the VPN at all.
     fn has_servers(&self) -> impl Future<Output = bool> + Send;
     fn set_has_servers(&self, has: bool) -> impl Future<Output = ()> + Send;
+    /// Another user of this computer has the core. Nothing here restarts it then: the other one's
+    /// app would do the same, and both would lose their connections once a minute.
+    fn taken(&self) -> impl Future<Output = bool> + Send;
+    fn set_taken(&self, taken: bool) -> impl Future<Output = ()> + Send;
     fn diagnose(&self) -> impl Future<Output = Verdict> + Send;
     fn flush_dns(&self) -> impl Future<Output = ()> + Send;
     /// Only the connections through the VPN: the ones past it work on, games among them.
@@ -344,6 +355,13 @@ async fn recover<E: Env>(env: &E, force: bool, vpn_silent_retry: bool) -> Outcom
             );
             return Outcome::Failed;
         }
+    }
+    restart(env).await
+}
+
+async fn restart<E: Env>(env: &E) -> Outcome {
+    if look_if_taken(env).await {
+        return Outcome::Failed;
     }
     env.restart_core().await;
     time::sleep(SETTLE).await;
@@ -672,6 +690,14 @@ impl<E: Env> Watch<E> {
         } else {
             0
         };
+        // Asked only when something is wrong, and shown until the core is back.
+        if reach.passes() {
+            self.env.set_taken(false).await;
+        } else if look_if_taken(&self.env).await {
+            self.dns_fails = 0;
+            self.tun = TunWatch::default();
+            return;
+        }
         if reach.passes() {
             if self.only_telegram == 1 {
                 self.confirm = Some(Instant::now() + LINK_CONFIRM);
@@ -827,6 +853,17 @@ async fn watch_tun<E: Env>(env: E) {
     }
 }
 
+async fn look_if_taken<E: Env>(env: &E) -> bool {
+    let taken = env.taken().await;
+    env.set_taken(taken).await;
+    taken
+}
+
+/// The service said that the core changed hands: shown at once, not at the next check.
+pub async fn look_who_has_the_core() {
+    look_if_taken(&real::CoreEnv).await;
+}
+
 async fn look_at_tun<E: Env>(env: &E) {
     env.set_has_servers(env.has_servers().await).await;
     // A core that is being restarted says nothing: what was shown stays.
@@ -882,7 +919,7 @@ async fn watch_core_for_ai() {
             continue;
         }
         silent += 1;
-        if is_ai_core_restart_due(silent) {
+        if is_ai_core_restart_due(silent) && !look_if_taken(&env).await {
             env.restart_core().await;
         }
     }
@@ -907,8 +944,8 @@ pub fn start() {
 mod real {
     use super::{
         API_DEADLINE, DIRECT_URLS, Env, FAILED_DELAY_MS, HAS_SERVERS, LinkState, OTHER_SERVERS, Ordering,
-        PROBE_DEADLINE, PROBE_TIMEOUT_MS, PROBE_URL, Reach, STATE, SYSTEM_DNS_DEADLINE, SYSTEM_DNS_HOSTS, TUN_READY,
-        TUN_SWITCHING, Verdict, current, direct_names_now, loopback_conflict, reach, spread, through_vpn,
+        PROBE_DEADLINE, PROBE_TIMEOUT_MS, PROBE_URL, Reach, STATE, SYSTEM_DNS_DEADLINE, SYSTEM_DNS_HOSTS, TAKEN,
+        TUN_READY, TUN_SWITCHING, Verdict, current, direct_names_now, loopback_conflict, reach, spread, through_vpn,
     };
     use crate::{
         config::Config,
@@ -1053,6 +1090,14 @@ mod real {
 
         async fn set_has_servers(&self, has: bool) {
             show_after(|| HAS_SERVERS.store(has, Ordering::Relaxed)).await;
+        }
+
+        async fn taken(&self) -> bool {
+            crate::core::service::is_core_taken().await
+        }
+
+        async fn set_taken(&self, taken: bool) {
+            show_after(|| TAKEN.store(taken, Ordering::Relaxed)).await;
         }
 
         async fn system_dns(&self) -> bool {
@@ -1354,6 +1399,12 @@ mod tests {
             self.calls.lock().has_servers = has;
         }
 
+        async fn taken(&self) -> bool {
+            false
+        }
+
+        async fn set_taken(&self, _taken: bool) {}
+
         async fn diagnose(&self) -> Verdict {
             let net = self.net.lock();
             if !net.core {
@@ -1462,11 +1513,11 @@ mod tests {
 
     #[test]
     fn a_missing_tun_never_reads_as_fine() {
-        assert_eq!(shown(LinkState::Ok, true, true), LinkState::Ok);
-        assert_eq!(shown(LinkState::Ok, false, true), LinkState::NoTun);
+        assert_eq!(shown(LinkState::Ok, true, true, false), LinkState::Ok);
+        assert_eq!(shown(LinkState::Ok, false, true, false), LinkState::NoTun);
         // The servers are not the trouble then, and picking another one would not help.
-        assert_eq!(shown(LinkState::Down, false, true), LinkState::NoTun);
-        assert_eq!(shown(LinkState::NoInternet, false, true), LinkState::NoInternet);
+        assert_eq!(shown(LinkState::Down, false, true, false), LinkState::NoTun);
+        assert_eq!(shown(LinkState::NoInternet, false, true, false), LinkState::NoInternet);
     }
 
     #[tokio::test(start_paused = true)]
@@ -1574,7 +1625,7 @@ mod tests {
             let ready = fake.calls.lock().tun_ready.last().copied().unwrap_or(false);
             // "The VPN does not answer, pick a server" would be wrong at any moment of it.
             let expected = if ready { LinkState::Ok } else { LinkState::NoTun };
-            assert_eq!(shown(state, ready, true), expected);
+            assert_eq!(shown(state, ready, true, false), expected);
         }
         assert_eq!(fake.restarts(), 1);
         assert_eq!(fake.calls.lock().tun_ready.last(), Some(&true));
@@ -1934,7 +1985,7 @@ proxies:
     async fn settings_without_servers_are_never_shown_as_protected() {
         for link in [LinkState::Ok, LinkState::NoInternet, LinkState::Down] {
             for tun_ready in [true, false] {
-                assert_eq!(shown(link, tun_ready, false), LinkState::NoServers);
+                assert_eq!(shown(link, tun_ready, false, false), LinkState::NoServers);
             }
         }
         assert_eq!(LinkState::from_u8(LinkState::NoServers.to_u8()), LinkState::NoServers);
@@ -2061,5 +2112,126 @@ proxies:
         advance(MIN * 3).await;
         assert!(!fake.calls.lock().published.contains(&LinkState::Conflict));
         task.abort();
+    }
+
+    /// Two people signed in to one computer. The service gives the core to whoever asked last.
+    #[derive(Clone)]
+    struct User {
+        me: usize,
+        owner: Arc<Mutex<Option<usize>>>,
+        restarts: Arc<Mutex<[u32; 2]>>,
+        taken: Arc<Mutex<[bool; 2]>>,
+        start: Instant,
+    }
+
+    impl User {
+        fn pair() -> [Self; 2] {
+            let first = Self {
+                me: 0,
+                owner: Arc::new(Mutex::new(Some(0))),
+                restarts: Arc::default(),
+                taken: Arc::default(),
+                start: Instant::now(),
+            };
+            let second = Self { me: 1, ..first.clone() };
+            [first, second]
+        }
+
+        fn has_core(&self) -> bool {
+            *self.owner.lock() == Some(self.me)
+        }
+    }
+
+    impl Env for User {
+        async fn connected(&self) -> bool {
+            true
+        }
+
+        async fn probe(&self) -> Reach {
+            if self.has_core() {
+                Reach::Everything
+            } else {
+                Reach::Nothing
+            }
+        }
+
+        async fn other_servers_answer(&self) -> bool {
+            false
+        }
+
+        async fn system_dns(&self) -> bool {
+            true
+        }
+
+        async fn tun(&self) -> Option<bool> {
+            self.has_core().then_some(true)
+        }
+
+        async fn set_tun_ready(&self, _ready: bool) {}
+
+        async fn has_servers(&self) -> bool {
+            true
+        }
+
+        async fn set_has_servers(&self, _has: bool) {}
+
+        async fn taken(&self) -> bool {
+            self.owner.lock().is_some_and(|owner| owner != self.me)
+        }
+
+        async fn set_taken(&self, taken: bool) {
+            self.taken.lock()[self.me] = taken;
+        }
+
+        async fn diagnose(&self) -> Verdict {
+            Verdict::CoreSilent
+        }
+
+        async fn flush_dns(&self) {}
+
+        async fn close_connections(&self) {}
+
+        async fn restart_core(&self) {
+            self.restarts.lock()[self.me] += 1;
+            *self.owner.lock() = Some(self.me);
+        }
+
+        async fn publish(&self, _state: LinkState) {}
+
+        fn notice(&self, _key: &'static str) {}
+
+        fn wall(&self) -> SystemTime {
+            SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000) + Instant::now().duration_since(self.start)
+        }
+
+        fn network(&self) -> Vec<Ipv4Addr> {
+            vec![Ipv4Addr::new(192, 168, 1, 5)]
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_users_do_not_take_the_core_from_each_other() {
+        let [first, second] = User::pair();
+        let one = tokio::spawn(watch(first.clone()));
+        advance(MIN * 5).await;
+        // The second person switches the VPN on.
+        *first.owner.lock() = Some(1);
+        let two = tokio::spawn(watch(second));
+        advance(MIN * 30).await;
+        assert_eq!(*first.restarts.lock(), [0, 0]);
+        assert_eq!(*first.taken.lock(), [true, false]);
+        // The second one leaves: the first gets the VPN back without asking.
+        two.abort();
+        *first.owner.lock() = None;
+        advance(MIN * 5).await;
+        assert_eq!(*first.restarts.lock(), [1, 0]);
+        assert_eq!(*first.taken.lock(), [false, false]);
+        one.abort();
+    }
+
+    #[test]
+    fn says_first_that_another_user_has_the_core() {
+        assert_eq!(shown(LinkState::Down, false, false, true), LinkState::Taken);
+        assert_eq!(LinkState::from_u8(LinkState::Taken.to_u8()), LinkState::Taken);
     }
 }

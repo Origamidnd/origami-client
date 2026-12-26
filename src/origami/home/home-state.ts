@@ -13,6 +13,7 @@ export type HomeState =
   | 'conflict'
   | 'noTun'
   | 'noServers'
+  | 'taken'
   | 'direct'
   | 'onlyTelegram'
   | 'noTraffic'
@@ -20,6 +21,7 @@ export type HomeState =
 
 export const homeState = ({
   connected,
+  wanted,
   pending,
   link,
   expired,
@@ -28,6 +30,8 @@ export const homeState = ({
   noTraffic,
 }: {
   connected: boolean
+  /** A switch that needs the core is on, whatever became of the system proxy since. */
+  wanted: boolean
   /** The core was asked to connect or disconnect and has not answered yet. */
   pending: 'on' | 'off' | null
   link: LinkState
@@ -44,6 +48,8 @@ export const homeState = ({
   // An ended subscription leaves only Telegram open, so the link check passes: say why the rest
   // does not work before anything else. Off or on, renewing is the one thing that helps.
   if (expired) return 'expired'
+  // The system proxy is taken away together with the core, so this looks like "off".
+  if (link === 'taken') return wanted ? 'taken' : 'off'
   if (!connected) return 'off'
   if (link === 'noServers') return 'noServers'
   if (link === 'noInternet') return 'noInternet'
@@ -66,6 +72,7 @@ const LOOKS: Record<
   conflict: { tone: 'danger', crane: 'down' },
   noTun: { tone: 'danger', crane: 'down' },
   noServers: { tone: 'danger', crane: 'down' },
+  taken: { tone: 'danger', crane: 'down' },
   direct: { tone: 'danger', crane: 'down' },
   onlyTelegram: { tone: 'danger', crane: 'expired' },
   noTraffic: { tone: 'danger', crane: 'expired' },

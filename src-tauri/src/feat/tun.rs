@@ -81,9 +81,12 @@ impl TunReturn for RealReturn {
     }
 
     async fn is_service_back(&self) -> bool {
+        // While it runs someone else's core it is not back for this person.
+        let is_sidecar = matches!(*CoreManager::global().get_running_mode(), RunningMode::Sidecar);
         timeout(SERVICE_ANSWER, RUN_STATE.is_service_back())
             .await
             .unwrap_or(false)
+            && (is_sidecar || !crate::core::service::another_user_has_the_core().await)
     }
 
     async fn run_by_service(&self) -> bool {

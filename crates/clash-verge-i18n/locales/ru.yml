@@ -98,6 +98,7 @@ tray:
     origamiNoInternet: Нет интернета
     origamiDown: VPN не пропускает трафик
     origamiNoTun: VPN пока не защищает
+    origamiTaken: VPN занят другим пользователем
     origamiOnlyTelegram: Работает только Telegram
   origamiOpen: Открыть OrigamiVPN
   origamiConnect: Подключить

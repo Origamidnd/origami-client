@@ -51,7 +51,10 @@
       "noTrafficLine": "The VPN lets nothing through, and another server will not help. Renew the subscription and everything works again.",
       "noServers": "VPN does not protect yet",
       "noServersLine": "The subscription settings could not be read, so sites open directly for now. The app is downloading the subscription again. If that takes more than a couple of minutes, update it on the \"Subscriptions\" tab.",
-      "openSubscription": "Open the subscription"
+      "openSubscription": "Open the subscription",
+      "taken": "VPN is taken",
+      "takenLine": "Another user of this computer opened the app, and the VPN works for one of you at a time. Press \"Turn on here\" to bring it to you.",
+      "takeBack": "Turn on here"
     },
     "mode": {
       "proxy": "Browser and apps",

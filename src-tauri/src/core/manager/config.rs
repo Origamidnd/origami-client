@@ -416,6 +416,12 @@ impl CoreManager {
             return self.apply_config_by_service(&path).await;
         }
 
+        // The settings are saved and wait for the next start: a subscription refreshed in the
+        // background is no reason to take the core from another user.
+        if crate::core::service::is_core_taken().await {
+            logging!(info, Type::Core, "another user has the core; the new settings wait");
+            return Ok(());
+        }
         let path = dirs::path_to_str(&path)?;
         self.reload_or_restart(path).await
     }

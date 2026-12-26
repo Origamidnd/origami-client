@@ -89,7 +89,8 @@ pub struct Tray {
 /// The icon for the switches, the core's direct mode and what the link watch found.
 fn icon_kind(tun: bool, system: bool, direct: bool, link: LinkState) -> IconKind {
     // Without the TUN, or in direct mode, nothing is protected: the same icon as with the VPN off.
-    if direct || link == LinkState::NoServers || (tun && !system && link == LinkState::NoTun) {
+    if direct || matches!(link, LinkState::NoServers | LinkState::Taken) || (tun && !system && link == LinkState::NoTun)
+    {
         return IconKind::Common;
     }
     // The system proxy alone needs no TUN.
@@ -395,6 +396,9 @@ impl Tray {
             }
             crate::core::link_watch::LinkState::NoServers if system_proxy || tun_mode => {
                 format!("{}\n", clash_verge_i18n::t!("tray.tooltip.origamiNoTun"))
+            }
+            crate::core::link_watch::LinkState::Taken if system_proxy || tun_mode => {
+                format!("{}\n", clash_verge_i18n::t!("tray.tooltip.origamiTaken"))
             }
             crate::core::link_watch::LinkState::OnlyTelegram if system_proxy || tun_mode => {
                 format!("{}\n", clash_verge_i18n::t!("tray.tooltip.origamiOnlyTelegram"))
@@ -1163,6 +1167,9 @@ mod icon_tests {
         // The subscription could not be read.
         assert_eq!(icon_kind(true, false, false, LinkState::NoServers), IconKind::Common);
         assert_eq!(icon_kind(false, true, false, LinkState::NoServers), IconKind::Common);
+        // Another user has the core.
+        assert_eq!(icon_kind(true, false, false, LinkState::Taken), IconKind::Common);
+        assert_eq!(icon_kind(false, true, false, LinkState::Taken), IconKind::Common);
         // At start the TUN is not confirmed yet, and the system proxy does not need it.
         assert_eq!(icon_kind(false, true, false, LinkState::NoTun), IconKind::SysProxy);
     }

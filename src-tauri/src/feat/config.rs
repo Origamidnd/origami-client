@@ -1,6 +1,7 @@
 use crate::config::{Config, IVerge};
 use anyhow::Result;
 use clash_verge_draft::SharedDraft;
+use clash_verge_logging::{Type, logging};
 use serde_yaml_ng::Mapping;
 use tokio::sync::MutexGuard;
 
@@ -22,6 +23,13 @@ pub async fn patch_verge(patch: &IVerge, not_save_file: bool) -> Result<()> {
     let was_on = Config::verge().await.latest_arc().enable_tun_mode.unwrap_or(false);
     if patch.enable_tun_mode == Some(true) && !was_on {
         crate::core::link_watch::tun_requested().await;
+    }
+    // Another user has the core, and the person here asks for the VPN: that is what takes it back.
+    if (patch.enable_tun_mode == Some(true) || patch.enable_system_proxy == Some(true))
+        && crate::core::service::was_displaced()
+        && let Err(error) = crate::core::CoreManager::global().restart_core().await
+    {
+        logging!(warn, Type::Core, "could not take the core back: {error:#}");
     }
     let applied = apply_verge_patch(patch, not_save_file).await;
     if patch.enable_tun_mode.is_some() {

@@ -6,7 +6,7 @@ import { getVersion } from 'tauri-plugin-mihomo-api'
 import { BaseErrorBoundary } from '@/components/base'
 import { useProfiles } from '@/hooks/use-profiles'
 import { useVerge } from '@/hooks/use-verge'
-import { origamiGetAiWay } from '@/services/cmds'
+import { origamiGetAiWay, restartCore } from '@/services/cmds'
 import { showNotice } from '@/services/notice-service'
 import { useQuery } from '@/services/query-client'
 import { openExternalUrl } from '@/utils/open-external-url'
@@ -72,6 +72,7 @@ const StateFrame = ({
   const needsService = mode === 'tun' && tunNeedsService
   const { verge } = useVerge()
   const aiOnly = isAiOnly(verge)
+  const wantsVpn = !!verge?.enable_tun_mode || !!verge?.enable_system_proxy
   const aiWay = useAiWay(aiOnly)
   const note = aiOnly ? aiNote(state, aiWay) : null
 
@@ -82,6 +83,13 @@ const StateFrame = ({
       : t(`origami.home.state.${state}Line`)
 
   const off = () => void disconnect().catch((error) => showNotice.error(error))
+  const [taking, setTaking] = useState(false)
+  const takeBack = () => {
+    setTaking(true)
+    void restartCore()
+      .catch((error) => showNotice.error(error))
+      .finally(() => setTaking(false))
+  }
 
   const main = (() => {
     switch (state) {
@@ -139,6 +147,19 @@ const StateFrame = ({
           >
             <Ic name="refresh" />
             {t('origami.home.state.openSubscription')}
+          </button>
+        )
+      case 'taken':
+        return (
+          <button
+            type="button"
+            className="a3-btn a3-btn--lg a3-btn--primary"
+            disabled={taking}
+            aria-busy={taking}
+            onClick={takeBack}
+          >
+            <Ic name="power" />
+            {t('origami.home.state.takeBack')}
           </button>
         )
       case 'direct':
@@ -206,6 +227,7 @@ const StateFrame = ({
             {(state === 'down' ||
               state === 'direct' ||
               state === 'noServers' ||
+              (state === 'taken' && wantsVpn) ||
               state === 'onlyTelegram' ||
               state === 'noTraffic' ||
               (state === 'expired' && connected)) && (
@@ -263,6 +285,7 @@ const Home = () => {
   const direct = useDirectMode()
   const link = useLinkState()
   const { current } = useProfiles()
+  const { verge } = useVerge()
   const now = useNow()
   // The core was asked to connect or disconnect and has not answered yet.
   const [pending, setPending] = useState<'on' | 'off' | null>(null)
@@ -276,6 +299,10 @@ const Home = () => {
   const unpaid = link !== 'onlyTelegram' || inGrace(link, current, now)
   const state = homeState({
     connected,
+    wanted:
+      !!verge?.enable_tun_mode ||
+      !!verge?.enable_system_proxy ||
+      isAiOnly(verge),
     pending,
     link: unpaid ? link : 'ok',
     expired,

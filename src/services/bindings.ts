@@ -774,6 +774,8 @@ export type LinkState =
    *  everything goes direct, and every check passes.
    */
   | 'noServers'
+  /**  Another user of this computer has the core: there is one for all of them. */
+  | 'taken'
 
 export type ListenerProbe = {
   address: string

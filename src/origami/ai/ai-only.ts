@@ -34,6 +34,7 @@ export const aiNote = (state: HomeState, way: AiWay): AiWay | null => {
     // Only the rest of the traffic goes past the core.
     case 'off':
     case 'noTun':
+    case 'taken':
       return way
     case 'down':
     case 'conflict':

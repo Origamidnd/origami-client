@@ -4,6 +4,7 @@ import { bandTone, checkIsOutdated, craneState, homeState } from './home-state'
 
 const base = {
   connected: false,
+  wanted: false,
   pending: null,
   link: 'ok',
   expired: false,
@@ -41,6 +42,15 @@ describe('homeState', () => {
       'conflict',
     )
     expect(homeState({ ...base, link: 'down' })).toBe('off')
+  })
+
+  it('says that another user has the VPN, though the proxy went away with the core', () => {
+    const taken = { ...base, wanted: true, link: 'taken' } as const
+    expect(homeState(taken)).toBe('taken')
+    expect(homeState({ ...taken, connected: true })).toBe('taken')
+    expect(homeState({ ...taken, wanted: false })).toBe('off')
+    expect(homeState({ ...taken, pending: 'on' })).toBe('connecting')
+    expect(bandTone('taken')).toBe('danger')
   })
 
   it('never says "Protected" while the computer goes past the VPN', () => {

@@ -44,6 +44,8 @@ use std::{
 use tokio::{sync::watch, time::Instant};
 
 static OWNER_MONITOR_GENERATION: AtomicU64 = AtomicU64::new(0);
+/// OrigamiVPN: the service gave the core to another user, and this app has not started one since.
+static DISPLACED: AtomicBool = AtomicBool::new(false);
 static ACTIVE_SERVICE_SESSION: Mutex<Option<ActiveServiceSession>> = Mutex::new(None);
 static PENDING_SERVICE_FALLBACK_NOTICE: Mutex<Option<String>> = Mutex::new(None);
 static PENDING_SERVICE_REPAIR_NOTICE: AtomicBool = AtomicBool::new(false);
@@ -1695,6 +1697,45 @@ fn claim_owner_recovery_generation(generation: &AtomicU64, captured_generation: 
         .map(|_| recovery_generation)
 }
 
+pub(crate) fn was_displaced() -> bool {
+    DISPLACED.load(Ordering::Acquire)
+}
+
+/// A core of this app runs again.
+pub(crate) fn core_is_ours() {
+    if DISPLACED.swap(false, Ordering::AcqRel) {
+        AsyncHandler::spawn(crate::core::link_watch::look_who_has_the_core);
+    }
+}
+
+/// OrigamiVPN: one service serves everyone signed in to this computer and gives the core to whoever
+/// asked last. True while someone else has it: taking it back unasked would start a tug of war.
+pub(crate) async fn is_core_taken() -> bool {
+    match *CoreManager::global().get_running_mode() {
+        RunningMode::Service => another_user_has_the_core().await,
+        RunningMode::NotRunning => was_displaced() && another_user_has_the_core().await,
+        RunningMode::Sidecar => false,
+    }
+}
+
+pub(crate) async fn another_user_has_the_core() -> bool {
+    const ANSWER: Duration = Duration::from_secs(3);
+    let ask = async {
+        let credentials = current_owner_credentials()?;
+        let status = clash_verge_service_ipc::get_status(&credentials).await?;
+        let installation = clash_verge_service_ipc::inspect_installation(&[]).await?;
+        let is_ours = status.data.map(|status| status.is_active);
+        Ok::<_, anyhow::Error>(belongs_to_another(status.code, is_ours, installation.core_busy))
+    };
+    matches!(tokio::time::timeout(ANSWER, ask).await, Ok(Ok(true)))
+}
+
+/// Only a clear answer counts: with a doubt the app goes on looking after its core as before.
+const fn belongs_to_another(code: u16, is_ours: Option<bool>, is_busy: bool) -> bool {
+    let is_not_ours = code == ServiceErrorCode::NotActive as u16 || (code == 0 && matches!(is_ours, Some(false)));
+    is_not_ours && is_busy
+}
+
 #[tracing::instrument(skip_all, level = "info", fields(reason = ?reason))]
 async fn recover_after_owner_loss_while_locked(reason: OwnerRecoveryReason) {
     logging!(
@@ -1711,6 +1752,10 @@ async fn recover_after_owner_loss_while_locked(reason: OwnerRecoveryReason) {
     }
     clear_active_service_session();
     CoreManager::global().core_stopped();
+    if matches!(reason, OwnerRecoveryReason::Displaced) {
+        DISPLACED.store(true, Ordering::Release);
+        AsyncHandler::spawn(crate::core::link_watch::look_who_has_the_core);
+    }
     // A displaced Service may still run TUN for its new owner, and DNS settings are system-wide.
     #[cfg(target_os = "macos")]
     if policy.reset_system_proxy {
@@ -1993,6 +2038,20 @@ mod tests {
 
     async fn status_of_settled(store: &RunStateStore<FakeEnv>) -> ServiceStatus {
         ServiceStatus::from_run_state(&store.settled().await)
+    }
+
+    #[test]
+    fn only_a_clear_answer_says_that_another_user_has_the_core() {
+        use super::{ServiceErrorCode, belongs_to_another};
+        let not_active = ServiceErrorCode::NotActive as u16;
+        assert!(belongs_to_another(0, Some(false), true));
+        assert!(belongs_to_another(not_active, None, true));
+        // Free again, still ours, or an answer that says nothing.
+        assert!(!belongs_to_another(0, Some(false), false));
+        assert!(!belongs_to_another(not_active, None, false));
+        assert!(!belongs_to_another(0, Some(true), true));
+        assert!(!belongs_to_another(0, None, true));
+        assert!(!belongs_to_another(1, None, true));
     }
 
     #[test]

@@ -154,6 +154,7 @@ impl CoreManager {
         }
         let mut startup_error = self.startup_error.lock();
         self.run_state.core_started(mode);
+        crate::core::service::core_is_ours();
         *startup_error = None;
     }
 

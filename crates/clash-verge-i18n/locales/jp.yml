@@ -98,6 +98,7 @@ tray:
     origamiNoInternet: No internet
     origamiDown: VPN passes no traffic
     origamiNoTun: Not protected yet
+    origamiTaken: Another user has the VPN
     origamiOnlyTelegram: Only Telegram works
   origamiOpen: OrigamiVPN を開く
   origamiConnect: 接続
